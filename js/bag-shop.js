@@ -19,6 +19,7 @@ export const state = {
   kills: 0,
   shopPity: 0,
   unlockPoints: 0,
+  permDmgBonus: 0,
   uidSeq: 1,
   prepTab: 'syn',
   unlocked: Array.from({ length: GRID_N }, (_, r) => Array.from({ length: GRID_N }, (_, c) => r >= 1 && r <= 4 && c >= 1 && c <= 4)),
@@ -31,6 +32,7 @@ export const state = {
   waveDmgMap: new Map(),
   totalRunDmgMap: new Map(),
   lastWaveReport: null,
+  pendingMilestone: false,
   player: { x:108, y:208, vx:0, vy:0, hp:100, maxHp:100, spd:104, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false },
   stats: {
     maxHp:100, armor:0, dmgPct:0, meleePct:0, elemDmgPct:0, cdrPct:0,
@@ -46,6 +48,7 @@ export function bindBagShopHooks(hooks) { uiHooks = { ...uiHooks, ...hooks }; }
 
 export const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 export const getEquippedWeapons = () => state.bagItems.filter(it => ITEMS_BY_ID[it.id]?.type === 'weapon');
+export const getActiveTempSlotCount = () => (state.wave >= 5 ? 6 : (state.wave >= 3 ? 3 : 2));
 export const getOwnedMythicCount = () => {
   let cnt = 0;
   state.bagItems.forEach(it => { if (ITEMS_BY_ID[it.id]?.tier === 'mythic') cnt++; });
@@ -93,7 +96,6 @@ export function loadSaveData() {
         Array.isArray(cp.unlocked) && cp.unlocked.length === GRID_N &&
         cp.unlocked.every(row => Array.isArray(row) && row.length === GRID_N) &&
         Array.isArray(cp.bagItems) && Array.isArray(cp.temp) && Array.isArray(cp.shop)) {
-      // 세이브 좌표/겹침/음수 정화
       const cleanUnlocked = cp.unlocked.map(row => row.map(Boolean));
       const occupied = new Set();
       const cleanBag = [];
@@ -111,6 +113,7 @@ export function loadSaveData() {
       cp.unlocked = cleanUnlocked;
       cp.bagItems = cleanBag;
       cp.gold = Math.max(0, Number(cp.gold) || START_GOLD);
+      cp.permDmgBonus = Math.max(0, Number(cp.permDmgBonus) || 0);
       cp.temp = Array.from({ length: TEMP_SLOTS }, (_, i) => {
         const t = cp.temp[i];
         return (t && ITEMS_BY_ID[t.id]) ? { id: t.id, star: clamp(Number(t.star) || 1, 1, 3), rot: ((Number(t.rot) || 0) % 4 + 4) % 4 } : null;
@@ -131,6 +134,7 @@ export function savePrepCheckpoint() {
     kills: state.kills,
     shopPity: state.shopPity,
     unlockPoints: state.unlockPoints,
+    permDmgBonus: state.permDmgBonus,
     hp: Math.round(state.player.hp),
     unlocked: state.unlocked.map(row => [...row]),
     bagItems: state.bagItems.map(it => ({ id:it.id, star:clamp(it.star, 1, 3), r:it.r, c:it.c, rot:it.rot || 0 })),
@@ -219,13 +223,12 @@ export function getRelicInfluencedCoords(it) {
   return out;
 }
 
-// ★1: 100%, ★2: 135%, ★3: 180% + ★3 특수 효과 반영
 export function recalcStats(preserveHpRatio = true) {
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
   const oldRatio = state.player.maxHp > 0 ? clamp(state.player.hp / state.player.maxHp, 0, 1) : 1;
 
   const s = {
-    maxHp:ch.hp, armor:ch.armor, dmgPct:0, meleePct:ch.meleeMult-1, elemDmgPct:0, cdrPct:0,
+    maxHp:ch.hp, armor:ch.armor, dmgPct:state.permDmgBonus || 0, meleePct:ch.meleeMult-1, elemDmgPct:0, cdrPct:0,
     crit:0.08+ch.critBonus, critDmg:1.6, rngPct:ch.rangeMult-1, aoePct:0, spdPct:0, goldPct:ch.goldMult-1,
     waveHeal:10, bonusProj:0, vamp:0, luck:0, buffDur:8, rerollDisc:0, deathBoom:0, revive:0,
     synCounts:{}, synLevels:{}, slotBuffs:new Map()
@@ -257,7 +260,6 @@ export function recalcStats(preserveHpRatio = true) {
         if (!synUnique[tag]) synUnique[tag] = new Set();
         synUnique[tag].add(def.id);
       });
-      // ★3 무기 특수 효과
       if (it.star >= 3) {
         if (def.id === 'w_wood_bow' || def.id === 'w_flint_pistol') addSlotBuff(it.uid, 'bonusProj', 1);
         if (def.id === 'iron_sword' || def.id === 'w_fire_staff') s.aoePct += 0.25;
@@ -323,7 +325,6 @@ export function recalcStats(preserveHpRatio = true) {
   else state.player.hp = Math.min(state.player.hp, state.player.maxHp);
 }
 
-// W1~W4: 3슬롯, W5+: 4슬롯 + 신화 0% + 연속 동일 아이템 억제
 export function getShopSlotCount() {
   return state.wave >= 5 ? 4 : 3;
 }
@@ -355,10 +356,9 @@ export function rollShop(keepLocked = false) {
     RECIPES.forEach(([a, b]) => { if (a === it.id) wantedPartners.add(b); if (b === it.id) wantedPartners.add(a); });
   });
 
-  // 초반(W1~W6)에는 복잡한 대각선/8칸/증폭 석판 제외
   const allowComplexRelic = state.wave >= 7;
   const shopWeapons = WEAPONS_LIST.filter(w => w.tier !== 'mythic');
-  const shopRelics = RELICS_LIST.filter(r => r.tier !== 'mythic' && (allowComplexRelic || !['diag', 'ring8'].includes(r.dirType) && !r.dirBuff?.ampRelic));
+  const shopRelics = RELICS_LIST.filter(r => r.tier !== 'mythic' && (allowComplexRelic || (!['diag', 'ring8'].includes(r.dirType) && !r.dirBuff?.ampRelic)));
 
   const prevSet = new Set(state.lastShopIds);
   const next = [];
@@ -386,7 +386,7 @@ export function rollShop(keepLocked = false) {
     let totalW = 0;
     const wArr = pool.map(it => {
       let boost = (ownedIds.has(it.id) || wantedPartners.has(it.id) || activeSyns.has(it.cls) || activeSyns.has(it.elem)) ? 1.25 : 1.0;
-      if (prevSet.has(it.id)) boost *= 0.25; // 직전 상점 연속 등장 억제
+      if (prevSet.has(it.id)) boost *= 0.25;
       totalW += boost;
       return boost;
     });
@@ -400,27 +400,37 @@ export function rollShop(keepLocked = false) {
   state.shop = next;
 }
 
+export function grantItemToBagOrTemp(id, star = 1) {
+  if (!ITEMS_BY_ID[id]) return false;
+  const pos = findPlacementInBag(id, 0);
+  if (pos) {
+    state.bagItems.push(makeItem(id, star, pos.r, pos.c, pos.rot));
+    return true;
+  }
+  const activeTemp = getActiveTempSlotCount();
+  const tIdx = state.temp.findIndex((x, idx) => idx < activeTemp && !x);
+  if (tIdx !== -1) {
+    state.temp[tIdx] = makeItem(id, star, 0, 0, 0);
+    return true;
+  }
+  return false;
+}
+
 export function buyShopItem(idx) {
   if (state.phase !== 'PREP') return;
   const s = state.shop[idx]; if (!s || s.sold) return;
   if (state.gold < s.cost) { uiHooks.showToast(`골드 부족 (필요 ${s.cost}G)`); return; }
 
-  const pos = findPlacementInBag(s.id, 0);
-  if (pos) {
-    state.gold -= s.cost; s.sold = true; s.locked = false;
-    state.bagItems.push(makeItem(s.id, 1, pos.r, pos.c, pos.rot));
-  } else {
-    const tIdx = state.temp.findIndex(x => !x);
-    if (tIdx === -1) { uiHooks.showToast('빈칸 부족! 상점에서 가방 짝 위로 드래그해 바로 합성/진화하세요.'); return; }
-    state.gold -= s.cost; s.sold = true; s.locked = false;
-    state.temp[tIdx] = makeItem(s.id, 1, 0, 0, 0);
+  if (!grantItemToBagOrTemp(s.id, 1)) {
+    uiHooks.showToast('빈칸 부족! 상점에서 가방 짝 위로 드래그해 바로 합성/진화하세요.');
+    return;
   }
+  state.gold -= s.cost; s.sold = true; s.locked = false;
   uiHooks.sfx.buy?.();
   state.selection = null;
   recalcStats(true); savePrepCheckpoint(); uiHooks.renderPrepScreen();
 }
 
-// 원자적(Atomic) 진화 및 합성 처리: 실패 시 재료 절대 미소모 & 좌표 겹침 금지
 export function tryMergeOrEvolveOnBagItem(srcItem, dstItem, consumeSrcFn, preCost = 0) {
   const mythicCnt = getOwnedMythicCount();
   const evo = evaluateRecipeMatch(srcItem, dstItem, mythicCnt);
@@ -433,12 +443,12 @@ export function tryMergeOrEvolveOnBagItem(srcItem, dstItem, consumeSrcFn, preCos
     let pos = canPlaceItem(evo.id, dstItem.r, dstItem.c, 0, ignoreUids)
       ? { r: dstItem.r, c: dstItem.c, rot: 0 }
       : findPlacementInBag(evo.id, 0, ignoreUids);
-    const freeT = state.temp.findIndex(x => !x);
+    const activeTemp = getActiveTempSlotCount();
+    const freeT = state.temp.findIndex((x, idx) => idx < activeTemp && !x);
     if (!pos && freeT === -1) {
       uiHooks.showToast('진화 결과물을 놓을 가방/대기칸 공간이 부족합니다!');
       return false;
     }
-    // 모든 조건 통과 후 소모 및 생성
     if (preCost > 0) state.gold -= preCost;
     state.bagItems = state.bagItems.filter(x => x.uid !== dstItem.uid);
     consumeSrcFn();
@@ -453,7 +463,6 @@ export function tryMergeOrEvolveOnBagItem(srcItem, dstItem, consumeSrcFn, preCos
     return true;
   }
 
-  // 동일 ID + 동일 성급 합성 (최대 ★3)
   if (dstItem.id === srcItem.id && dstItem.star === srcItem.star && srcItem.star < 3) {
     if (preCost > 0 && state.gold < preCost) {
       uiHooks.showToast(`골드 부족 (필요 ${preCost}G)`);
@@ -476,8 +485,10 @@ export function cancelActiveDrag() {
   if (!state.drag) return;
   state.drag = null;
   const ghost = document.getElementById('dragGhost');
+  const tip = document.getElementById('dragPreviewTooltip');
   const pLayer = document.getElementById('bagPreviewLayer');
   if (ghost) ghost.classList.add('hidden');
+  if (tip) tip.classList.add('hidden');
   if (pLayer) pLayer.innerHTML = '';
   document.querySelectorAll('.temp-slot').forEach(el => el.classList.remove('drag-over'));
 }
@@ -573,6 +584,7 @@ export function evaluateDropAt(r, c, rot) {
   const ignoreUid = state.drag.kind === 'bag' ? state.drag.uid : -1;
   const srcItem = { id: state.drag.item.id, star: state.drag.item.star || 1, uid: ignoreUid };
   const mythicCnt = getOwnedMythicCount();
+  const activeTemp = getActiveTempSlotCount();
 
   const directOcc = (r >= 0 && r < GRID_N && c >= 0 && c < GRID_N) ? getCellOccupant(r, c, ignoreUid) : null;
   if (directOcc) {
@@ -592,7 +604,7 @@ export function evaluateDropAt(r, c, rot) {
     if (ov.id === srcItem.id && ov.star === srcItem.star && srcItem.star < 3) {
       return { status: 'merge', target: ov, rot };
     }
-    if (state.temp.some(t => !t)) return { status: 'valid', swapTarget: ov, rot };
+    if (state.temp.some((t, idx) => idx < activeTemp && !t)) return { status: 'valid', swapTarget: ov, rot };
   }
 
   const altRot = (rot + 1) % 4;
@@ -604,8 +616,10 @@ export function evaluateDropAt(r, c, rot) {
 
 export function updateDragPreview() {
   const pLayer = document.getElementById('bagPreviewLayer');
+  const tip = document.getElementById('dragPreviewTooltip');
   if (!pLayer) return;
   pLayer.innerHTML = '';
+  if (tip) tip.classList.add('hidden');
   document.querySelectorAll('.temp-slot').forEach(el => el.classList.remove('drag-over'));
   if (!state.drag || !state.drag.active) return;
 
@@ -637,11 +651,27 @@ export function updateDragPreview() {
       box.style.height = `calc(${stepPct}% - 2px)`;
       pLayer.appendChild(box);
     });
+
+    // 합성·진화 시 결과 아이템 이름 및 예상 스탯 실시간 툴팁 표시
+    if (tip && (evalRes.status === 'evolve' || evalRes.status === 'evolve-mythic' || evalRes.status === 'merge')) {
+      const resDef = evalRes.status === 'merge' ? ITEMS_BY_ID[state.drag.item.id] : ITEMS_BY_ID[evalRes.resultId];
+      if (resDef) {
+        const nextStar = evalRes.status === 'merge' ? (state.drag.item.star || 1) + 1 : 1;
+        const mult = nextStar === 1 ? 1.0 : (nextStar === 2 ? 1.35 : 1.80);
+        const statTxt = resDef.type === 'weapon' ? `피해 ${Math.round(resDef.dmg * mult)} · ${resDef.shape}` : `석판 ${resDef.dirSym} · ★${nextStar}`;
+        tip.innerHTML = `<div class="font-bold text-[#fde047]">${evalRes.status === 'merge' ? '⭐ 합성 결과' : '✨ 진화 결과'}</div><div>${resDef.name} ★${nextStar} (${statTxt})</div>`;
+        tip.style.left = `${clamp(pos.x, 110, window.innerWidth - 110)}px`;
+        tip.style.top = `${Math.max(12, pos.y - 54)}px`;
+        tip.style.transform = 'translate(-50%, -100%)';
+        tip.classList.remove('hidden');
+      }
+    }
     return;
   }
 
+  const activeTemp = getActiveTempSlotCount();
   const tempSlots = document.getElementById('tempGrid').children;
-  for (let i = 0; i < tempSlots.length; i++) {
+  for (let i = 0; i < Math.min(activeTemp, tempSlots.length); i++) {
     const tr = tempSlots[i].getBoundingClientRect();
     if (pos.x >= tr.left && pos.x <= tr.right && pos.y >= tr.top && pos.y <= tr.bottom) {
       state.drag.hoverTemp = i; tempSlots[i].classList.add('drag-over'); break;
@@ -665,7 +695,7 @@ export function finishDragSession() {
     return;
   }
 
-  if (d.hoverTemp >= 0) {
+  if (d.hoverTemp >= 0 && d.hoverTemp < getActiveTempSlotCount()) {
     const ti = d.hoverTemp;
     if (d.kind === 'bag') {
       const src = state.bagItems.find(x => x.uid === d.uid);
@@ -719,7 +749,8 @@ export function finishDragSession() {
     if (evalRes.status === 'valid') {
       const finalRot = evalRes.rot;
       if (evalRes.swapTarget) {
-        const freeT = state.temp.findIndex(x => !x);
+        const activeTemp = getActiveTempSlotCount();
+        const freeT = state.temp.findIndex((x, idx) => idx < activeTemp && !x);
         if (freeT === -1) { uiHooks.showToast('대기칸이 가득 차서 교체할 수 없습니다!'); uiHooks.renderPrepScreen(); return; }
         state.bagItems = state.bagItems.filter(x => x.uid !== evalRes.swapTarget.uid);
         state.temp[freeT] = evalRes.swapTarget;
@@ -757,7 +788,7 @@ export function handleGridCellClick(r, c) {
       uiHooks.sfx.buy?.(); uiHooks.showToast(`🔓 가방 칸 개방! (남은 포인트 ${state.unlockPoints})`);
       savePrepCheckpoint(); uiHooks.renderPrepScreen();
     } else {
-      uiHooks.showToast('🔒 웨이브/보스 클리어 시 확장 포인트로 개방됩니다.');
+      uiHooks.showToast('🔒 W4부터 웨이브/보스 클리어 시 확장 포인트로 개방됩니다.');
     }
     return;
   }
@@ -824,6 +855,10 @@ export function handleGridCellClick(r, c) {
 }
 
 export function handleTempSlotClick(idx) {
+  if (idx >= getActiveTempSlotCount()) {
+    uiHooks.showToast('🔒 웨이브가 진행되면 추가 대기칸이 개방됩니다.');
+    return;
+  }
   const occ = state.temp[idx];
   if (state.selection && state.selection.kind === 'bag') {
     const src = state.bagItems.find(x => x.uid === state.selection.uid);

@@ -6,6 +6,7 @@ import {
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
   state, bindBagShopHooks, clamp, getEquippedWeapons, getOwnedMythicCount,
+  getActiveTempSlotCount, grantItemToBagOrTemp,
   makeItem, loadSaveData, persistSave, savePrepCheckpoint,
   getItemOccupiedCells, getCellOccupant, canPlaceItem, findPlacementInBag,
   isCellUnlockable, getRelicInfluencedCoords, recalcStats, getShopSlotCount,
@@ -20,7 +21,6 @@ import {
 
 const $ = id => document.getElementById(id);
 
-// Web Audio Synth SFX (45ms Throttle)
 let audioCtx = null, muted = false, lastSfx = 0, activeOsc = 0;
 function playTone(freq, dur = 0.06, type = 'triangle', vol = 0.03, slide = 0, force = false) {
   if (muted) return;
@@ -141,6 +141,50 @@ function getSelectedItemObj() {
   return null;
 }
 
+function openMilestoneModal() {
+  state.pendingMilestone = false;
+  $('milestoneTitle').textContent = `🎁 W${state.wave - 1} 돌파 보너스 선택`;
+  const box = $('milestoneChoices');
+  box.innerHTML = '';
+  const commonPool = WEAPONS_LIST.filter(w => w.tier === 'common');
+  const rndEquip = commonPool[Math.floor(Math.random() * commonPool.length)] || WEAPONS_LIST[0];
+
+  const options = [
+    {
+      title: '⚔️ 영구 공격력 +10%',
+      desc: '이번 모험 동안 모든 무기 피해량이 10% 증가합니다.',
+      apply: () => { state.permDmgBonus += 0.10; recalcStats(true); showToast('⚔️ 영구 공격력 +10% 적용!'); }
+    },
+    {
+      title: '🪙 보너스 골드 +8G',
+      desc: '즉시 상점에서 장비를 구매할 수 있는 8G를 획득합니다.',
+      apply: () => { state.gold += 8; sfx.coin(); showToast('🪙 보너스 +8G 획득!'); }
+    },
+    {
+      title: `📦 무작위 장비 [${rndEquip.name}]`,
+      desc: `${rndEquip.desc}`,
+      apply: () => {
+        if (grantItemToBagOrTemp(rndEquip.id, 1)) { sfx.buy(); recalcStats(true); showToast(`📦 [${rndEquip.name}] 획득!`); }
+        else { state.gold += 6; showToast('공간이 부족해 대신 +6G로 전환되었습니다.'); }
+      }
+    }
+  ];
+
+  options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'px-btn p-2.5 text-left space-y-0.5 w-full';
+    btn.innerHTML = `<div class="text-xs font-bold text-[#1a1412]">${opt.title}</div><div class="text-[10px] text-[#594636]">${opt.desc}</div>`;
+    btn.onclick = () => {
+      opt.apply();
+      $('milestoneModal').classList.add('hidden');
+      savePrepCheckpoint();
+      renderPrepScreen();
+    };
+    box.appendChild(btn);
+  });
+  $('milestoneModal').classList.remove('hidden');
+}
+
 function renderPrepScreen() {
   $('prepWaveBadge').textContent = `W${state.wave} 정비`;
   $('prepHpBadge').textContent = `❤️${Math.round(state.player.hp)}/${state.player.maxHp}`;
@@ -156,7 +200,6 @@ function renderPrepScreen() {
   $('bagTitleText').textContent = `🎒 6×6 가방 (${unlockedCount}/36칸 · 신화 ${getOwnedMythicCount()}/${MAX_MYTHICS_PER_RUN})`;
   $('statSummary').textContent = `무기 ${getEquippedWeapons().length} · 공+${Math.round(state.stats.dmgPct*100)}% · 공속+${Math.round(state.stats.cdrPct*100)}%`;
 
-  // 1. 시너지 요약(활성/근접 상위 4개 우선 강조 + 전체 보기 버튼)
   const synEl = $('synergyList'); synEl.innerHTML = '';
   const sortedSyns = Object.entries(SYNERGIES).sort((a, b) => (state.stats.synCounts[b[0]] || 0) - (state.stats.synCounts[a[0]] || 0));
   const visibleSyns = state.wave <= 4 ? sortedSyns.slice(0, 4) : sortedSyns;
@@ -176,7 +219,6 @@ function renderPrepScreen() {
     synEl.appendChild(chip);
   });
 
-  // 2. 직전 웨이브 결산 & 딜량 미터
   const dList = $('dmgMeterList'); dList.innerHTML = '';
   const allEntries = [...state.waveDmgMap.entries()].sort((a, b) => b[1] - a[1]);
   const totalD = allEntries.reduce((acc, e) => acc + e[1], 0);
@@ -201,7 +243,6 @@ function renderPrepScreen() {
     });
   }
 
-  // 3. 6x6 가방 그리드
   const selObj = getSelectedItemObj();
   const dirSet = new Set(), isAmpRelic = selObj && ITEMS_BY_ID[selObj.id]?.dirBuff?.ampRelic;
   if (state.selection && state.selection.kind === 'bag' && selObj && ITEMS_BY_ID[selObj.id]?.type === 'relic') {
@@ -231,7 +272,6 @@ function renderPrepScreen() {
     }
   }
 
-  // 4. 가방 내 아이템 오버레이 및 조합 가능 힌트
   const layer = $('bagItemsLayer'); layer.innerHTML = '';
   const stepPct = 100 / GRID_N;
   const mythicCnt = getOwnedMythicCount();
@@ -249,7 +289,6 @@ function renderPrepScreen() {
       else if (selObj.id === it.id && selObj.star === it.star && it.star < 3) isMerge = true;
     }
 
-    // 선택 항목이 없을 때도 가방 내 이미 짝이 있으면 은은한 힌트 뱃지 표시
     const hasBagPairEvo = !selObj && state.bagItems.some(other => other.uid !== it.uid && evaluateRecipeMatch(it, other, mythicCnt));
     const hasBagPairMerge = !selObj && it.star < 3 && state.bagItems.some(other => other.uid !== it.uid && other.id === it.id && other.star === it.star);
 
@@ -304,14 +343,19 @@ function renderPrepScreen() {
     layer.appendChild(wrap);
   });
 
-  // 5. 6칸 대기칸
+  const activeTemp = getActiveTempSlotCount();
+  $('tempHeaderLabel').textContent = `📦대기(${activeTemp})`;
   const tg = $('tempGrid'); tg.innerHTML = '';
   for (let i = 0; i < TEMP_SLOTS; i++) {
+    const isLockedTemp = i >= activeTemp;
     const tIt = state.temp[i], def = tIt ? ITEMS_BY_ID[tIt.id] : null;
     const slot = document.createElement('div');
     const isSel = state.selection && state.selection.kind === 'temp' && state.selection.idx === i;
-    slot.className = `temp-slot ${tIt && def ? TIERS[def.tier].cls : ''} ${isSel ? 'selected' : ''}`;
-    if (tIt && def) {
+    slot.className = `temp-slot ${isLockedTemp ? 'locked-temp' : (tIt && def ? TIERS[def.tier].cls : '')} ${isSel ? 'selected' : ''}`;
+    if (isLockedTemp) {
+      slot.innerHTML = `<span class="text-[9px] text-[#594636]">🔒</span>`;
+      slot.onclick = () => handleTempSlotClick(i);
+    } else if (tIt && def) {
       const c = document.createElement('canvas'); c.width = 28; c.height = 28; c.className = 'px w-7 h-7';
       drawSpriteFit(c, SpriteEngine.getItemSprite(tIt.id)); slot.appendChild(c);
       const sh = document.createElement('span'); sh.className = 'absolute bottom-0 right-0 text-[7px] font-bold text-[#1a1412] bg-[#f5ecda]/85 px-0.5';
@@ -326,7 +370,6 @@ function renderPrepScreen() {
     tg.appendChild(slot);
   }
 
-  // 6. 회전·판매 버튼 및 인스펙터
   const rotBtn = $('rotateBtn'), sellBtn = $('sellSelectedBtn');
   const canRot = (state.drag && state.drag.active) || (state.selection && (state.selection.kind === 'bag' || state.selection.kind === 'temp') && selObj && ITEMS_BY_ID[selObj.id]?.shape !== '1x1');
   rotBtn.disabled = !canRot;
@@ -348,7 +391,6 @@ function renderPrepScreen() {
     if (selObj && selObj.isShop) renderInspector(selObj);
   }
 
-  // 7. 3슬롯(W1~W4) / 4슬롯(W5+) 상점
   const slotCnt = getShopSlotCount();
   const sg = $('shopGrid');
   sg.className = `grid ${slotCnt === 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-1.5`;
@@ -407,8 +449,16 @@ function renderPrepScreen() {
     sg.appendChild(card);
   });
 
-  $('rerollBtn').textContent = state.freeRerolls > 0 ? `🎲무료(${state.freeRerolls})` : `🎲리롤 ${state.rerollCost}G`;
+  const rerollBtn = $('rerollBtn');
+  if (state.wave < 4 && state.freeRerolls <= 0) {
+    rerollBtn.disabled = true;
+    rerollBtn.textContent = '🔒리롤(W4)';
+  } else {
+    rerollBtn.disabled = false;
+    rerollBtn.textContent = state.freeRerolls > 0 ? `🎲무료(${state.freeRerolls})` : `🎲리롤 ${state.rerollCost}G`;
+  }
   $('nextWaveBtn').textContent = `⚔️W${state.wave} 출격`;
+  if (state.pendingMilestone) openMilestoneModal();
 }
 
 function renderInspector(it) {
@@ -444,7 +494,6 @@ function renderInspector(it) {
   box.appendChild(iw); box.appendChild(info);
 }
 
-// 점진 공개 조합표 모달
 function renderRecipeModal() {
   const body = $('recipeBody'); body.innerHTML = '';
   const disc = new Set(state.saveData.archive.discovered);
@@ -481,7 +530,6 @@ function renderRecipeModal() {
   });
 }
 
-// 도감 (획득 조건, 조합식, 사용 횟수, 진화 결과 미리보기 포함)
 let currentCodexTab = 'weapons', codexTierFilter = 'all';
 function renderCodexTab(tab) {
   currentCodexTab = tab;
@@ -542,8 +590,9 @@ function renderCodexTab(tab) {
 function startNewRun() {
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
   state.wave = 1; state.gold = START_GOLD; state.freeRerolls = 0; state.kills = 0;
-  state.shopPity = 0; state.unlockPoints = 0;
-  state.waveDmgMap = new Map(); state.totalRunDmgMap = new Map(); state.lastWaveReport = null;
+  state.shopPity = 0; state.unlockPoints = 0; state.permDmgBonus = 0;
+  state.waveDmgMap = new Map(); state.totalRunDmgMap = new Map();
+  state.lastWaveReport = null; state.pendingMilestone = false;
   state.unlocked = Array.from({ length: GRID_N }, (_, r) => Array.from({ length: GRID_N }, (_, c) => r >= 1 && r <= 4 && c >= 1 && c <= 4));
   state.bagItems = []; state.temp = Array(TEMP_SLOTS).fill(null); state.selection = null;
   state.player = { x:108, y:208, vx:0, vy:0, hp:ch.hp, maxHp:ch.hp, spd:ch.spd, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false };
@@ -565,7 +614,8 @@ function continueRun() {
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
   state.wave = cp.wave ?? 1; state.gold = cp.gold ?? START_GOLD;
   state.rerollCost = cp.rerollCost ?? 2; state.freeRerolls = cp.freeRerolls ?? 0;
-  state.kills = cp.kills ?? 0; state.shopPity = cp.shopPity ?? 0; state.unlockPoints = cp.unlockPoints ?? 0;
+  state.kills = cp.kills ?? 0; state.shopPity = cp.shopPity ?? 0;
+  state.unlockPoints = cp.unlockPoints ?? 0; state.permDmgBonus = cp.permDmgBonus ?? 0;
   state.unlocked = cp.unlocked.map(row => [...row]);
   state.bagItems = cp.bagItems.filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.r, it.c, it.rot || 0));
   state.temp = Array.from({ length: TEMP_SLOTS }, (_, i) => cp.temp[i] && ITEMS_BY_ID[cp.temp[i].id] ? makeItem(cp.temp[i].id, cp.temp[i].star || 1, 0, 0, cp.temp[i].rot || 0) : null);
@@ -577,7 +627,6 @@ function continueRun() {
   showToast(`💾 W${state.wave} 정비 화면에서 이어합니다!`);
 }
 
-// 바인딩 및 전역 입력·드래그 안전 처리
 bindBagShopHooks({ showToast, triggerGoldFlash, sfx, renderPrepScreen });
 bindCombatHooks({ setPhase, showToast, sfx, endGame });
 
@@ -666,6 +715,7 @@ document.querySelectorAll('.ptab-btn').forEach(b => b.onclick = () => setPrepTab
 $('rerollBtn').onclick = () => {
   if (state.phase !== 'PREP') return;
   if (state.freeRerolls > 0) { state.freeRerolls--; rollShop(true); sfx.hit(); savePrepCheckpoint(); renderPrepScreen(); return; }
+  if (state.wave < 4) { showToast('🔒 웨이브 4부터 리롤이 해금됩니다!'); return; }
   if (state.gold < state.rerollCost) { showToast(`골드 부족 (필요 ${state.rerollCost}G)`); return; }
   state.gold -= state.rerollCost;
   state.rerollCost = Math.min(6, state.rerollCost + 1);

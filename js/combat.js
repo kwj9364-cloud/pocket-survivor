@@ -2,7 +2,7 @@ import { MAX_WAVES, BIOMES, CHARACTERS, ITEMS_BY_ID, ENEMY_TYPES, TIERS } from '
 import { SpriteEngine, VFX_SPRITES, drawSpriteFit } from './sprites.js';
 import {
   state, clamp, getEquippedWeapons, recalcStats, rollShop,
-  savePrepCheckpoint, persistSave, incrementUsageCount
+  grantItemToBagOrTemp, savePrepCheckpoint, persistSave, incrementUsageCount
 } from './bag-shop.js';
 
 export const INT_W = 216, INT_H = 384;
@@ -88,7 +88,6 @@ export function startWaveBattle() {
   $('pauseOverlay').classList.add('hidden');
   clearingWave = false;
 
-  // 초반 웨이브 템포 반영 (W1~2: 15s, W3~4: 19s, W5 보스: 28s, 이후 점진 증가)
   waveTimer = state.wave <= 2 ? 15 : (state.wave <= 4 ? 19 : (state.wave === 5 ? 28 : 22 + Math.min(state.wave, 8)));
   spawnTimer = 0.25;
   state.player.revived = false;
@@ -141,26 +140,36 @@ function finishWave() {
       return;
     }
 
-    // 웨이브 결산 데이터 기록
     let topDmgId = null, topDmgVal = 0;
     for (const [wid, val] of state.waveDmgMap.entries()) if (val > topDmgVal) { topDmgVal = val; topDmgId = wid; }
     let topKillId = null, topKillVal = 0;
     for (const [wid, val] of waveKillMap.entries()) if (val > topKillVal) { topKillVal = val; topKillId = wid; }
     const activeSyns = Object.entries(state.stats.synLevels).filter(([, lv]) => lv > 0).map(([k, lv]) => `${k}(${lv}단)`);
 
-    const baseBonus = state.wave <= 3 ? (3 + state.wave) : (5 + Math.floor(state.wave * 0.85));
+    const clearedW = state.wave;
+    const baseBonus = clearedW <= 3 ? (3 + clearedW) : (5 + Math.floor(clearedW * 0.85));
     const bonusGold = Math.round(baseBonus * (1 + state.stats.goldPct));
     state.gold += bonusGold;
     const heal = Math.round(state.stats.waveHeal);
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
 
-    const gainPts = (isBossWave && boss !== undefined) ? 2 : (state.wave >= 3 ? 1 : 0);
+    const gainPts = (isBossWave && boss !== undefined) ? 2 : (clearedW >= 3 ? 1 : 0);
     state.unlockPoints += gainPts;
     state.wave++;
     state.rerollCost = Math.max(1, 2 + Math.floor(state.wave / 6) - state.stats.rerollDisc);
 
+    let bonusMsg = '';
+    if (clearedW === 2) {
+      const candidate = state.bagItems.find(it => it.star === 1) || state.bagItems[0];
+      if (candidate && grantItemToBagOrTemp(candidate.id, 1)) {
+        bonusMsg = ` · ⭐합성용 [${ITEMS_BY_ID[candidate.id].name}] 지급!`;
+      }
+    }
+
+    if (clearedW % 3 === 0) state.pendingMilestone = true;
+
     state.lastWaveReport = {
-      clearedWave: state.wave - 1,
+      clearedWave: clearedW,
       topDmgName: topDmgId && ITEMS_BY_ID[topDmgId] ? ITEMS_BY_ID[topDmgId].name : '없음',
       topDmgVal,
       topKillName: topKillId && ITEMS_BY_ID[topKillId] ? ITEMS_BY_ID[topKillId].name : '없음',
@@ -174,7 +183,7 @@ function finishWave() {
     rollShop(true);
     savePrepCheckpoint();
     hooks.setPhase('PREP');
-    hooks.showToast(`🎉 W${state.wave - 1} 결산: +${bonusGold}G · 피격 ${waveDamageTaken} · 최다딜 ${state.lastWaveReport.topDmgName}`);
+    hooks.showToast(`🎉 W${clearedW} 결산: +${bonusGold}G · 피격 ${waveDamageTaken}${bonusMsg}`);
   }, 1000);
 }
 
@@ -348,7 +357,6 @@ function collectDrop(d, silent = false, isManual = true) {
 function fireWeapon(it, ox, oy) {
   const def = ITEMS_BY_ID[it.id]; if (!def) return;
   const sb = state.stats.slotBuffs.get(it.uid) || { dmgPct:0, cdrPct:0, crit:0, bonusProj:0, vamp:0 };
-  // ★1: 100%, ★2: 135%, ★3: 180%
   const starMult = it.star === 1 ? 1.0 : (it.star === 2 ? 1.35 : 1.80);
   const missingHpRatio = clamp(1 - state.player.hp / Math.max(1, state.player.maxHp), 0, 1);
   const berserkBonus = state.stats.synLevels['광전사'] ? missingHpRatio * (state.stats.synLevels['광전사'] >= 2 ? 0.55 : 0.25) : 0;
@@ -460,7 +468,6 @@ function updateCombat(dt) {
     if (Math.abs(state.player.vx) > 5) state.player.facing = state.player.vx > 0 ? 1 : -1;
   }
 
-  // 보스 웨이브가 아닐 때는 boss = null 엄격 유지
   const isBossWave = state.wave % 5 === 0;
   const boss = isBossWave ? (enemies.find(e => e.isBoss && !e.dead && e.hp > 0) || null) : null;
   if (waveTimer > 0) waveTimer = Math.max(0, waveTimer - dt);
