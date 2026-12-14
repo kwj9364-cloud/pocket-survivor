@@ -2,14 +2,14 @@ import { MAX_WAVES, ITEMS_BY_ID, ENEMY_TYPES, BIOMES, CHARACTERS, getRotatedCell
 import { SpriteEngine, VFX_SPRITES, drawSpriteFit } from './sprites.js';
 import {
   state, clamp, getEquippedWeapons, recalcStats, rollShop,
-  savePrepCheckpoint, grantItemToBagOrTemp
+  savePrepCheckpoint
 } from './bag-shop.js';
 
 const $ = id => document.getElementById(id);
 
-export const INT_W = 384;
-export const INT_H = 216;
-const ARENA_L = 12, ARENA_R = 372, ARENA_T = 36, ARENA_B = 204;
+export const INT_W = 768;
+export const INT_H = 432;
+const ARENA_L = 16, ARENA_R = 752, ARENA_T = 54, ARENA_B = 416;
 
 let bCtx = null;
 let battleRaf = null, lastTs = 0, hitStop = 0, shakeT = 0, shakeMag = 0;
@@ -30,8 +30,7 @@ let hooks = {
   setPhase: () => {},
   showToast: () => {},
   sfx: { hit:()=>{}, shoot:()=>{}, slash:()=>{}, coin:()=>{}, buy:()=>{}, merge:()=>{}, evolve:()=>{}, hurt:()=>{}, rush:()=>{}, boss:()=>{} },
-  endGame: () => {},
-  onWaveClearSummary: () => {}
+  endGame: () => {}
 };
 export function bindCombatHooks(h) { hooks = { ...hooks, ...h }; }
 
@@ -196,9 +195,9 @@ function spawnEnemy(typeKey, isBoss = false) {
   const maxHp = Math.round(et.hp * wScale * (isBoss ? 1.2 : 1));
   waveState.enemies.push({
     typeKey, et, isBoss, x, y, vx:0, vy:0,
-    hp: maxHp, maxHp, spd: et.spd * (1 + Math.min(0.32, (state.wave - 1) * 0.015)),
+    hp: maxHp, maxHp, spd: et.spd * 1.45 * (1 + Math.min(0.32, (state.wave - 1) * 0.015)),
     dmg: Math.round(et.dmg * (1 + (state.wave - 1) * 0.12)),
-    r: et.r, gold: et.gold || 2, hitFlash: 0, animT: Math.random() * 2,
+    r: et.r * 1.45, gold: et.gold || 2, hitFlash: 0, animT: Math.random() * 2,
     burnT: 0, burnDps: 0, burnWid: null,
     poisonT: 0, poisonDps: 0, poisonWid: null,
     chillT: 0, shootT: 1.5 + Math.random()
@@ -274,8 +273,8 @@ function onEnemyKilled(e) {
 
 function fireWeapon(rw) {
   const def = rw.def;
-  const effRange = def.rng * (1 + state.stats.rngPct);
-  const target = findNearestEnemy(state.player.x, state.player.y, effRange + 28);
+  const effRange = def.rng * 1.55 * (1 + state.stats.rngPct);
+  const target = findNearestEnemy(state.player.x, state.player.y, effRange + 36);
   if (!target && def.style !== 'aoe') return;
 
   rw.cdTimer = rw.effCd;
@@ -326,10 +325,10 @@ function fireWeapon(rw) {
       hitChain.add(cur);
       damageEnemy(cur, rw.dmg * Math.pow(0.85, c), rw.crit, rw.id, { elem: def.elem });
       waveState.slashes.push({
-        x: cur.x, y: cur.y, ang: 0, r: 22, elem: def.elem,
+        x: cur.x, y: cur.y, ang: 0, r: 34, elem: def.elem,
         vfxType: def.vfx === 'orbital' ? 'orbital' : 'bolt', life: 0.16, maxLife: 0.16
       });
-      let nxt = null, bestD = 75 * 75;
+      let nxt = null, bestD = 120 * 120;
       for (const e of waveState.enemies) {
         if (e.hp <= 0 || hitChain.has(e)) continue;
         const d2 = (e.x - cur.x) ** 2 + (e.y - cur.y) ** 2;
@@ -344,16 +343,16 @@ function fireWeapon(rw) {
     for (let i = 0; i < cnt; i++) {
       const offset = cnt === 1 ? 0 : ((i / (cnt - 1)) - 0.5) * spread;
       const a = baseAng + offset;
-      const spd = (def.spd || 220);
+      const spd = (def.spd || 220) * 1.55;
       waveState.projectiles.push({
         x: state.player.x, y: state.player.y,
         vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
         dmg: rw.dmg, crit: rw.crit, wid: rw.id, elem: def.elem, slow: def.slow,
-        homing: def.homing, explode: def.explode,
+        homing: def.homing, explode: def.explode ? def.explode * 1.55 : 0,
         sprite: def.vfx || 'arrow',
         pierce: (def.pierce || 0) + state.stats.pierce,
-        boomerang: def.style === 'boom', returnT: 0.38,
-        life: def.style === 'boom' ? 1.15 : 1.35, hitSet: new Set()
+        boomerang: def.style === 'boom', returnT: 0.42,
+        life: def.style === 'boom' ? 1.25 : 1.55, hitSet: new Set()
       });
     }
   }
@@ -465,13 +464,13 @@ function updateBattle(dt) {
     }
   }
 
-  // 성소(Shrine): 코인처럼 끌려오지 않고 바닥에 고정된 마법진에서 2.5초 버티면 보상 지급!
+  // 바닥 고정 성소 마법진: 2.5초 버티면 점령 보상 지급
   if (!waveState.shrineSpawned && wCfg.shrine && waveState.timer <= waveState.maxTimer * 0.65) {
     waveState.shrineSpawned = true;
     waveState.shrine = {
-      x: clamp(INT_W * (0.28 + Math.random() * 0.44), ARENA_L + 34, ARENA_R - 34),
-      y: clamp((ARENA_T + ARENA_B) * 0.5 + (Math.random() - 0.5) * 70, ARENA_T + 30, ARENA_B - 30),
-      r: 22,
+      x: clamp(INT_W * (0.25 + Math.random() * 0.50), ARENA_L + 60, ARENA_R - 60),
+      y: clamp((ARENA_T + ARENA_B) * 0.5 + (Math.random() - 0.5) * 140, ARENA_T + 50, ARENA_B - 50),
+      r: 36,
       progress: 0,
       reqTime: 2.5,
       captured: false
@@ -513,9 +512,9 @@ function updateBattle(dt) {
     const l = Math.hypot(mx, my); mx /= l; my /= l;
   }
 
-  const moveSpd = p.spd * (p.hasteT > 0 ? 1.35 : 1.0);
-  p.x = clamp(p.x + mx * moveSpd * dt, ARENA_L + 6, ARENA_R - 6);
-  p.y = clamp(p.y + my * moveSpd * dt, ARENA_T + 6, ARENA_B - 6);
+  const moveSpd = p.spd * 1.45 * (p.hasteT > 0 ? 1.35 : 1.0);
+  p.x = clamp(p.x + mx * moveSpd * dt, ARENA_L + 10, ARENA_R - 10);
+  p.y = clamp(p.y + my * moveSpd * dt, ARENA_T + 10, ARENA_B - 10);
   p.moving = (mx !== 0 || my !== 0);
   if (mx < -0.1) p.facing = -1;
   else if (mx > 0.1) p.facing = 1;
@@ -539,17 +538,17 @@ function updateBattle(dt) {
     if (e.poisonT > 0) { e.poisonT -= dt; e.hp -= e.poisonDps * dt; recordDamage(e.poisonWid, e.poisonDps * dt, e.hp <= 0); if (e.hp <= 0) { onEnemyKilled(e); waveState.enemies.splice(i, 1); continue; } }
 
     const ang = Math.atan2(p.y - e.y, p.x - e.x);
-    const spdMult = e.chillT > 0 ? (state.stats.synLevels['빙결'] >= 2 ? 0.50 : 0.70) : 1.0;
+    const spdMult = e.chillT > 0 ? 0.58 : 1.0;
     const dist = Math.hypot(p.x - e.x, p.y - e.y);
 
-    if (e.et.ranged && dist < 95 && !e.isBoss) {
+    if (e.et.ranged && dist < 150 && !e.isBoss) {
       e.shootT -= dt;
       if (e.shootT <= 0) {
         e.shootT = 2.3;
         waveState.projectiles.push({
           enemyProj: true, x: e.x, y: e.y,
-          vx: Math.cos(ang) * 105, vy: Math.sin(ang) * 105,
-          dmg: e.dmg, sprite: 'ebullet', life: 2.2, hitSet: new Set()
+          vx: Math.cos(ang) * 165, vy: Math.sin(ang) * 165,
+          dmg: e.dmg, sprite: 'ebullet', life: 2.4, hitSet: new Set()
         });
       }
     } else {
@@ -557,7 +556,7 @@ function updateBattle(dt) {
       e.y = clamp(e.y + Math.sin(ang) * e.spd * spdMult * dt, ARENA_T + e.r, ARENA_B - e.r);
     }
 
-    if (dist < e.r + 6) hurtPlayer(e.dmg);
+    if (dist < e.r + 10) hurtPlayer(e.dmg);
   }
 
   for (let i = waveState.projectiles.length - 1; i >= 0; i--) {
@@ -565,7 +564,7 @@ function updateBattle(dt) {
     pr.life -= dt;
     if (pr.life <= 0) { waveState.projectiles.splice(i, 1); continue; }
     if (pr.homing && !pr.enemyProj) {
-      const hm = findNearestEnemy(pr.x, pr.y, 100);
+      const hm = findNearestEnemy(pr.x, pr.y, 150);
       if (hm) {
         const spd = Math.hypot(pr.vx, pr.vy);
         const ta = Math.atan2(hm.y - pr.y, hm.x - pr.x);
@@ -577,17 +576,17 @@ function updateBattle(dt) {
       pr.returnT -= dt;
       if (pr.returnT <= 0) {
         const ang = Math.atan2(p.y - pr.y, p.x - pr.x);
-        pr.vx = Math.cos(ang) * 195; pr.vy = Math.sin(ang) * 195;
-        if (Math.hypot(p.x - pr.x, p.y - pr.y) < 10) { waveState.projectiles.splice(i, 1); continue; }
+        pr.vx = Math.cos(ang) * 290; pr.vy = Math.sin(ang) * 290;
+        if (Math.hypot(p.x - pr.x, p.y - pr.y) < 16) { waveState.projectiles.splice(i, 1); continue; }
       }
     }
     pr.x += pr.vx * dt; pr.y += pr.vy * dt;
-    if (pr.x < ARENA_L - 12 || pr.x > ARENA_R + 12 || pr.y < ARENA_T - 12 || pr.y > ARENA_B + 12) {
+    if (pr.x < ARENA_L - 18 || pr.x > ARENA_R + 18 || pr.y < ARENA_T - 18 || pr.y > ARENA_B + 18) {
       if (!pr.boomerang) { waveState.projectiles.splice(i, 1); continue; }
     }
 
     if (pr.enemyProj) {
-      if (Math.hypot(p.x - pr.x, p.y - pr.y) < 7) {
+      if (Math.hypot(p.x - pr.x, p.y - pr.y) < 11) {
         hurtPlayer(pr.dmg);
         waveState.projectiles.splice(i, 1);
       }
@@ -596,7 +595,7 @@ function updateBattle(dt) {
 
     for (const e of waveState.enemies) {
       if (e.hp <= 0 || pr.hitSet.has(e)) continue;
-      if (Math.hypot(e.x - pr.x, e.y - pr.y) <= e.r + 5) {
+      if (Math.hypot(e.x - pr.x, e.y - pr.y) <= e.r + 8) {
         pr.hitSet.add(e);
         damageEnemy(e, pr.dmg, pr.crit, pr.wid, { kb: 3, elem: pr.elem, slow: pr.slow });
         if (pr.explode) {
@@ -623,21 +622,21 @@ function updateBattle(dt) {
     dr.life -= dt;
     if (dr.life <= 0) { waveState.drops.splice(i, 1); continue; }
     const dist = Math.hypot(p.x - dr.x, p.y - dr.y);
-    if (dist < 46) {
+    if (dist < 76) {
       const a = Math.atan2(p.y - dr.y, p.x - dr.x);
-      dr.x += Math.cos(a) * 135 * dt; dr.y += Math.sin(a) * 135 * dt;
+      dr.x += Math.cos(a) * 210 * dt; dr.y += Math.sin(a) * 210 * dt;
     }
-    if (dist < 10) {
-      if (dr.kind === 'coin') { state.gold += dr.val; waveState.waveGold += dr.val; hooks.sfx.coin(); addFloatText(p.x, p.y - 12, `+${dr.val}G`, '#facc15'); }
-      else if (dr.kind === 'meat') { p.hp = Math.min(p.maxHp, p.hp + dr.val); waveState.waveHealGained += dr.val; hooks.sfx.coin(); addFloatText(p.x, p.y - 12, `+${dr.val}`, '#4ade80'); }
-      else if (dr.kind === 'chest') { state.gold += dr.val; waveState.waveGold += dr.val; hooks.sfx.evolve(); addFloatText(p.x, p.y - 14, `보물상자 +${dr.val}G!`, '#fde047'); }
+    if (dist < 16) {
+      if (dr.kind === 'coin') { state.gold += dr.val; waveState.waveGold += dr.val; hooks.sfx.coin(); addFloatText(p.x, p.y - 18, `+${dr.val}G`, '#facc15'); }
+      else if (dr.kind === 'meat') { p.hp = Math.min(p.maxHp, p.hp + dr.val); waveState.waveHealGained += dr.val; hooks.sfx.coin(); addFloatText(p.x, p.y - 18, `+${dr.val}`, '#4ade80'); }
+      else if (dr.kind === 'chest') { state.gold += dr.val; waveState.waveGold += dr.val; hooks.sfx.evolve(); addFloatText(p.x, p.y - 22, `보물상자 +${dr.val}G!`, '#fde047'); }
       waveState.drops.splice(i, 1);
     }
   }
 
   for (let i = waveState.floats.length - 1; i >= 0; i--) {
     const fl = waveState.floats[i];
-    fl.life -= dt; fl.y -= 18 * dt;
+    fl.life -= dt; fl.y -= 26 * dt;
     if (fl.life <= 0) waveState.floats.splice(i, 1);
   }
 
@@ -697,14 +696,14 @@ function renderBattle() {
       g.fill();
     }
     const shSpr = SpriteEngine.getCharSprite('drop_shrine');
-    g.drawImage(shSpr, Math.round(sh.x - 8), Math.round(sh.y - 8));
+    g.drawImage(shSpr, Math.round(sh.x - 12), Math.round(sh.y - 12), 24, 24);
     g.restore();
   }
 
   waveState.drops.forEach(dr => {
     const key = dr.kind === 'coin' ? 'drop_coin' : dr.kind === 'meat' ? 'drop_meat' : 'drop_chest';
     const spr = SpriteEngine.getCharSprite(key);
-    g.drawImage(spr, Math.round(dr.x - 8), Math.round(dr.y - 8));
+    g.drawImage(spr, Math.round(dr.x - 10), Math.round(dr.y - 10), 20, 20);
   });
 
   waveState.slashes.forEach(sl => {
@@ -731,13 +730,13 @@ function renderBattle() {
     const frameKey = e.et.frames[Math.floor(e.animT) % e.et.frames.length];
     let spr = SpriteEngine.getCharSprite(frameKey);
     if (e.hitFlash > 0) spr = SpriteEngine.getWhiteSilhouette(spr);
-    const sz = e.isBoss ? 28 : 16;
+    const sz = e.isBoss ? 44 : 22;
     g.drawImage(spr, Math.round(e.x - sz / 2), Math.round(e.y - sz / 2), sz, sz);
     if (e.hp < e.maxHp && !e.isBoss) {
-      const bw = 14;
-      g.fillStyle = '#1a1412'; g.fillRect(Math.round(e.x - bw / 2), Math.round(e.y - sz / 2 - 4), bw, 3);
+      const bw = 20;
+      g.fillStyle = '#1a1412'; g.fillRect(Math.round(e.x - bw / 2), Math.round(e.y - sz / 2 - 5), bw, 4);
       g.fillStyle = '#ef4444';
-      g.fillRect(Math.round(e.x - bw / 2), Math.round(e.y - sz / 2 - 4), Math.round(bw * clamp(e.hp / e.maxHp, 0, 1)), 3);
+      g.fillRect(Math.round(e.x - bw / 2), Math.round(e.y - sz / 2 - 5), Math.round(bw * clamp(e.hp / e.maxHp, 0, 1)), 4);
     }
   });
 
@@ -745,18 +744,18 @@ function renderBattle() {
   if (!(p.invuln > 0 && Math.floor(p.invuln * 20) % 2 === 0)) {
     const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
     const spr = SpriteEngine.getCharSprite(ch.spriteKey);
-    const bob = p.moving ? Math.sin(p.walkT) * 1.5 : 0;
+    const bob = p.moving ? Math.sin(p.walkT) * 2 : 0;
     g.save();
     g.translate(Math.round(p.x), Math.round(p.y + bob));
     if (p.facing < 0) g.scale(-1, 1);
-    g.drawImage(spr, -8, -8, 16, 16);
+    g.drawImage(spr, -12, -12, 24, 24);
     g.restore();
   }
 
   waveState.runtimeWeapons.slice(0, 6).forEach((rw, idx) => {
     const a = (Math.PI * 2 / Math.max(1, Math.min(6, waveState.runtimeWeapons.length))) * idx;
-    const wx = p.x + Math.cos(a) * 13;
-    const wy = p.y + Math.sin(a) * 13;
+    const wx = p.x + Math.cos(a) * 20;
+    const wy = p.y + Math.sin(a) * 20;
     const rawW = SpriteEngine.getItemSprite(rw.id);
     const wSpr = getCombatOutlinedSprite(rawW);
 
@@ -765,10 +764,10 @@ function renderBattle() {
       Math.max(...cells.map(c => c[0])) + 1,
       Math.max(...cells.map(c => c[1])) + 1
     );
-    const longSide = maxCells >= 3 ? 28 : (maxCells === 2 ? 23 : 17);
+    const longSide = maxCells >= 3 ? 42 : (maxCells === 2 ? 34 : 24);
     const aspect = (wSpr.width || 16) / Math.max(1, wSpr.height || 16);
-    const dw = aspect >= 1 ? longSide : Math.max(10, Math.round(longSide * aspect));
-    const dh = aspect >= 1 ? Math.max(10, Math.round(longSide / aspect)) : longSide;
+    const dw = aspect >= 1 ? longSide : Math.max(14, Math.round(longSide * aspect));
+    const dh = aspect >= 1 ? Math.max(14, Math.round(longSide / aspect)) : longSide;
 
     g.save();
     g.translate(Math.round(wx), Math.round(wy));
@@ -780,7 +779,7 @@ function renderBattle() {
   waveState.projectiles.forEach(pr => {
     const spr = VFX_SPRITES[pr.sprite] || VFX_SPRITES.arrow;
     const ang = Math.atan2(pr.vy, pr.vx);
-    const sz = Math.max(12, Math.min(20, Math.max(spr.width || 16, spr.height || 16)));
+    const sz = Math.max(18, Math.min(32, Math.round(Math.max(spr.width || 16, spr.height || 16) * 1.25)));
     g.save();
     g.translate(Math.round(pr.x), Math.round(pr.y));
     if (pr.boomerang || pr.sprite === 'spin') g.rotate(performance.now() * 0.02);
@@ -789,7 +788,7 @@ function renderBattle() {
     g.restore();
   });
 
-  g.font = 'bold 7px monospace';
+  g.font = 'bold 11px monospace';
   g.textAlign = 'center';
   waveState.floats.forEach(fl => {
     g.fillStyle = '#1a1412';
@@ -800,9 +799,10 @@ function renderBattle() {
 
   if (joy.active) {
     g.strokeStyle = 'rgba(255,255,255,0.35)';
-    g.beginPath(); g.arc(joy.sx, joy.sy, 18, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(joy.sx, joy.sy, 28, 0, Math.PI * 2); g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.5)';
-    g.beginPath(); g.arc(joy.cx, joy.cy, 7, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(joy.cx, joy.cy, 11, 0, Math.PI * 2); g.fill();
   }
   g.restore();
 }
