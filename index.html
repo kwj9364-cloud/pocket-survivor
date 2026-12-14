@@ -1,4 +1,35 @@
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>포켓 서바이버: 백팩 에볼루션</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="./css/style.css">
+</head>
+<body class="w-screen h-[100dvh] overflow-hidden relative bg-[#181310]">
+
+  <!-- 1. TITLE SCREEN -->
+  <section id="screenTitle" class="absolute inset-0 z-30 flex items-center justify-center p-2.5 overflow-y-auto custom-scroll bg-[#181310]">
+    <div class="px-parchment max-w-2xl w-full p-4 sm:p-5 space-y-3 text-center">
+      <div>
+        <div class="text-[10px] font-bold tracking-widest text-[#7a4b1e]">POCKET SURVIVOR : BACKPACK EVOLUTION</div>
+        <h1 class="text-xl sm:text-3xl font-bold text-[#1a1412] mt-1">포켓 서바이버: 백팩 에볼루션</h1>
+        <p id="titleArchiveText" class="text-[11px] text-[#594636] mt-1">최고 0W · 처치 0 · 클리어 0회 · 도감 0/75</p>
+      </div>
+      <div id="charSelectGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-left"></div>
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+        <button id="continueRunBtn" class="hidden px-btn px-btn-blue px-4 py-2.5 text-xs sm:text-sm">▶ 이어하기</button>
+        <button id="startRunBtn" class="px-btn px-btn-green px-5 py-2.5 text-xs sm:text-sm flex-1 sm:flex-none">⚔️ 모험 시작</button>
+        <button id="titleCodexBtn" class="px-btn px-3.5 py-2.5 text-xs">📖 도감</button>
+      </div>
+      <div class="text-[10px] text-[#594636] leading-relaxed border-t-2 border-[#cbb896] pt-2">
+        <b>드래그 자리교체 &amp; 스마트 회전</b> · <b>대기칸 합성(★1→★3) &amp; 진화</b> · <b>가로 와이드 투기장</b>
+      </div>
+    </div>
+  </section>
+
   <!-- 2. BATTLE PHASE (가로 와이드 384x216 캔버스 화면 꽉 채우기) -->
   <section id="screenBattle" class="hidden absolute inset-0 z-20 bg-[#120e0c] flex items-center justify-center overflow-hidden p-1 sm:p-2">
     <div id="battleStage" class="relative w-full h-full flex items-center justify-center overflow-hidden">
@@ -6,7 +37,64 @@
     </div>
 
     <div class="pointer-events-none absolute top-0 left-0 right-0 p-2 flex flex-col gap-1 z-20 max-w-4xl mx-auto">
-<!-- ... existing code ... -->
+      <div class="flex items-start justify-between gap-1.5">
+        <div class="pointer-events-auto flex items-center gap-1.5 px-wood px-2 py-1 text-[#f5ecda] max-w-[46%]">
+          <div class="w-7 h-7 bg-[#120e0c] border-2 border-[#594636] flex items-center justify-center shrink-0">
+            <canvas id="hudHeroIcon" width="24" height="24" class="px w-6 h-6"></canvas>
+          </div>
+          <div class="min-w-[74px] sm:min-w-[110px] overflow-hidden">
+            <div class="flex items-center justify-between gap-1 text-[9.5px] leading-tight">
+              <span id="hudHeroName" class="ellipsis">모험가</span>
+              <span id="hudHpText" class="shrink-0 text-[#fde047]">105/105</span>
+            </div>
+            <div class="w-full h-2 bg-[#120d0b] border border-[#594636] mt-0.5">
+              <div id="hudHpBar" class="h-full bg-[#dc2626]" style="width:100%"></div>
+            </div>
+          </div>
+          <div id="hudBuffBadge" class="hidden text-[9px] px-1 bg-sky-600 text-white border border-black shrink-0">⚡</div>
+        </div>
+
+        <div class="pointer-events-auto px-wood px-3 py-1 text-center text-[#f5ecda] shrink-0">
+          <div id="hudWave" class="text-[11px] font-bold text-[#f5b942]">W1/20</div>
+          <div id="hudTimer" class="text-[9.5px] text-[#cfbe9e]">18s · 초원</div>
+        </div>
+
+        <div class="pointer-events-auto flex items-center gap-1 shrink-0">
+          <div class="px-wood px-2 py-1 text-[#f5b942] font-bold text-[11px]">🪙<span id="hudGold">10</span>G</div>
+          <button id="pauseBtn" class="px-btn px-2 py-1 text-[11px]" title="일시정지">⏸</button>
+          <button id="muteBtn" class="px-btn px-2 py-1 text-[11px]" title="효과음">🔊</button>
+        </div>
+      </div>
+      <div id="battleWeaponStrip" class="flex items-center gap-1 overflow-x-auto max-w-full"></div>
+    </div>
+
+    <div id="bossBarWrap" class="hidden pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 w-[min(360px,86%)] px-wood px-2.5 py-1 z-20">
+      <div class="flex justify-between text-[10px] font-bold text-rose-300">
+        <span id="bossNameText" class="ellipsis">심연의 다크 메이지</span>
+        <span id="bossHpText" class="shrink-0">1480/1480</span>
+      </div>
+      <div class="w-full h-2 bg-[#120d0b] border border-rose-900 mt-0.5 relative">
+        <div id="bossHpBar" class="h-full bg-[#e11d48]" style="width:100%"></div>
+        <div class="absolute top-0 bottom-0 left-1/2 w-0.5 bg-[#f5ecda]"></div>
+      </div>
+    </div>
+
+    <div id="battleBanner" class="hidden pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center px-4">
+      <div class="px-wood px-5 py-2.5 text-center border-2 border-[#f5b942]">
+        <div id="battleBannerSub" class="text-[10px] font-bold text-[#f5b942]">WAVE</div>
+        <div id="battleBannerTitle" class="text-lg sm:text-2xl font-bold text-white mt-0.5">WAVE CLEAR!</div>
+      </div>
+    </div>
+
+    <div id="pauseOverlay" class="hidden absolute inset-0 z-30 bg-black/75 flex items-center justify-center p-4">
+      <div class="px-parchment max-w-xs w-full p-4 text-center space-y-3">
+        <div class="text-[10px] font-bold text-[#7a4b1e]">PAUSED</div>
+        <h2 class="text-lg font-bold">⏸ 일시정지</h2>
+        <button id="resumeBtn" class="px-btn px-btn-green w-full py-2 text-xs">▶ 계속하기</button>
+      </div>
+    </div>
+  </section>
+
   <!-- 3. PREP & SHOP PHASE (가로 화면 좌우 반듯한 2단 정렬 + 세로 화면 상하 정렬) -->
   <section id="screenPrep" class="hidden absolute inset-0 z-20 flex flex-col bg-[#181310] overflow-hidden">
     <header class="px-wood px-2.5 py-1.5 flex items-center justify-between gap-1.5 shrink-0">
@@ -89,4 +177,81 @@
       </div>
     </div>
   </section>
-<!-- ... existing code ... -->
+
+  <!-- FLOATING DRAG GHOST & PREVIEW TOOLTIP -->
+  <div id="dragGhost" class="hidden"></div>
+  <div id="dragPreviewTooltip" class="hidden pointer-events-none fixed z-[110] px-wood px-2 py-1 text-[9.5px] text-[#f5ecda] border border-[#f5b942] max-w-[220px]"></div>
+
+  <div id="goldFlashOverlay" class="hidden pointer-events-none fixed inset-0 z-40 bg-[#f5b942]/60"></div>
+  <div id="globalToast" class="hidden pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-wood text-[#f5ecda] px-3 py-1.5 text-[10.5px] font-bold max-w-[92%] ellipsis"></div>
+
+  <!-- MODAL: WAVE CLEAR SUMMARY -->
+  <div id="waveClearModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+    <div class="px-parchment max-w-sm w-full p-4 space-y-3 text-center">
+      <div class="text-[10px] font-bold text-[#7a4b1e]">WAVE CLEAR REPORT</div>
+      <h2 id="waveClearTitle" class="text-base font-bold text-[#1a1412]">🎉 W1 웨이브 클리어!</h2>
+      <div id="waveClearBody" class="bg-[#cfbe9e] border-2 border-[#594636] p-2.5 text-[11px] text-left space-y-1"></div>
+      <button id="closeWaveClearBtn" class="px-btn px-btn-gold w-full py-2 text-xs">🛒 상점 &amp; 가방 정비하기</button>
+    </div>
+  </div>
+
+  <!-- MODAL: 5-WAVE MILESTONE CHOICE -->
+  <div id="milestoneModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+    <div class="px-parchment max-w-sm w-full p-4 space-y-3 text-center">
+      <div class="text-[10px] font-bold text-[#7a4b1e]">MILESTONE REWARD</div>
+      <h2 id="milestoneTitle" class="text-base font-bold">🎁 웨이브 돌파 보너스 선택</h2>
+      <p class="text-[10px] text-[#594636]">다음 전투를 위한 보상 중 하나를 선택하세요.</p>
+      <div id="milestoneChoices" class="grid grid-cols-1 gap-2 text-left"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: RECIPES -->
+  <div id="recipeModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2.5">
+    <div class="px-parchment max-w-3xl w-full max-h-[88dvh] flex flex-col overflow-hidden">
+      <div class="px-3 py-2 border-b-2 border-[#1a1412] flex items-center justify-between bg-[#cfbe9e]">
+        <div>
+          <h2 class="text-sm font-bold">📜 계단식 무기 진화 조합표 (신화 ★2+★1 전용)</h2>
+          <p class="text-[10px] text-[#594636]">재료 둘을 겹쳐 놓으면 진화합니다. 신화 무기는 런당 최대 2개까지 보유할 수 있습니다.</p>
+        </div>
+        <button id="closeRecipeBtn" class="px-btn px-2 py-1 text-xs">✕</button>
+      </div>
+      <div id="recipeBody" class="p-2.5 overflow-y-auto custom-scroll grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: END OF RUN -->
+  <div id="endOverlay" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="px-parchment max-w-sm w-full p-4 text-center space-y-3">
+      <div id="endBadge" class="text-xs font-bold text-rose-700">GAME OVER</div>
+      <h2 id="endTitle" class="text-xl font-bold">모험 종료</h2>
+      <div id="endStats" class="bg-[#cfbe9e] border-2 border-[#594636] p-2.5 text-[11px] text-left space-y-1"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="copyResultBtn" class="px-btn py-2 text-xs">📋 결과 복사</button>
+        <button id="restartBtn" class="px-btn px-btn-gold py-2 text-xs">🔄 타이틀로</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CODEX -->
+  <div id="codexModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2.5">
+    <div class="px-parchment max-w-4xl w-full max-h-[88dvh] flex flex-col overflow-hidden">
+      <div class="px-3 py-2 border-b-2 border-[#1a1412] flex flex-wrap items-center justify-between gap-2 bg-[#cfbe9e]">
+        <div>
+          <h2 class="text-sm font-bold">📖 도감</h2>
+          <div id="codexRateText" class="text-[10px] font-bold text-[#7a4b1e]">수집률 0%</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1 text-[11px]">
+          <button data-tab="weapons" class="codex-tab px-btn px-btn-gold px-2 py-1">무기</button>
+          <button data-tab="relics" class="codex-tab px-btn px-2 py-1">석판</button>
+          <button data-tab="enemies" class="codex-tab px-btn px-2 py-1">몬스터(6)</button>
+          <button id="closeCodexBtn" class="px-btn px-2 py-1 ml-1">✕</button>
+        </div>
+      </div>
+      <div id="codexFilterBar" class="px-3 py-1.5 border-b-2 border-[#cbb896] bg-[#e7dbc3] flex flex-wrap gap-1 text-[10px]"></div>
+      <div id="codexBody" class="p-2.5 overflow-y-auto custom-scroll grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2"></div>
+    </div>
+  </div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
