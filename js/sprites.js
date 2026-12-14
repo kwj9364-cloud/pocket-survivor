@@ -1,260 +1,608 @@
-import { ITEMS_BY_ID } from './data.js';
+// ============================================================================
+// js/sprites.js - 내장 도트 스프라이트 + 커스텀 이미지 자동 로드 및 여백 트리밍
+// ============================================================================
 
-const VFX_PAL = {
-  w:'#FFFFFF', l:'#CBD5E1', a:'#94A3B8', s:'#64748B',
-  y:'#FACC15', j:'#EA580C', r:'#E11D48', f:'#FB7185',
-  t:'#BAE6FD', i:'#38BDF8', q:'#1D4ED8',
-  m:'#86EFAC', e:'#22C55E', g:'#15803D',
-  z:'#C084FC', p:'#7C3AED', v:'#4C1D95', u:'#D99B58', o:'#1A1412'
+const CHAR_PAL = {
+  '.': null,
+  'k': '#1a1412', 'w': '#ffffff', 's': '#f4c7a1', 'S': '#d49b72',
+  'h': '#5c3a21', 'H': '#8c5a32', 'b': '#2563eb', 'B': '#1d4ed8',
+  'r': '#dc2626', 'R': '#991b1b', 'g': '#16a34a', 'G': '#15803d',
+  'y': '#facc15', 'Y': '#ca8a04', 'c': '#cbd5e1', 'C': '#64748b',
+  'p': '#9333ea', 'P': '#581c87', 'o': '#ea580c', 'a': '#38bdf8',
+  'm': '#a8a29e', 'M': '#57534e'
 };
 
-const VFX_GRIDS = {
-  slash:   '................|.........ll.....|........llww....|.......llwwwl...|......llw..wwl..|.....la....wwl..|....la.....www..|...sa......www..|...s.......wwl..|...........ww...|..........lw....|.........l......|................|................|................|................',
-  xslash:  '................|..w..........w..|...wm......mw...|....wm....mw....|.....me..em.....|......mwwm......|......mwwm......|.....me..em.....|....gm....mg....|...g........g...|................|................|................|................|................|................',
-  stab:    '................|................|................|................|................|..........l.....|....ssaalwww....|..ssaaaalwwwww..|....ssaalwww....|..........l.....|................|................|................|................|................|................',
-  arrow:   '................|................|................|...........w....|..........ww....|..ll.....lww....|.laaaaaaawwww...|..wllllllwwwww..|.laaaaaaawwww...|..ll.....lww....|..........ww....|...........w....|................|................|................|................',
-  bullet:  '................|................|................|...y............|...jy......uu...|..jjy....uuuyw..|.rjjyy..uuyyyyw.|..jjy....uuuyw..|...jy......uu...|...y............|................|................|................|................|................|................',
-  fire:    '................|................|................|........jj......|..r...jjjyy.....|....rrjjyyww....|.r.rjjjyywwww...|..rrjjjyywwww...|....rrjjyyww....|..j...jjjyy.....|........rj......|................|................|................|................|................',
-  ice:     '................|.......t........|.....t.w.t......|......twt.......|..t....w....t...|...tt.iwi.tt....|....iwwwwwi.....|..twiwwwwwiwt...|....iwwwwwi.....|...tt.iwi.tt....|..t....w....t...|......twt.......|.....t.w.t......|.......t........|................|................',
-  spin:    '................|.......w........|......lwa.......|......lwa.......|......awa.......|..llaawwwaall...|.lwwwwwwwwwwws..|..ssaawwwaass...|......awa.......|......aws.......|......aws.......|.......s........|................|................|................|................',
-  beam:    '................|................|................|................|..qqqqqqqqqqqq..|..iiiiiiiiiiii..|.twwwwwwwwwwwwt.|.wwwwwwwwwwwwww.|.twwwwwwwwwwwwt.|..iiiiiiiiiiii..|..qqqqqqqqqqqq..|................|................|................|................|................',
-  arcane:  '................|................|....zzzzzzzz....|...zpp....ppz...|..zp..wwww..pz..|..zp.wwwwww.pz..|..zp.wwwwww.pz..|..zp..wwww..pz..|...vpp....ppv...|....vvvvvvvv....|................|................|................|................|................|................',
-  void:    '................|.....vvvvvv.....|...vvppppppvv...|..vpzzwwwwzzpv..|.vpzwwwwwwwwzpv.|.vpzwwvvvvwwzpv.|.vpzwwv..vwwzpv.|.vpzwwvvvvwwzpv.|.vpzwwwwwwwwzpv.|..vpzzwwwwzzpv..|...vvppppppvv...|.....vvvvvv.....|................|................|................|................',
-  phoenix: '................|......rr........|....rrjjyy......|...rjjyywww.....|..rjjyywwwwy....|..jjyywwwwyy....|.rjjyywwwwyyj...|..jjyywwwwyy....|..rjjyywwwwy....|...rjjyywww.....|....rrjjyy......|......rr........|................|................|................|................',
-  ebullet: '................|................|................|................|.....oooooo.....|....oorrrroo....|...oorffrroo....|...oorwwffoo....|...oorffrroo....|....oorrrroo....|.....oooooo.....|................|................|................|................|................'
+const RAW_CHAR_ART = {
+  adventurer_idle: [
+    "....hhhhhh......",
+    "...hhhhhhhh.....",
+    "...hssssssh.....",
+    "...hskssksh.....",
+    "...hssssssh.....",
+    "....sSSSSs......",
+    "...bbbbbbbb.....",
+    "..bbwwwwwwbb....",
+    "..bbwrrrrwbb....",
+    "..bbwwwwwwbb....",
+    "...bbbbbbbb.....",
+    "...hhhhhhhh.....",
+    "....hh..hh......",
+    "....kk..kk......",
+    "................",
+    "................"
+  ],
+  knight: [
+    "....cccccc......",
+    "...cccccccc.....",
+    "...cckkkkcc.....",
+    "...ccksskcc.....",
+    "...cccccccc.....",
+    "....CCCCCC......",
+    "..cccccccccc....",
+    ".ccccyyyycccc...",
+    ".cccccccccccc...",
+    "..cccccccccc....",
+    "...CCCCCCCC.....",
+    "....cc..cc......",
+    "....CC..CC......",
+    "....kk..kk......",
+    "................",
+    "................"
+  ],
+  ranger: [
+    ".....gggg.......",
+    "....gggggg......",
+    "...gggggggg.....",
+    "...gsksskgg.....",
+    "...gssssssg.....",
+    "....sSSSSs......",
+    "...GGGGGGGG.....",
+    "..GGhhhhhhGG....",
+    "..GGGGGGGGGG....",
+    "...GGGGGGGG.....",
+    "....hh..hh......",
+    "....hh..hh......",
+    "....kk..kk......",
+    "................",
+    "................",
+    "................"
+  ],
+  slime_1: [
+    "................",
+    "................",
+    ".....gggggg.....",
+    "...gggggggggg...",
+    "..ggggwwwwgggg..",
+    "..gggwkggkwggg..",
+    ".gggggggggggggg.",
+    ".gggggggggggggg.",
+    ".ggggGGGGGGgggg.",
+    "..gggggggggggg..",
+    "...kkkkkkkkkk...",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  slime_2: [
+    "................",
+    "................",
+    "................",
+    "....gggggggg....",
+    "..gggggggggggg..",
+    ".gggggwwwwggggg.",
+    ".ggggwkggkwgggg.",
+    "gggggggggggggggg",
+    "gggggGGGGGGggggg",
+    ".gggggggggggggg.",
+    "..kkkkkkkkkkkk..",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  boar_1: [
+    "................",
+    "................",
+    "...hhhhhhhh.....",
+    "..hhhhhhhhhh....",
+    ".hhhkhhhhkhhh...",
+    "whhhhhhhhhhhhw..",
+    "wwhhhhhhhhhhww..",
+    ".hhhhhhhhhhhh...",
+    "..hhhhhhhhhh....",
+    "...hh....hh.....",
+    "...kk....kk.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  boar_2: [
+    "................",
+    "...hhhhhhhh.....",
+    "..hhhhhhhhhh....",
+    ".hhhkhhhhkhhh...",
+    "whhhhhhhhhhhhw..",
+    "wwhhhhhhhhhhww..",
+    ".hhhhhhhhhhhh...",
+    "..hhhhhhhhhh....",
+    "..hh......hh....",
+    "..kk......kk....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  skeleton_1: [
+    "....wwwwww......",
+    "...wwwwwwww.....",
+    "...wwkwwkww.....",
+    "...wwwwwwww.....",
+    "....wwkkww......",
+    ".....wwww.......",
+    "...wwwwwwww.....",
+    "..ww.wwww.ww....",
+    ".....wwww.......",
+    "....ww..ww......",
+    "....ww..ww......",
+    "....kk..kk......",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  skeleton_2: [
+    "................",
+    "....wwwwww......",
+    "...wwwwwwww.....",
+    "...wwkwwkww.....",
+    "...wwwwwwww.....",
+    "....wwkkww......",
+    "...wwwwwwww.....",
+    "..ww.wwww.ww....",
+    ".....wwww.......",
+    "...ww....ww.....",
+    "...kk....kk.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  bat_1: [
+    "................",
+    "................",
+    "p..............p",
+    "pp....pppp....pp",
+    "ppp..pppppp..ppp",
+    ".pppppkppkppppp.",
+    "..pppppppppppp..",
+    "...ppppwwpppp...",
+    ".....pppppp.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  bat_2: [
+    "................",
+    "................",
+    "................",
+    "......pppp......",
+    "....pppppppp....",
+    "...pppkppkppp...",
+    "..pppppppppppp..",
+    ".pp..ppwwpp..pp.",
+    "pp....pppp....pp",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  goblin_1: [
+    "................",
+    "....gggggg......",
+    "..gggggggggg....",
+    "...ggrggrgg.....",
+    "...gggggggg.....",
+    "....gwwwwg......",
+    "...rrrrrrrr.....",
+    "..rrggggggrr....",
+    "...rrrrrrrr.....",
+    "....gg..gg......",
+    "....kk..kk......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  goblin_2: [
+    "................",
+    "................",
+    "....gggggg......",
+    "..gggggggggg....",
+    "...ggrggrgg.....",
+    "...gggggggg.....",
+    "....gwwwwg......",
+    "...rrrrrrrr.....",
+    "..rrggggggrr....",
+    "...gg....gg.....",
+    "...kk....kk.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  boss_mage: [
+    ".....pppppp.....",
+    "....pppppppp....",
+    "...pppppppppp...",
+    "..ppkkkkkkkkpp..",
+    "..ppkrrkkrrkpp..",
+    "..ppkkkkkkkkpp..",
+    ".pppppppppppppp.",
+    "pppppyyyyyyppppp",
+    "pppppppppppppppp",
+    "pppppppppppppppp",
+    ".pppppppppppppp.",
+    "..pppppppppppp..",
+    "...pppp..pppp...",
+    "....kk....kk....",
+    "................",
+    "................"
+  ],
+  drop_coin: [
+    "................",
+    "......yyyy......",
+    ".....yyyyyy.....",
+    "....yyywwyyy....",
+    "....yyYyyYyy....",
+    "....yyYyyYyy....",
+    "....yyyyyyyy....",
+    ".....yyyyyy.....",
+    "......yyyy......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  drop_meat: [
+    "................",
+    "......rrrr......",
+    ".....rrrrrr.....",
+    "....rrrwwrrr....",
+    "...rrrrrrrrrr...",
+    "..wwrrrrrrrr....",
+    ".wwwwrrrrrr.....",
+    "..ww............",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  drop_red_potion: [
+    "......hh........",
+    "......hh........",
+    ".....cccc.......",
+    "....crrrrc......",
+    "...crrrrrrc.....",
+    "...crrwwrrc.....",
+    "...crrrrrrc.....",
+    "....cccccc......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  drop_blue_potion: [
+    "......hh........",
+    "......hh........",
+    ".....cccc.......",
+    "....caaaac......",
+    "...caaaaaac.....",
+    "...caawwaac.....",
+    "...caaaaaac.....",
+    "....cccccc......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  drop_chest: [
+    "................",
+    "...hhhhhhhhhh...",
+    "..hhhhhhhhhhhh..",
+    "..hhyyyyyyyyhh..",
+    "..hhyywwwwyyhh..",
+    "..hhyyyyyyyyhh..",
+    "..hhhhhhhhhhhh..",
+    "...hhhhhhhhhh...",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  drop_shrine: [
+    ".....mmmmmm.....",
+    "....mmmmmmmm....",
+    ".....mccccm.....",
+    ".....mcaacm.....",
+    ".....mcaacm.....",
+    ".....mccccm.....",
+    "....mmmmmmmm....",
+    "...mmmmmmmmmm...",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ]
 };
 
-export const VFX_SPRITES = {};
-Object.entries(VFX_GRIDS).forEach(([k, str]) => {
+function renderGridToCanvas(grid, pal, w = 16, h = 16) {
   const c = document.createElement('canvas');
-  c.width = 16; c.height = 16;
-  const g = c.getContext('2d');
-  g.imageSmoothingEnabled = false;
-  const rows = str.split('|');
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const ch = rows[y]?.[x];
-      if (ch && ch !== '.' && VFX_PAL[ch]) {
-        g.fillStyle = VFX_PAL[ch];
-        g.fillRect(x, y, 1, 1);
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r];
+    for (let col = 0; col < row.length; col++) {
+      const ch = row[col];
+      const color = pal[ch];
+      if (color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(col, r, 1, 1);
       }
     }
   }
-  VFX_SPRITES[k] = c;
-});
-
-function buildGreatbowSprite() {
-  const c = document.createElement('canvas'); c.width = 16; c.height = 64;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  const px = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
-  for (let y = 5; y <= 58; y++) px(12, y, (y % 7 === 0 || y % 11 === 0) ? '#c9c1b2' : '#e6e0d4');
-  const limbProfile = [];
-  for (let y = 1; y <= 62; y++) {
-    let cx, halfW;
-    if (y <= 5) { cx = 11.4 + (y - 1) * 0.12; halfW = y <= 2 ? 0.8 : 1.2; }
-    else if (y < 27) { const t = (y - 5) / 22; cx = 11.2 - Math.sin(t * Math.PI) * 7.2 - t * 3.8; halfW = 1.45 + Math.sin(t * Math.PI) * 0.45; }
-    else if (y <= 36) { cx = 7.4; halfW = 1.8; }
-    else if (y < 59) { const t = (y - 36) / 23; cx = 7.4 - Math.sin(t * Math.PI) * 7.2 + t * 3.8; halfW = 1.45 + Math.sin(t * Math.PI) * 0.45; }
-    else { cx = 11.8 - (y - 59) * 0.15; halfW = y >= 61 ? 0.8 : 1.2; }
-    limbProfile.push({ y, x0: Math.round(cx - halfW), x1: Math.round(cx + halfW), isGrip: y >= 27 && y <= 36 });
-  }
-  limbProfile.forEach(({ y, x0, x1 }) => { for (let x = x0 - 1; x <= x1 + 1; x++) if (x >= 0 && x < 16) px(x, y, '#301812'); });
-  for (let x = 10; x <= 13; x++) { px(x, 0, '#301812'); px(x, 63, '#301812'); }
-  limbProfile.forEach(({ y, x0, x1, isGrip }) => {
-    for (let x = x0; x <= x1; x++) {
-      if (x < 0 || x >= 16) continue;
-      if (isGrip) px(x, y, (y === 27 || y === 36) ? '#96541e' : ((x + y) % 3 === 0 ? '#96541e' : (x === x1 ? '#542a10' : '#6d3915')));
-      else { const rel = x - x0; px(x, y, rel === 0 ? '#e2a54a' : (rel === 1 ? '#c88432' : (x === x1 ? '#6d3915' : '#96541e'))); }
-    }
-  });
-  [4, 5, 58, 59].forEach(y => { px(11, y, '#e6e0d4'); px(12, y, '#e6e0d4'); px(13, y, '#c9c1b2'); });
   return c;
 }
 
-function buildIronSwordSprite() {
-  const c = document.createElement('canvas'); c.width = 16; c.height = 48;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  const bx = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  bx(3, 2, 10, 1, '#f2eccb');
-  for (let y = 3; y <= 33; y++) {
-    bx(3, y, 1, 1, y < 12 ? '#f2eccb' : '#d3deda');
-    bx(4, y, 1, 1, y < 16 ? '#f2eccb' : '#d3deda');
-    bx(5, y, 2, 1, y < 10 ? '#d3deda' : '#a3b8c2');
-    bx(7, y, 1, 1, (y >= 6 && y <= 30) ? '#333e52' : '#6e8399');
-    bx(8, y, 2, 1, y < 10 ? '#a3b8c2' : '#6e8399');
-    bx(10, y, 2, 1, '#4f6177');
-    bx(12, y, 1, 1, '#333e52');
+// 커스텀 이미지의 불필요한 투명 여백을 자동으로 제거하여 꽉 차게 추출
+function trimTransparentCanvas(img) {
+  const iw = img.naturalWidth || img.width || 32;
+  const ih = img.naturalHeight || img.height || 32;
+  const tmp = document.createElement('canvas');
+  tmp.width = iw;
+  tmp.height = ih;
+  const ctx = tmp.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0);
+
+  try {
+    const data = ctx.getImageData(0, 0, iw, ih).data;
+    let minX = iw, minY = ih, maxX = -1, maxY = -1;
+    for (let y = 0; y < ih; y++) {
+      for (let x = 0; x < iw; x++) {
+        const a = data[(y * iw + x) * 4 + 3];
+        if (a > 12) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX >= minX && maxY >= minY) {
+      const cw = maxX - minX + 1;
+      const ch = maxY - minY + 1;
+      const out = document.createElement('canvas');
+      out.width = cw;
+      out.height = ch;
+      const octx = out.getContext('2d');
+      octx.imageSmoothingEnabled = false;
+      octx.drawImage(tmp, minX, minY, cw, ch, 0, 0, cw, ch);
+      return out;
+    }
+  } catch (_) {}
+  return tmp;
+}
+
+function buildFallbackItemCanvas(id) {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = ((hash << 5) - hash) + id.charCodeAt(i);
+  const hues = ['#f59e0b', '#38bdf8', '#ef4444', '#22c55e', '#a855f7', '#ec4899', '#eab308', '#14b8a6'];
+  const mainCol = hues[Math.abs(hash) % hues.length];
+  const isRelic = id.startsWith('r_');
+
+  if (isRelic) {
+    ctx.fillStyle = '#57534e';
+    ctx.fillRect(3, 2, 10, 12);
+    ctx.fillStyle = '#a8a29e';
+    ctx.fillRect(4, 3, 8, 10);
+    ctx.fillStyle = mainCol;
+    ctx.fillRect(6, 5, 4, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(7, 6, 2, 2);
+  } else {
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(7, 11, 2, 4);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(5, 10, 6, 2);
+    ctx.fillStyle = mainCol;
+    ctx.fillRect(6, 2, 4, 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(7, 3, 1, 6);
   }
-  bx(4, 3, 2, 1, '#f2eccb'); bx(6, 4, 1, 1, '#f2eccb'); bx(7, 5, 1, 1, '#d3deda'); bx(11, 3, 1, 2, '#333e52');
-  bx(0, 33, 2, 4, '#4a2c15'); bx(14, 33, 2, 4, '#4a2c15'); bx(1, 34, 14, 4, '#4a2c15');
-  bx(1, 33, 2, 2, '#f0d47a'); bx(13, 33, 2, 2, '#d4a243'); bx(1, 35, 14, 2, '#d4a243');
-  bx(2, 34, 12, 1, '#f0d47a'); bx(2, 36, 12, 1, '#9c6a24');
-  bx(6, 34, 4, 4, '#9c6a24'); bx(7, 35, 2, 2, '#f0d47a');
-  bx(5, 38, 6, 7, '#33180e');
-  for (let y = 38; y <= 44; y++) for (let x = 6; x <= 9; x++) bx(x, y, 1, 1, x === 6 ? '#b0652e' : ((x + y) % 2 === 0 ? '#8c4a21' : '#5c2c14'));
-  bx(5, 45, 6, 3, '#4a2c15'); bx(6, 45, 4, 2, '#d4a243'); bx(6, 45, 2, 1, '#f0d47a');
   return c;
 }
 
-function buildBuiltinSprite(key) {
-  if (key === 'greatbow') return buildGreatbowSprite();
-  if (key === 'iron_sword') return buildIronSwordSprite();
-
-  const isBoss = key === 'boss_mage', sz = isBoss ? 24 : 16;
-  const c = document.createElement('canvas'); c.width = sz; c.height = sz;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  const bx = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  const ink = '#1a1412';
-
-  if (key.startsWith('adventurer') || key === 'knight' || key === 'ranger') {
-    const body = key === 'knight' ? '#e2e8f0' : (key === 'ranger' ? '#4ade80' : '#f5ecda');
-    const hair = key === 'knight' ? '#94a3b8' : (key === 'ranger' ? '#166534' : '#854d0e');
-    bx(4,2,8,5,hair); bx(5,5,6,4,'#fde6c4'); bx(6,6,1,2,ink); bx(9,6,1,2,ink);
-    bx(4,9,8,4,body); if (key.startsWith('adventurer')) bx(4,9,8,1,'#dc2626');
-    bx(5,13,2,2,'#593822'); bx(9,13,2,2,'#593822');
-  } else if (key.startsWith('slime')) {
-    bx(3,6,10,7,'#84cc16'); bx(4,5,8,2,'#d9f99d'); bx(5,8,1,2,ink); bx(10,8,1,2,ink); bx(4,10,2,1,'#fb7185'); bx(10,10,2,1,'#fb7185');
-  } else if (key.startsWith('boar')) {
-    bx(3,6,10,6,'#b45309'); bx(4,5,7,2,'#451a03'); bx(2,8,3,3,'#fda4af'); bx(2,7,1,2,'#fef3c7'); bx(4,12,2,2,'#451a03'); bx(10,12,2,2,'#451a03');
-  } else if (key.startsWith('skeleton')) {
-    bx(4,2,8,6,'#f8fafc'); bx(5,4,2,2,ink); bx(9,4,2,2,ink); bx(5,9,6,4,'#cbd5e1'); bx(6,13,1,2,'#f8fafc'); bx(9,13,1,2,'#f8fafc');
-  } else if (key.startsWith('bat')) {
-    const up = key === 'bat_closed';
-    bx(1,up?3:6,14,4,'#7c3aed'); bx(6,5,4,6,'#4c1d95'); bx(7,7,1,1,'#fde047'); bx(9,7,1,1,'#fde047');
-  } else if (key.startsWith('goblin')) {
-    bx(3,4,10,5,'#86efac'); bx(1,5,2,2,'#86efac'); bx(13,5,2,2,'#86efac'); bx(5,6,1,1,ink); bx(10,6,1,1,ink); bx(5,9,6,4,'#92400e'); bx(5,13,2,2,'#86efac'); bx(9,13,2,2,'#86efac');
-  } else if (isBoss) {
-    bx(5,2,14,18,'#312e81'); bx(6,4,12,15,'#4338ca'); bx(8,6,8,6,ink); bx(9,8,2,2,'#a3e635'); bx(13,8,2,2,'#a3e635');
-    bx(6,18,12,3,'#facc15'); bx(19,4,2,16,'#854d0e'); bx(18,2,4,4,'#a3e635');
-  } else if (key === 'drop_meat') { bx(2,7,12,2,'#f5ebd6'); bx(4,5,8,6,'#ea580c'); bx(6,6,4,2,'#fdba74'); }
-  else if (key === 'drop_coin') { bx(4,4,8,8,'#eab308'); bx(5,5,6,6,'#fef08a'); bx(7,6,2,4,'#ca8a04'); }
-  else if (key === 'drop_chest') { bx(3,5,10,7,'#92400e'); bx(3,7,10,2,'#facc15'); bx(7,7,2,3,'#fef08a'); }
-  else if (key === 'drop_red_potion' || key === 'drop_blue_potion') { bx(6,3,4,2,'#a16207'); bx(4,6,8,7,key==='drop_red_potion'?'#ef4444':'#38bdf8'); bx(6,7,2,2,'#ffffff'); }
-  else if (key === 'drop_shrine') { bx(4,3,8,10,'#cbd5e1'); bx(6,5,4,6,'#38bdf8'); bx(3,12,10,2,'#64748b'); }
-  else {
-    const def = ITEMS_BY_ID[key];
-    const col = def?.col ? def.col : (def?.type === 'relic' ? '#eab308' : '#e2e8f0');
-    if (key === 'r_source_of_life' || key === 'r_wounded_heart') {
-      bx(3,5,4,4,'#dc2626'); bx(9,5,4,4,'#dc2626'); bx(4,8,8,4,'#b91c1c'); bx(6,12,4,2,'#991b1b'); bx(4,6,2,2,'#fca5a5');
-      if (key === 'r_wounded_heart') { bx(7,1,2,14,'#94a3b8'); bx(5,3,6,2,'#cbd5e1'); }
-    } else if (key === 'r_quiver') {
-      bx(5,5,6,9,'#92400e'); bx(6,6,4,7,'#b45309'); bx(5,3,2,3,'#f5ecda'); bx(8,2,2,4,'#ef4444'); bx(10,3,2,3,'#f5ecda');
-    } else if (key === 'r_battle_gloves') {
-      bx(4,3,8,7,'#b45309'); bx(5,4,1,5,'#94a3b8'); bx(7,4,1,5,'#94a3b8'); bx(9,4,1,5,'#94a3b8'); bx(5,10,6,4,'#78350f');
-    } else if (key === 'w_excalibur') {
-      bx(6,1,4,10,'#38bdf8'); bx(7,2,2,8,'#bae6fd'); bx(3,10,10,2,'#f59e0b'); bx(7,10,2,2,'#ef4444'); bx(7,12,2,3,'#78350f');
-    } else if (def?.type === 'relic') {
-      bx(3,3,10,10,'#57534e'); bx(4,4,8,8,col); bx(6,6,4,4,'#fef3c7');
-    } else if (def && (def.cls === '궁수' || def.vfx === 'arrow')) {
-      bx(4,2,2,12,'#96541e'); bx(6,3,2,2,'#e2a54a'); bx(6,11,2,2,'#e2a54a'); bx(9,3,1,10,'#e6e0d4');
-    } else if (def?.cls === '총잡이') {
-      bx(3,6,9,3,col); bx(3,9,3,4,'#78350f'); bx(11,6,2,2,'#cbd5e1');
-    } else if (def?.cls === '마법사') {
-      for (let i = 0; i < 8; i++) bx(4 + i, 12 - i, 2, 2, '#78350f');
-      bx(10,3,4,4,col); bx(11,4,2,2,'#ffffff');
-    } else {
-      for (let i = 0; i < 9; i++) bx(3 + i, 11 - i, 2, 2, i < 3 ? '#78350f' : col);
-      bx(5,8,3,3,'#eab308');
-    }
-  }
-
-  const imgData = g.getImageData(0, 0, sz, sz), d = imgData.data, cp = new Uint8ClampedArray(d);
-  const has = (x, y) => x >= 0 && x < sz && y >= 0 && y < sz && cp[(y * sz + x) * 4 + 3] > 0;
-  for (let y = 0; y < sz; y++) for (let x = 0; x < sz; x++) {
-    if (!has(x, y) && (has(x-1,y) || has(x+1,y) || has(x,y-1) || has(x,y+1))) {
-      const p = (y * sz + x) * 4; d[p] = 26; d[p+1] = 20; d[p+2] = 18; d[p+3] = 255;
-    }
-  }
-  g.putImageData(imgData, 0, 0);
-  return c;
+function createVfxSprites() {
+  const mk = (fn) => {
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    fn(g);
+    return c;
+  };
+  return {
+    slash: mk(g => { g.fillStyle = '#f8fafc'; g.fillRect(3, 2, 8, 2); g.fillRect(9, 4, 3, 8); g.fillRect(3, 12, 8, 2); }),
+    shockwave: mk(g => {
+      g.fillStyle = '#fbbf24';
+      g.fillRect(4, 2, 8, 2); g.fillRect(4, 12, 8, 2);
+      g.fillRect(2, 4, 2, 8); g.fillRect(12, 4, 2, 8);
+      g.fillStyle = '#fef3c7'; g.fillRect(5, 5, 6, 6);
+    }),
+    arrow: mk(g => { g.fillStyle = '#a16207'; g.fillRect(2, 7, 10, 2); g.fillStyle = '#e2e8f0'; g.fillRect(11, 6, 3, 4); }),
+    bullet: mk(g => { g.fillStyle = '#fde047'; g.fillRect(5, 6, 6, 4); g.fillStyle = '#ffffff'; g.fillRect(7, 7, 3, 2); }),
+    fire: mk(g => { g.fillStyle = '#ea580c'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#facc15'; g.fillRect(6, 6, 4, 4); }),
+    ice: mk(g => { g.fillStyle = '#38bdf8'; g.fillRect(4, 5, 8, 6); g.fillStyle = '#e0f2fe'; g.fillRect(6, 6, 4, 4); }),
+    poison: mk(g => { g.fillStyle = '#16a34a'; g.fillRect(5, 5, 6, 6); g.fillStyle = '#86efac'; g.fillRect(6, 6, 3, 3); }),
+    arcane: mk(g => { g.fillStyle = '#9333ea'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#f3e8ff'; g.fillRect(6, 6, 4, 4); }),
+    spin: mk(g => { g.fillStyle = '#cbd5e1'; g.fillRect(7, 2, 2, 12); g.fillRect(2, 7, 12, 2); g.fillStyle = '#f59e0b'; g.fillRect(6, 6, 4, 4); }),
+    void: mk(g => { g.fillStyle = '#581c87'; g.fillRect(3, 3, 10, 10); g.fillStyle = '#c084fc'; g.fillRect(5, 5, 6, 6); }),
+    phoenix: mk(g => { g.fillStyle = '#dc2626'; g.fillRect(2, 4, 12, 8); g.fillStyle = '#fde047'; g.fillRect(5, 6, 6, 4); }),
+    ebullet: mk(g => { g.fillStyle = '#e11d48'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#fda4af'; g.fillRect(6, 6, 4, 4); })
+  };
 }
 
-export const SpriteEngine = {
-  cache: new Map(),
-  rotatedCache: new Map(),
-  whiteCache: new WeakMap(),
-  customImgs: new Map(),
-  failedKeys: new Set(),
-  onCustomLoad: null,
+export const VFX_SPRITES = createVfxSprites();
 
-  loadCustomImage(key, exts = ['png', 'webp', 'jpg']) {
-    if (!key || this.customImgs.has(key) || this.failedKeys.has(key)) return;
-    let idx = 0;
-    const tryNext = () => {
-      if (idx >= exts.length) { this.failedKeys.add(key); return; }
-      const ext = exts[idx++];
+class SpriteManager {
+  constructor() {
+    this.cache = new Map();
+    this.rotatedCache = new Map();
+    this.loadedCustom = new Set();
+    this.onCustomLoad = null;
+
+    Object.entries(RAW_CHAR_ART).forEach(([k, grid]) => {
+      this.cache.set(k, renderGridToCanvas(grid, CHAR_PAL, 16, 16));
+    });
+    // vfx_*.png 커스텀 이펙트도 자동 탐색
+    Object.keys(VFX_SPRITES).forEach(vk => this.tryLoadCustom(`vfx_${vk}`));
+  }
+
+  preloadKeys(keys) {
+    keys.forEach(k => this.tryLoadCustom(k));
+  }
+
+  tryLoadCustom(key) {
+    if (!key || this.loadedCustom.has(key)) return;
+    this.loadedCustom.add(key);
+
+    const exts = ['png', 'webp', 'jpg'];
+    const tryExt = (idx) => {
+      if (idx >= exts.length) return;
       const img = new Image();
-      img.decoding = 'async';
       img.onload = () => {
-        if (!img.naturalWidth || !img.naturalHeight) return tryNext();
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth; c.height = img.naturalHeight; c._id = key;
-        const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-        g.drawImage(img, 0, 0);
-        this.customImgs.set(key, c);
-        this.cache.set(key, c);
+        const trimmed = trimTransparentCanvas(img);
+        if (key.startsWith('vfx_')) {
+          const vk = key.slice(4);
+          VFX_SPRITES[vk] = trimmed;
+        } else {
+          this.cache.set(key, trimmed);
+        }
         this.rotatedCache.clear();
         if (typeof this.onCustomLoad === 'function') this.onCustomLoad(key);
       };
-      img.onerror = tryNext;
-      img.src = `./assets/sprites/${key}.${ext}`;
+      img.onerror = () => tryExt(idx + 1);
+      img.src = `./assets/sprites/${key}.${exts[idx]}`;
     };
-    tryNext();
-  },
+    tryExt(0);
+  }
 
-  preloadKeys(keys = []) {
-    keys.forEach(k => this.loadCustomImage(k));
-  },
+  getCharSprite(key) {
+    this.tryLoadCustom(key);
+    if (this.cache.has(key)) return this.cache.get(key);
+    const fb = buildFallbackItemCanvas(key || 'char');
+    this.cache.set(key, fb);
+    return fb;
+  }
 
-  getWhiteSilhouette(srcCanvas) {
-    if (this.whiteCache.has(srcCanvas)) return this.whiteCache.get(srcCanvas);
-    const c = document.createElement('canvas'); c.width = srcCanvas.width; c.height = srcCanvas.height;
-    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-    g.drawImage(srcCanvas, 0, 0);
-    g.globalCompositeOperation = 'source-in';
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
-    this.whiteCache.set(srcCanvas, c);
-    return c;
-  },
+  getItemSprite(id) {
+    this.tryLoadCustom(id);
+    if (this.cache.has(id)) return this.cache.get(id);
+    const fb = buildFallbackItemCanvas(id || 'item');
+    this.cache.set(id, fb);
+    return fb;
+  }
 
   getRotatedSprite(srcCanvas, rot = 0) {
-    const steps = ((rot % 4) + 4) % 4;
-    if (steps === 0) return srcCanvas;
-    const key = `${srcCanvas.width}x${srcCanvas.height}_${steps}_${srcCanvas._id || ''}`;
-    if (this.rotatedCache.has(key)) return this.rotatedCache.get(key);
-    const swap = steps % 2 === 1;
-    const c = document.createElement('canvas');
-    c.width = swap ? srcCanvas.height : srcCanvas.width;
-    c.height = swap ? srcCanvas.width : srcCanvas.height;
-    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-    g.translate(c.width / 2, c.height / 2);
-    g.rotate(steps * Math.PI / 2);
-    g.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
-    this.rotatedCache.set(key, c);
-    return c;
-  },
-
-  getCharSprite(key) { return this.getSprite(key); },
-  getItemSprite(id) { return this.getSprite(id); },
-
-  getSprite(key) {
-    if (this.customImgs.has(key)) return this.customImgs.get(key);
-    if (!this.failedKeys.has(key)) this.loadCustomImage(key);
-    if (this.cache.has(key)) return this.cache.get(key);
-    const built = buildBuiltinSprite(key);
-    built._id = key;
-    this.cache.set(key, built);
-    return built;
+    const r = ((rot % 4) + 4) % 4;
+    if (r === 0) return srcCanvas;
+    const w = srcCanvas.width, h = srcCanvas.height;
+    const out = document.createElement('canvas');
+    out.width = (r % 2 === 1) ? h : w;
+    out.height = (r % 2 === 1) ? w : h;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(out.width / 2, out.height / 2);
+    ctx.rotate(r * Math.PI / 2);
+    ctx.drawImage(srcCanvas, -w / 2, -h / 2);
+    return out;
   }
-};
 
-export function drawSpriteFit(el, spr) {
-  if (!el || !spr) return;
-  const g = el.getContext('2d');
-  g.imageSmoothingEnabled = false;
-  g.clearRect(0, 0, el.width, el.height);
-  const scale = Math.min(el.width / spr.width, el.height / spr.height);
-  const dw = Math.max(1, Math.round(spr.width * scale));
-  const dh = Math.max(1, Math.round(spr.height * scale));
-  g.drawImage(spr, Math.floor((el.width - dw) / 2), Math.floor((el.height - dh) / 2), dw, dh);
+  getWhiteSilhouette(srcCanvas) {
+    const out = document.createElement('canvas');
+    out.width = srcCanvas.width;
+    out.height = srcCanvas.height;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(srcCanvas, 0, 0);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, out.width, out.height);
+    return out;
+  }
+}
+
+export const SpriteEngine = new SpriteManager();
+
+export function drawSpriteFit(canvas, src) {
+  if (!canvas || !src) return;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const sw = src.width || 16;
+  const sh = src.height || 16;
+  const scale = Math.min((canvas.width - 2) / sw, (canvas.height - 2) / sh);
+  const dw = Math.max(1, Math.round(sw * scale));
+  const dh = Math.max(1, Math.round(sh * scale));
+  const dx = Math.floor((canvas.width - dw) / 2);
+  const dy = Math.floor((canvas.height - dh) / 2);
+  ctx.drawImage(src, dx, dy, dw, dh);
 }

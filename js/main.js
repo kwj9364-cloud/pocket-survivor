@@ -303,23 +303,21 @@ function renderPrepScreen() {
     });
 
     const wrap = document.createElement('div');
-    wrap.className = 'absolute pointer-events-none flex items-center justify-center z-20 p-0.5';
+    wrap.className = 'absolute pointer-events-none flex items-center justify-center z-20 p-1';
     wrap.style.left = `${minC * stepPct}%`; wrap.style.top = `${minR * stepPct}%`;
     wrap.style.width = `${(maxC - minC + 1) * stepPct}%`; wrap.style.height = `${(maxR - minR + 1) * stepPct}%`;
 
     const rawSpr = SpriteEngine.getItemSprite(it.id);
+    const rotSpr = SpriteEngine.getRotatedSprite(rawSpr, it.rot || 0);
     const sprCanvas = document.createElement('canvas'); sprCanvas.className = 'px';
-    if (it.id === 'greatbow' || it.id === 'iron_sword') {
-      const rotSpr = SpriteEngine.getRotatedSprite(rawSpr, it.rot || 0);
-      sprCanvas.width = rotSpr.width; sprCanvas.height = rotSpr.height;
-      sprCanvas.style.width = '100%'; sprCanvas.style.height = '100%'; sprCanvas.style.objectFit = 'contain';
-      const g = sprCanvas.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(rotSpr, 0, 0);
+    sprCanvas.width = rotSpr.width; sprCanvas.height = rotSpr.height;
+    if (def.shape === '1x1') {
+      sprCanvas.style.width = '76%'; sprCanvas.style.height = '76%';
     } else {
-      sprCanvas.width = 32; sprCanvas.height = 32;
-      const sprPx = def.shape === '1x1' ? 28 : (def.shape === '2x3' ? 46 : 36);
-      sprCanvas.style.width = `${sprPx}px`; sprCanvas.style.height = `${sprPx}px`;
-      drawSpriteFit(sprCanvas, rawSpr);
+      sprCanvas.style.width = '88%'; sprCanvas.style.height = '88%';
     }
+    sprCanvas.style.objectFit = 'contain';
+    const g = sprCanvas.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(rotSpr, 0, 0);
     wrap.appendChild(sprCanvas);
 
     const st = document.createElement('span');
