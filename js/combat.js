@@ -255,12 +255,10 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
 function onEnemyKilled(e) {
   state.kills++;
   waveState.waveKills++;
-  // 골드 인플레이션 억제: 일반 적은 28% 확률로 코인 드랍 (보스는 확정 보물상자)
   if (!e.isBoss && Math.random() < 0.28 + state.stats.luck * 0.08) {
     const goldAmt = Math.max(1, Math.round(e.gold * (1 + state.stats.goldBonus)));
     waveState.drops.push({ kind:'coin', x:e.x, y:e.y, val:goldAmt, life:18 });
   }
-  // 체력 긴장감 유지: 고기 드랍률 2.5%로 하향
   if (Math.random() < 0.025 + state.stats.luck * 0.02) {
     waveState.drops.push({ kind:'meat', x:e.x + 5, y:e.y, val:Math.round(state.player.maxHp * 0.10), life:18 });
   }
@@ -382,7 +380,6 @@ function hurtPlayer(rawDmg) {
 
 function finishWave() {
   stopBattleLoop();
-  // 클리어 골드 적정선 조정 & 매 웨이브 리롤 비용 기본값으로 초기화
   const clearGold = Math.round((5 + state.wave) * (1 + state.stats.goldBonus));
   state.gold += clearGold;
   state.unlockPoints += 1;
@@ -408,7 +405,6 @@ function finishWave() {
   if (clearedWave === 5 || clearedWave === 10 || clearedWave === 15) state.pendingMilestone = true;
 
   recalcStats(true);
-  // 웨이브 종료 기본 자동 회복 5%로 축소 (+ 유물/신성 회복 별도)
   const healAmt = Math.round(state.player.maxHp * 0.05) + (state.stats.waveHeal || 0);
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + healAmt);
   rollShop(true);
@@ -459,7 +455,6 @@ function updateBattle(dt) {
     }
   }
 
-  // 바닥 고정 성소 마법진: 2.5초 버티면 점령 보상 지급
   if (!waveState.shrineSpawned && wCfg.shrine && waveState.timer <= waveState.maxTimer * 0.65) {
     waveState.shrineSpawned = true;
     waveState.shrine = {
@@ -669,7 +664,6 @@ function renderBattle() {
   g.lineWidth = 2;
   g.strokeRect(ARENA_L, ARENA_T, ARENA_R - ARENA_L, ARENA_B - ARENA_T);
 
-  // 바닥 고정 성소 점령 존 렌더링
   if (waveState.shrine && !waveState.shrine.captured) {
     const sh = waveState.shrine;
     const ratio = clamp(sh.progress / sh.reqTime, 0, 1);
