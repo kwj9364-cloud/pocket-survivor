@@ -2,14 +2,14 @@ import { MAX_WAVES, ITEMS_BY_ID, ENEMY_TYPES, BIOMES, CHARACTERS, getRotatedCell
 import { SpriteEngine, VFX_SPRITES, drawSpriteFit } from './sprites.js';
 import {
   state, clamp, getEquippedWeapons, recalcStats, rollShop,
-  savePrepCheckpoint
+  savePrepCheckpoint, grantItemToBagOrTemp
 } from './bag-shop.js';
 
 const $ = id => document.getElementById(id);
 
-export const INT_W = 216;
-export const INT_H = 384;
-const ARENA_L = 10, ARENA_R = 206, ARENA_T = 48, ARENA_B = 368;
+export const INT_W = 384;
+export const INT_H = 216;
+const ARENA_L = 12, ARENA_R = 372, ARENA_T = 36, ARENA_B = 204;
 
 let bCtx = null;
 let battleRaf = null, lastTs = 0, hitStop = 0, shakeT = 0, shakeMag = 0;
@@ -19,18 +19,19 @@ export const joy = { active:false, id:null, sx:0, sy:0, cx:0, cy:0 };
 export function resetJoy() { joy.active = false; joy.id = null; }
 
 let waveState = {
-  timer: 20, maxTimer: 20, spawnAcc: 0, waveGold: 0,
+  timer: 20, maxTimer: 20, spawnAcc: 0, waveGold: 0, waveHealGained: 0, waveKills: 0,
   bossSpawned: false, bossClearBonus: 0,
   damageTaken: 0, weaponKills: new Map(),
   runtimeWeapons: [], enemies: [], projectiles: [], slashes: [], drops: [], floats: [],
-  spawnQueue: [], rushTimer: 0, shrineSpawned: false, biome: BIOMES[0]
+  spawnQueue: [], rushTimer: 0, shrineSpawned: false, shrine: null, biome: BIOMES[0]
 };
 
 let hooks = {
   setPhase: () => {},
   showToast: () => {},
   sfx: { hit:()=>{}, shoot:()=>{}, slash:()=>{}, coin:()=>{}, buy:()=>{}, merge:()=>{}, evolve:()=>{}, hurt:()=>{}, rush:()=>{}, boss:()=>{} },
-  endGame: () => {}
+  endGame: () => {},
+  onWaveClearSummary: () => {}
 };
 export function bindCombatHooks(h) { hooks = { ...hooks, ...h }; }
 
@@ -58,7 +59,6 @@ function recordDamage(wid, dmg, killed = false) {
   if (killed) waveState.weaponKills.set(wid, (waveState.weaponKills.get(wid) || 0) + 1);
 }
 
-// 얇은 무기가 전투 캔버스(216x384)에서 실선처럼 보이지 않도록 1px 어두운 외곽선 보정
 const outlinedWeaponCache = new WeakMap();
 function getCombatOutlinedSprite(src) {
   if (!src) return src;
@@ -90,8 +90,8 @@ function getCombatOutlinedSprite(src) {
 
 function buildWavePlan(wave) {
   const isBoss = wave % 5 === 0;
-  const dur = isBoss ? 35 : Math.min(28, 16 + Math.floor(wave * 0.6));
-  const total = 10 + wave * 4;
+  const dur = isBoss ? 36 : Math.min(30, 18 + Math.floor(wave * 0.6));
+  const total = 16 + wave * 5;
   const mix = [['slime', 0.4]];
   if (wave >= 2) mix.push(['bat', 0.25]);
   if (wave >= 3) mix.push(['boar', 0.2]);
@@ -133,13 +133,13 @@ export function startWaveBattle() {
   if ($('hudHeroIcon')) drawSpriteFit($('hudHeroIcon'), SpriteEngine.getCharSprite(ch.spriteKey));
 
   waveState = {
-    timer: wCfg.dur, maxTimer: wCfg.dur, spawnAcc: 0, waveGold: 0,
+    timer: wCfg.dur, maxTimer: wCfg.dur, spawnAcc: 0, waveGold: 0, waveHealGained: 0, waveKills: 0,
     bossSpawned: false, bossClearBonus: wCfg.boss ? (10 + state.wave) : 0,
     damageTaken: 0, weaponKills: new Map(), biome,
     runtimeWeapons: weapons.map((w, idx) => {
       const def = ITEMS_BY_ID[w.id];
       const sb = state.stats.slotBuffs.get(w.uid) || { dmgPct:0, cdrPct:0, crit:0, bonusProj:0 };
-      const starMult = w.star === 1 ? 1.0 : (w.star === 2 ? 1.35 : 1.80);
+      const starMult = w.star === 1 ? 1.0 : (w.star === 2 ? 1.65 : 2.40);
       const classMult = def.style === 'melee' ? (ch.meleeMult || 1) : (ch.rangeMult || 1);
       const cdr = clamp(state.stats.cdrPct + sb.cdrPct, 0, 0.72);
       const effCd = Math.max(0.18, def.cd * (1 - cdr));
@@ -153,10 +153,10 @@ export function startWaveBattle() {
       };
     }),
     enemies: [], projectiles: [], slashes: [], drops: [], floats: [],
-    spawnQueue: q, rushTimer: wCfg.rushAt || 0, shrineSpawned: false
+    spawnQueue: q, rushTimer: wCfg.rushAt || 0, shrineSpawned: false, shrine: null
   };
 
-  state.player.x = INT_W / 2; state.player.y = 208;
+  state.player.x = INT_W / 2; state.player.y = (ARENA_T + ARENA_B) / 2;
   state.player.invuln = 0.6; state.player.hasteT = 0; state.player.revived = false;
   resetJoy();
 
@@ -169,7 +169,7 @@ export function startWaveBattle() {
     hooks.sfx.boss();
     hooks.showToast(`⚠️ W${state.wave} 보스 출현! 처치 시 웨이브 즉시 클리어!`);
   } else {
-    for (let i = 0; i < Math.min(3, waveState.spawnQueue.length); i++) spawnFromWaveQueue();
+    for (let i = 0; i < Math.min(4, waveState.spawnQueue.length); i++) spawnFromWaveQueue();
   }
 
   hooks.setPhase('BATTLE');
@@ -185,7 +185,7 @@ function spawnFromWaveQueue() {
 
 function spawnEnemy(typeKey, isBoss = false) {
   const et = ENEMY_TYPES[typeKey] || ENEMY_TYPES.slime;
-  const wScale = 1 + (state.wave - 1) * 0.19;
+  const wScale = 1 + (state.wave - 1) * 0.21;
   const edge = Math.floor(Math.random() * 4);
   let x = ARENA_L + 10, y = ARENA_T + 10;
   if (edge === 0) { x = ARENA_L + Math.random() * (ARENA_R - ARENA_L); y = ARENA_T + 6; }
@@ -193,7 +193,7 @@ function spawnEnemy(typeKey, isBoss = false) {
   else if (edge === 2) { x = ARENA_L + 6; y = ARENA_T + Math.random() * (ARENA_B - ARENA_T); }
   else { x = ARENA_R - 6; y = ARENA_T + Math.random() * (ARENA_B - ARENA_T); }
 
-  const maxHp = Math.round(et.hp * wScale * (isBoss ? 1.15 : 1));
+  const maxHp = Math.round(et.hp * wScale * (isBoss ? 1.2 : 1));
   waveState.enemies.push({
     typeKey, et, isBoss, x, y, vx:0, vy:0,
     hp: maxHp, maxHp, spd: et.spd * (1 + Math.min(0.32, (state.wave - 1) * 0.015)),
@@ -253,10 +253,11 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
 
 function onEnemyKilled(e) {
   state.kills++;
+  waveState.waveKills++;
   const goldAmt = Math.max(1, Math.round(e.gold * (1 + state.stats.goldBonus)));
-  waveState.drops.push({ kind:'coin', x:e.x, y:e.y, val:goldAmt, life:16 });
+  waveState.drops.push({ kind:'coin', x:e.x, y:e.y, val:goldAmt, life:18 });
   if (Math.random() < 0.08 + state.stats.luck * 0.05) {
-    waveState.drops.push({ kind:'meat', x:e.x + 5, y:e.y, val:Math.round(state.player.maxHp * 0.14), life:16 });
+    waveState.drops.push({ kind:'meat', x:e.x + 5, y:e.y, val:Math.round(state.player.maxHp * 0.14), life:18 });
   }
   if (e.isBoss) {
     waveState.drops.push({ kind:'chest', x:e.x, y:e.y - 6, val:12 + state.wave, life:25 });
@@ -386,10 +387,6 @@ function finishWave() {
   }
   const clearedWave = state.wave;
   const nextIsBoss = (clearedWave + 1) <= MAX_WAVES && ((clearedWave + 1) % 5 === 0);
-  state.lastWaveReport = {
-    clearedWave, clearGold, damageTaken: waveState.damageTaken,
-    topKillName, topKillVal, nextIsBoss
-  };
 
   if (state.wave >= MAX_WAVES) {
     state.saveData.archive.clears++;
@@ -408,8 +405,44 @@ function finishWave() {
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + healAmt);
   rollShop(true);
   savePrepCheckpoint();
+
+  state.lastWaveReport = {
+    clearedWave, clearGold,
+    lootGold: waveState.waveGold,
+    healTotal: waveState.waveHealGained + healAmt,
+    kills: waveState.waveKills,
+    damageTaken: waveState.damageTaken,
+    topKillName, topKillVal, nextIsBoss
+  };
+  state.pendingWaveClearModal = true;
+
   hooks.setPhase('PREP');
-  hooks.showToast(`🎉 W${clearedWave} 클리어! +${clearGold}G & 가방 확장 +1칸!`);
+}
+
+function completeShrineCapture(sh) {
+  sh.captured = true;
+  hooks.sfx.evolve();
+  shakeT = 0.2; shakeMag = 2;
+  const roll = Math.random();
+  if (roll < 0.34) {
+    const bonusG = 6 + state.wave;
+    state.gold += bonusG;
+    waveState.waveGold += bonusG;
+    addFloatText(sh.x, sh.y - 14, `성소 보물 +${bonusG}G!`, '#facc15');
+    hooks.showToast(`🗿 성소 점령 성공! 보물 골드 +${bonusG}G 획득!`);
+  } else if (roll < 0.68) {
+    state.permDmgBonus += 0.06;
+    recalcStats(true);
+    addFloatText(sh.x, sh.y - 14, '영구 공격력 +6%!', '#fb923c');
+    hooks.showToast('🗿 성소 축복! 이번 모험 영구 공격력 +6% 상승!');
+  } else {
+    const heal = Math.round(state.player.maxHp * 0.35);
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+    waveState.waveHealGained += heal;
+    state.player.hasteT = 5.0;
+    addFloatText(sh.x, sh.y - 14, `HP +${heal} & 가속!`, '#4ade80');
+    hooks.showToast(`🗿 성소 점령! 체력 +${heal} 회복 및 5초 가속!`);
+  }
 }
 
 function updateBattle(dt) {
@@ -423,7 +456,7 @@ function updateBattle(dt) {
   if (waveState.rushTimer > 0) {
     waveState.rushTimer -= dt;
     if (waveState.rushTimer <= 0) {
-      const rushCnt = Math.min(4, waveState.spawnQueue.length);
+      const rushCnt = Math.min(5, waveState.spawnQueue.length);
       for (let i = 0; i < rushCnt; i++) spawnFromWaveQueue();
       if (rushCnt > 0) {
         hooks.sfx.rush();
@@ -432,20 +465,23 @@ function updateBattle(dt) {
     }
   }
 
-  if (!waveState.shrineSpawned && wCfg.shrine && waveState.timer <= waveState.maxTimer * 0.52) {
+  // 성소(Shrine): 코인처럼 끌려오지 않고 바닥에 고정된 마법진에서 2.5초 버티면 보상 지급!
+  if (!waveState.shrineSpawned && wCfg.shrine && waveState.timer <= waveState.maxTimer * 0.65) {
     waveState.shrineSpawned = true;
-    waveState.drops.push({
-      kind: 'shrine',
-      x: clamp(state.player.x + (Math.random() > 0.5 ? 42 : -42), ARENA_L + 18, ARENA_R - 18),
-      y: clamp(state.player.y + (Math.random() > 0.5 ? 36 : -36), ARENA_T + 18, ARENA_B - 18),
-      val: 0, life: 18
-    });
-    hooks.showToast('🗿 투기장에 가속 성소가 나타났습니다!');
+    waveState.shrine = {
+      x: clamp(INT_W * (0.28 + Math.random() * 0.44), ARENA_L + 34, ARENA_R - 34),
+      y: clamp((ARENA_T + ARENA_B) * 0.5 + (Math.random() - 0.5) * 70, ARENA_T + 30, ARENA_B - 30),
+      r: 22,
+      progress: 0,
+      reqTime: 2.5,
+      captured: false
+    };
+    hooks.showToast('🗿 투기장에 고대 성소가 출현! 원 안에서 2.5초 버티면 보상!');
   }
 
-  const spawnInterval = Math.max(0.28, (waveState.timer / Math.max(1, waveState.spawnQueue.length + 1)));
+  const spawnInterval = Math.max(0.24, (waveState.timer / Math.max(1, waveState.spawnQueue.length + 1)));
   waveState.spawnAcc += dt;
-  while (waveState.spawnAcc >= spawnInterval && waveState.spawnQueue.length > 0 && waveState.enemies.length < 32) {
+  while (waveState.spawnAcc >= spawnInterval && waveState.spawnQueue.length > 0 && waveState.enemies.length < 36) {
     waveState.spawnAcc -= spawnInterval;
     spawnFromWaveQueue();
   }
@@ -453,6 +489,17 @@ function updateBattle(dt) {
   const p = state.player;
   if (p.invuln > 0) p.invuln -= dt;
   if (p.hasteT > 0) p.hasteT -= dt;
+
+  if (waveState.shrine && !waveState.shrine.captured) {
+    const sh = waveState.shrine;
+    const dist = Math.hypot(p.x - sh.x, p.y - sh.y);
+    if (dist <= sh.r) {
+      sh.progress += dt;
+      if (sh.progress >= sh.reqTime) completeShrineCapture(sh);
+    } else if (sh.progress > 0) {
+      sh.progress = Math.max(0, sh.progress - dt * 0.4);
+    }
+  }
 
   let mx = 0, my = 0;
   if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
@@ -466,7 +513,7 @@ function updateBattle(dt) {
     const l = Math.hypot(mx, my); mx /= l; my /= l;
   }
 
-  const moveSpd = p.spd * (p.hasteT > 0 ? 1.38 : 1.0);
+  const moveSpd = p.spd * (p.hasteT > 0 ? 1.35 : 1.0);
   p.x = clamp(p.x + mx * moveSpd * dt, ARENA_L + 6, ARENA_R - 6);
   p.y = clamp(p.y + my * moveSpd * dt, ARENA_T + 6, ARENA_B - 6);
   p.moving = (mx !== 0 || my !== 0);
@@ -495,13 +542,13 @@ function updateBattle(dt) {
     const spdMult = e.chillT > 0 ? (state.stats.synLevels['빙결'] >= 2 ? 0.50 : 0.70) : 1.0;
     const dist = Math.hypot(p.x - e.x, p.y - e.y);
 
-    if (e.et.ranged && dist < 85 && !e.isBoss) {
+    if (e.et.ranged && dist < 95 && !e.isBoss) {
       e.shootT -= dt;
       if (e.shootT <= 0) {
         e.shootT = 2.3;
         waveState.projectiles.push({
           enemyProj: true, x: e.x, y: e.y,
-          vx: Math.cos(ang) * 95, vy: Math.sin(ang) * 95,
+          vx: Math.cos(ang) * 105, vy: Math.sin(ang) * 105,
           dmg: e.dmg, sprite: 'ebullet', life: 2.2, hitSet: new Set()
         });
       }
@@ -518,7 +565,7 @@ function updateBattle(dt) {
     pr.life -= dt;
     if (pr.life <= 0) { waveState.projectiles.splice(i, 1); continue; }
     if (pr.homing && !pr.enemyProj) {
-      const hm = findNearestEnemy(pr.x, pr.y, 90);
+      const hm = findNearestEnemy(pr.x, pr.y, 100);
       if (hm) {
         const spd = Math.hypot(pr.vx, pr.vy);
         const ta = Math.atan2(hm.y - pr.y, hm.x - pr.x);
@@ -530,7 +577,7 @@ function updateBattle(dt) {
       pr.returnT -= dt;
       if (pr.returnT <= 0) {
         const ang = Math.atan2(p.y - pr.y, p.x - pr.x);
-        pr.vx = Math.cos(ang) * 185; pr.vy = Math.sin(ang) * 185;
+        pr.vx = Math.cos(ang) * 195; pr.vy = Math.sin(ang) * 195;
         if (Math.hypot(p.x - pr.x, p.y - pr.y) < 10) { waveState.projectiles.splice(i, 1); continue; }
       }
     }
@@ -576,15 +623,14 @@ function updateBattle(dt) {
     dr.life -= dt;
     if (dr.life <= 0) { waveState.drops.splice(i, 1); continue; }
     const dist = Math.hypot(p.x - dr.x, p.y - dr.y);
-    if (dist < 42) {
+    if (dist < 46) {
       const a = Math.atan2(p.y - dr.y, p.x - dr.x);
-      dr.x += Math.cos(a) * 125 * dt; dr.y += Math.sin(a) * 125 * dt;
+      dr.x += Math.cos(a) * 135 * dt; dr.y += Math.sin(a) * 135 * dt;
     }
     if (dist < 10) {
       if (dr.kind === 'coin') { state.gold += dr.val; waveState.waveGold += dr.val; hooks.sfx.coin(); addFloatText(p.x, p.y - 12, `+${dr.val}G`, '#facc15'); }
-      else if (dr.kind === 'meat') { p.hp = Math.min(p.maxHp, p.hp + dr.val); hooks.sfx.coin(); addFloatText(p.x, p.y - 12, `+${dr.val}`, '#4ade80'); }
-      else if (dr.kind === 'chest') { state.gold += dr.val; hooks.sfx.evolve(); addFloatText(p.x, p.y - 14, `보물상자 +${dr.val}G!`, '#fde047'); }
-      else if (dr.kind === 'shrine') { p.hasteT = 5.0; hooks.sfx.evolve(); hooks.showToast('⚡ 가속 성소 발동! 5초간 이동·공격 속도 대폭 상승!'); }
+      else if (dr.kind === 'meat') { p.hp = Math.min(p.maxHp, p.hp + dr.val); waveState.waveHealGained += dr.val; hooks.sfx.coin(); addFloatText(p.x, p.y - 12, `+${dr.val}`, '#4ade80'); }
+      else if (dr.kind === 'chest') { state.gold += dr.val; waveState.waveGold += dr.val; hooks.sfx.evolve(); addFloatText(p.x, p.y - 14, `보물상자 +${dr.val}G!`, '#fde047'); }
       waveState.drops.splice(i, 1);
     }
   }
@@ -629,13 +675,38 @@ function renderBattle() {
   g.lineWidth = 2;
   g.strokeRect(ARENA_L, ARENA_T, ARENA_R - ARENA_L, ARENA_B - ARENA_T);
 
+  // 바닥 고정 성소 점령 존 렌더링
+  if (waveState.shrine && !waveState.shrine.captured) {
+    const sh = waveState.shrine;
+    const ratio = clamp(sh.progress / sh.reqTime, 0, 1);
+    g.save();
+    g.beginPath();
+    g.arc(sh.x, sh.y, sh.r, 0, Math.PI * 2);
+    g.fillStyle = ratio > 0 ? 'rgba(56, 189, 248, 0.22)' : 'rgba(250, 204, 21, 0.14)';
+    g.fill();
+    g.lineWidth = 1.5;
+    g.strokeStyle = ratio > 0 ? '#38bdf8' : '#facc15';
+    g.stroke();
+
+    if (ratio > 0) {
+      g.beginPath();
+      g.moveTo(sh.x, sh.y);
+      g.arc(sh.x, sh.y, sh.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      g.closePath();
+      g.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      g.fill();
+    }
+    const shSpr = SpriteEngine.getCharSprite('drop_shrine');
+    g.drawImage(shSpr, Math.round(sh.x - 8), Math.round(sh.y - 8));
+    g.restore();
+  }
+
   waveState.drops.forEach(dr => {
-    const key = dr.kind === 'coin' ? 'drop_coin' : dr.kind === 'meat' ? 'drop_meat' : dr.kind === 'chest' ? 'drop_chest' : 'drop_shrine';
+    const key = dr.kind === 'coin' ? 'drop_coin' : dr.kind === 'meat' ? 'drop_meat' : 'drop_chest';
     const spr = SpriteEngine.getCharSprite(key);
     g.drawImage(spr, Math.round(dr.x - 8), Math.round(dr.y - 8));
   });
 
-  // 검기(slash) 및 둔기 충격파(shockwave) 커스텀 VFX 확대·퍼짐 연출
   waveState.slashes.forEach(sl => {
     const progress = 1 - (sl.life / sl.maxLife);
     const alpha = clamp(sl.life / sl.maxLife, 0, 1);
@@ -682,7 +753,6 @@ function renderBattle() {
     g.restore();
   }
 
-  // 장착 무기 렌더링: 얇은 무기가 실선처럼 보이지 않도록 외곽선 보정 및 길이 비례 확대
   waveState.runtimeWeapons.slice(0, 6).forEach((rw, idx) => {
     const a = (Math.PI * 2 / Math.max(1, Math.min(6, waveState.runtimeWeapons.length))) * idx;
     const wx = p.x + Math.cos(a) * 13;

@@ -141,6 +141,23 @@ function getSelectedItemObj() {
   return null;
 }
 
+function openWaveClearModal() {
+  state.pendingWaveClearModal = false;
+  const rep = state.lastWaveReport;
+  if (!rep) return;
+  sfx.evolve();
+  $('waveClearTitle').textContent = `🎉 W${rep.clearedWave} 웨이브 클리어!`;
+  $('waveClearBody').innerHTML = `
+    <div>• 🪙 클리어 보상 골드: <b class="text-[#9c650c]">+${rep.clearGold}G</b></div>
+    <div>• 💰 전투 중 줍기 골드: <b>+${rep.lootGold}G</b></div>
+    <div>• ❤️ 체력 회복량: <b class="text-emerald-800">+${rep.healTotal} HP</b></div>
+    <div>• 💀 처치 수: <b>${rep.kills}마리</b> (최다 처치: ${rep.topKillName} ${rep.topKillVal}킬)</div>
+    <div>• 🔓 가방 확장 포인트: <b class="text-emerald-800">+1칸 개방 가능!</b></div>
+    <div class="pt-1 border-t border-[#a89476] font-bold text-[#7a4b1e]">👉 다음 웨이브(W${rep.clearedWave + 1}): ${rep.nextIsBoss ? '⚠️ 보스 출현 구간!' : '일반 투기장'}</div>
+  `;
+  $('waveClearModal').classList.remove('hidden');
+}
+
 function openMilestoneModal() {
   state.pendingMilestone = false;
   $('milestoneTitle').textContent = `🎁 W${state.wave - 1} 돌파 보너스 선택`;
@@ -227,7 +244,7 @@ function renderPrepScreen() {
     const rep = state.lastWaveReport;
     const repLine = document.createElement('div');
     repLine.className = 'text-[9.5px] font-bold text-[#7a4b1e] bg-[#f5ecda] px-1.5 py-0.5 border border-[#cbb896]';
-    repLine.textContent = `W${rep.clearedWave} 결산: 피격 ${rep.damageTaken} · 최다처치 ${rep.topKillName}(${rep.topKillVal}) · 다음 ${rep.nextIsBoss ? '⚠️보스전' : '일반전'}`;
+    repLine.textContent = `W${rep.clearedWave} 결산: +${rep.clearGold + rep.lootGold}G · 피격 ${rep.damageTaken} · 최다처치 ${rep.topKillName}(${rep.topKillVal})`;
     dList.appendChild(repLine);
   }
   const top4 = allEntries.slice(0, 4);
@@ -400,8 +417,9 @@ function renderPrepScreen() {
     const def = ITEMS_BY_ID[s.id]; if (!def) return;
     const tm = TIERS[def.tier], affordable = state.gold >= s.cost;
     const isShopSel = state.selection && state.selection.kind === 'shop' && state.selection.idx === idx;
-    const hasPartner = state.bagItems.some(b => evaluateRecipeMatch({ id: s.id, star: 1 }, b, mythicCnt));
-    const hasSame = state.bagItems.some(b => b.id === s.id && b.star === 1);
+    const allOwned = [...state.bagItems, ...state.temp.filter(Boolean)];
+    const hasPartner = allOwned.some(b => evaluateRecipeMatch({ id: s.id, star: 1 }, b, mythicCnt));
+    const hasSame = allOwned.some(b => b.id === s.id && b.star === 1);
 
     const card = document.createElement('div');
     card.className = `relative border-2 p-1 flex flex-col items-center gap-0.5 text-center cursor-pointer ${
@@ -456,7 +474,9 @@ function renderPrepScreen() {
     rerollBtn.textContent = state.freeRerolls > 0 ? `🎲무료(${state.freeRerolls})` : `🎲리롤 ${state.rerollCost}G`;
   }
   $('nextWaveBtn').textContent = `⚔️W${state.wave} 출격`;
-  if (state.pendingMilestone) openMilestoneModal();
+
+  if (state.pendingWaveClearModal) openWaveClearModal();
+  else if (state.pendingMilestone) openMilestoneModal();
 }
 
 function renderInspector(it) {
@@ -472,13 +492,13 @@ function renderInspector(it) {
   let statLine = '';
   if (def.type === 'weapon') {
     const sb = it.uid ? state.stats.slotBuffs.get(it.uid) : null;
-    const mult = it.star === 1 ? 1.0 : (it.star === 2 ? 1.35 : 1.80);
+    const mult = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
     const baseD = Math.round(def.dmg * mult);
     const buffTxt = sb && (sb.dmgPct || sb.cdrPct || sb.crit || sb.bonusProj)
       ? ` <span class="text-cyan-800">(+${Math.round(sb.dmgPct*100)}%공/+${Math.round(sb.cdrPct*100)}%속)</span>` : '';
     statLine = `[${def.shape}] 공 ${baseD} · 쿨 ${def.cd}s · ${def.cls}${def.elem ? '/' + def.elem : ''}${buffTxt}`;
   } else {
-    const rm = it.star === 1 ? '1.0x' : (it.star === 2 ? '1.35x' : '1.8x');
+    const rm = it.star === 1 ? '1.0x' : (it.star === 2 ? '1.65x' : '2.4x');
     statLine = `[${def.shape}] 석판 ${def.dirSym} · ★배율 ${rm}`;
   }
   info.innerHTML = `
@@ -590,10 +610,10 @@ function startNewRun() {
   state.wave = 1; state.gold = START_GOLD; state.freeRerolls = 0; state.kills = 0;
   state.shopPity = 0; state.unlockPoints = 0; state.permDmgBonus = 0;
   state.waveDmgMap = new Map(); state.totalRunDmgMap = new Map();
-  state.lastWaveReport = null; state.pendingMilestone = false;
+  state.lastWaveReport = null; state.pendingMilestone = false; state.pendingWaveClearModal = false;
   state.unlocked = Array.from({ length: GRID_N }, (_, r) => Array.from({ length: GRID_N }, (_, c) => r >= 1 && r <= 4 && c >= 1 && c <= 4));
   state.bagItems = []; state.temp = Array(TEMP_SLOTS).fill(null); state.selection = null;
-  state.player = { x:108, y:208, vx:0, vy:0, hp:ch.hp, maxHp:ch.hp, spd:ch.spd, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false };
+  state.player = { x:192, y:116, vx:0, vy:0, hp:ch.hp, maxHp:ch.hp, spd:ch.spd, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false };
   ch.startItems.forEach(id => {
     const pos = findPlacementInBag(id, 0);
     if (pos) state.bagItems.push(makeItem(id, 1, pos.r, pos.c, pos.rot));
@@ -619,7 +639,7 @@ function continueRun() {
   state.temp = Array.from({ length: TEMP_SLOTS }, (_, i) => cp.temp[i] && ITEMS_BY_ID[cp.temp[i].id] ? makeItem(cp.temp[i].id, cp.temp[i].star || 1, 0, 0, cp.temp[i].rot || 0) : null);
   state.shop = Array.isArray(cp.shop) && cp.shop.length ? cp.shop : [];
   if (!state.shop.length) rollShop(false);
-  state.player = { x:108, y:208, vx:0, vy:0, hp:cp.hp ?? ch.hp, maxHp:ch.hp, spd:ch.spd, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false };
+  state.player = { x:192, y:116, vx:0, vy:0, hp:cp.hp ?? ch.hp, maxHp:ch.hp, spd:ch.spd, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false };
   recalcStats(false); state.player.hp = Math.min(state.player.maxHp, cp.hp ?? state.player.maxHp);
   $('endOverlay').classList.add('hidden'); setPhase('PREP');
   showToast(`💾 W${state.wave} 정비 화면에서 이어합니다!`);
@@ -651,7 +671,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('pointermove', e => {
-  if (state.drag && e.pointerId === state.drag.pointerId) {
+  if (state.drag && state.drag.pointerId === e.pointerId) {
     state.drag.curX = e.clientX; state.drag.curY = e.clientY;
     if (!state.drag.active && Math.hypot(state.drag.curX - state.drag.startX, state.drag.curY - state.drag.startY) > 6) {
       state.drag.active = true;
@@ -667,12 +687,12 @@ window.addEventListener('pointermove', e => {
 });
 
 window.addEventListener('pointerup', e => {
-  if (state.drag && e.pointerId === state.drag.pointerId) finishDragSession();
+  if (state.drag && state.drag.pointerId === e.pointerId) finishDragSession();
   if (joy.active && e.pointerId === joy.id) resetJoy();
 });
 
 window.addEventListener('pointercancel', e => {
-  if (state.drag && e.pointerId === state.drag.pointerId) {
+  if (state.drag && state.drag.pointerId === e.pointerId) {
     cancelActiveDrag();
     renderPrepScreen();
   }
@@ -692,6 +712,10 @@ $('continueRunBtn').onclick = continueRun;
 $('restartBtn').onclick = () => { $('endOverlay').classList.add('hidden'); setPhase('TITLE'); };
 $('nextWaveBtn').onclick = startWaveBattle;
 $('rotateBtn').onclick = rotateSelectedItem;
+$('closeWaveClearBtn').onclick = () => {
+  $('waveClearModal').classList.add('hidden');
+  if (state.pendingMilestone) openMilestoneModal();
+};
 $('pauseBtn').onclick = () => {
   if (state.phase !== 'BATTLE') return;
   cancelActiveDrag(); resetJoy();
