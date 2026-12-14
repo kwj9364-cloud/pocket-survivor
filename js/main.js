@@ -1,18 +1,15 @@
 import {
-  GRID_N, MAX_WAVES, START_GOLD, TEMP_SLOTS, MAX_MYTHICS_PER_RUN,
+  MAX_WAVES, START_GOLD, START_POP, MAX_MYTHICS_PER_RUN, calcPopUpgradeCost, getFreeItemDims,
   TIERS, SYNERGIES, CHARACTERS, WEAPONS_LIST, RELICS_LIST, ITEMS_BY_ID,
   TOTAL_CODEX_ITEMS, RECIPES, ENEMY_TYPES, evaluateRecipeMatch, findRecipeMaterials
 } from './data.js';
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
-  state, bindBagShopHooks, clamp, getEquippedWeapons, getOwnedMythicCount,
-  getActiveTempSlotCount, grantItemToBagOrTemp, getAllOwnedEntries, craftRecipeFromModal,
-  makeItem, loadSaveData, persistSave, savePrepCheckpoint,
-  getItemOccupiedCells, getCellOccupant, canPlaceItem, findPlacementInBag,
-  isCellUnlockable, getRelicInfluencedCoords, recalcStats, getShopSlotCount,
-  rollShop, buyShopItem, cancelActiveDrag, rotateSelectedItem,
-  startDragSession, renderDragGhost, updateDragPreview, finishDragSession,
-  handleGridCellClick, handleTempSlotClick
+  state, bindBagShopHooks, clamp, getEquippedWeapons, getUsedPop, getOwnedMythicCount,
+  grantItemToBagOrStorage, getAllOwnedEntries, craftRecipeFromModal, buyPopUpgrade,
+  findFreeBoardSpot, makeItem, loadSaveData, persistSave, savePrepCheckpoint,
+  recalcStats, getShopSlotCount, rollShop, buyShopItem, cancelActiveDrag,
+  rotateSelectedItem, startDragSession, renderDragGhost, updateDragPreview, finishDragSession
 } from './bag-shop.js';
 import {
   INT_W, INT_H, keys, joy, resetJoy, bindCombatHooks,
@@ -132,7 +129,7 @@ function setPrepTab(tab) {
 function getSelectedItemObj() {
   if (!state.selection) return null;
   if (state.selection.kind === 'bag') return state.bagItems.find(x => x.uid === state.selection.uid) || null;
-  if (state.selection.kind === 'temp') return state.temp[state.selection.idx] || null;
+  if (state.selection.kind === 'storage') return state.storageItems.find(x => x.uid === state.selection.uid) || null;
   if (state.selection.kind === 'shop') {
     const s = state.shop[state.selection.idx];
     return s && !s.sold ? { id:s.id, star:1, isShop:true, cost:s.cost } : null;
@@ -151,7 +148,7 @@ function openWaveClearModal() {
     <div>• 💰 전투 중 줍기 골드: <b>+${rep.lootGold}G</b></div>
     <div>• ❤️ 체력 회복량: <b class="text-emerald-800">+${rep.healTotal} HP</b></div>
     <div>• 💀 처치 수: <b>${rep.kills}마리</b> (최다 처치: ${rep.topKillName} ${rep.topKillVal}킬)</div>
-    <div>• 🔓 가방 확장 포인트: <b class="text-emerald-800">+1칸 개방 가능!</b></div>
+    <div>• 👥 최대 인구수 자동 증가: <b class="text-emerald-800">+1 (현재 최대 ${state.maxPop})</b></div>
     <div class="pt-1 border-t border-[#a89476] font-bold text-[#7a4b1e]">👉 다음 웨이브(W${rep.clearedWave + 1}): ${rep.nextIsBoss ? '⚠️ 보스 출현 구간!' : '일반 투기장'}</div>
   `;
   $('waveClearModal').classList.remove('hidden');
@@ -173,15 +170,15 @@ function openMilestoneModal() {
     },
     {
       title: '🪙 보너스 골드 +8G',
-      desc: '즉시 상점에서 장비를 구매할 수 있는 8G를 획득합니다.',
+      desc: '즉시 상점에서 장비를 구매하거나 인구수 증설에 보탤 8G를 획득합니다.',
       apply: () => { state.gold += 8; sfx.coin(); showToast('🪙 보너스 +8G 획득!'); }
     },
     {
       title: `📦 무작위 장비 [${rndEquip.name}]`,
       desc: `${rndEquip.desc}`,
       apply: () => {
-        if (grantItemToBagOrTemp(rndEquip.id, 1)) { sfx.buy(); recalcStats(true); showToast(`📦 [${rndEquip.name}] 획득!`); }
-        else { state.gold += 6; showToast('공간이 부족해 대신 +6G로 전환되었습니다.'); }
+        grantItemToBagOrStorage(rndEquip.id, 1);
+        sfx.buy(); recalcStats(true); showToast(`📦 [${rndEquip.name}] 획득!`);
       }
     }
   ];
@@ -201,20 +198,108 @@ function openMilestoneModal() {
   $('milestoneModal').classList.remove('hidden');
 }
 
+function renderFreeBoardTokens(containerId, list, boardKind, selObj, mythicCnt, ownedEntries, buffedUids) {
+  const container = $(containerId);
+  if (!container) return;
+  container.innerHTML = '';
+
+  list.forEach(it => {
+    const def = ITEMS_BY_ID[it.id];
+    if (!def) return;
+    const dim = getFreeItemDims(def.shape, it.rot || 0);
+    const isSelf = state.selection && state.selection.kind === boardKind && state.selection.uid === it.uid;
+
+    let isMerge = false, isEvo = false;
+    if (selObj && !isSelf) {
+      if (evaluateRecipeMatch(selObj, it, mythicCnt, ownedEntries)) isEvo = true;
+      else if (selObj.id === it.id && selObj.star === it.star && it.star < 3) isMerge = true;
+    }
+    const allOwned = [...state.bagItems, ...state.storageItems];
+    const hasPairEvo = !selObj && allOwned.some(o => o.uid !== it.uid && evaluateRecipeMatch(it, o, mythicCnt, ownedEntries));
+    const hasPairMerge = !selObj && it.star < 3 && allOwned.some(o => o.uid !== it.uid && o.id === it.id && o.star === it.star);
+
+    const token = document.createElement('div');
+    token.className = `free-token ${def.shape === 'L' ? 'shape-L' : ''} ${isSelf ? 'selected' : ''} ${isEvo ? 'can-evo' : isMerge ? 'can-merge' : ''} ${buffedUids.has(it.uid) ? 'buffed' : ''}`;
+    token.style.left = `${it.xPct}%`;
+    token.style.top = `${it.yPct}%`;
+    token.style.width = `${dim.w}px`;
+    token.style.height = `${dim.h}px`;
+
+    const body = document.createElement('div');
+    body.className = `free-token-body ${TIERS[def.tier].cls} ${it.star === 2 ? 'star-2-glow' : it.star === 3 ? 'star-3-glow' : ''}`;
+
+    const rawSpr = SpriteEngine.getItemSprite(it.id);
+    const rotSpr = SpriteEngine.getRotatedSprite(rawSpr, it.rot || 0);
+    const sprCanvas = document.createElement('canvas');
+    sprCanvas.className = 'px pointer-events-none';
+    sprCanvas.width = rotSpr.width; sprCanvas.height = rotSpr.height;
+    sprCanvas.style.width = def.shape === '1x1' ? '76%' : '88%';
+    sprCanvas.style.height = def.shape === '1x1' ? '76%' : '88%';
+    sprCanvas.style.objectFit = 'contain';
+    const g = sprCanvas.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.drawImage(rotSpr, 0, 0);
+    body.appendChild(sprCanvas);
+
+    token.appendChild(body);
+
+    // 좌상단 별급 & 각성 표기
+    const st = document.createElement('span');
+    st.className = 'absolute -top-1.5 -left-1 text-[8px] font-bold text-[#b45309] bg-[#f5ecda] border border-[#1a1412] px-0.5 pointer-events-none';
+    st.textContent = `${'★'.repeat(it.star)}${it.evoTier === 2 ? '🔥' : (it.evoTier === 1 ? '✨' : '')}`;
+    token.appendChild(st);
+
+    // 우하단 인구수 코스트 (석판은 방향 기호도 함께 표시)
+    const costB = document.createElement('span');
+    costB.className = `absolute -bottom-1.5 -right-1 text-[8px] font-bold px-0.5 border border-[#1a1412] pointer-events-none ${def.type === 'relic' ? 'bg-cyan-200 text-cyan-950' : 'bg-[#2a211c] text-[#f5b942]'}`;
+    costB.textContent = def.type === 'relic' ? `${def.dirSym}${def.popCost}` : `👥${def.popCost}`;
+    token.appendChild(costB);
+
+    if (isEvo || hasPairEvo) {
+      const eb = document.createElement('span');
+      eb.className = 'absolute -top-2 right-0 text-[7.5px] font-bold bg-[#7c3aed] text-white px-0.5 blink-badge pointer-events-none';
+      eb.textContent = '✨진화';
+      token.appendChild(eb);
+    } else if (isMerge || hasPairMerge) {
+      const mb = document.createElement('span');
+      mb.className = 'absolute -top-2 right-0 text-[7.5px] font-bold bg-[#d97706] text-white px-0.5 blink-badge pointer-events-none';
+      mb.textContent = '★합성';
+      token.appendChild(mb);
+    }
+
+    token.onpointerdown = e => {
+      if (e.button && e.button !== 0) return;
+      e.stopPropagation();
+      startDragSession(e, boardKind, { uid: it.uid, item: it });
+    };
+
+    container.appendChild(token);
+  });
+}
+
 function renderPrepScreen() {
+  const usedPop = getUsedPop();
   $('prepWaveBadge').textContent = `W${state.wave} 정비`;
   $('prepHpBadge').textContent = `❤️${Math.round(state.player.hp)}/${state.player.maxHp}`;
   $('prepGold').textContent = state.gold;
+  if ($('prepPopBadge')) $('prepPopBadge').textContent = `👥 ${usedPop}/${state.maxPop}`;
 
-  const unlockBadge = $('prepUnlockBadge');
-  if (state.unlockPoints > 0) {
-    unlockBadge.classList.remove('hidden');
-    unlockBadge.textContent = `🔓+${state.unlockPoints}칸`;
-  } else unlockBadge.classList.add('hidden');
-
-  const unlockedCount = state.unlocked.flat().filter(Boolean).length;
-  $('bagTitleText').textContent = `🎒 6×6 가방 (${unlockedCount}/36칸 · 신화 ${getOwnedMythicCount()}/${MAX_MYTHICS_PER_RUN})`;
+  $('bagTitleText').textContent = `⚔️ 전투 진형판 (👥 ${usedPop}/${state.maxPop} · 신화 ${getOwnedMythicCount()}/${MAX_MYTHICS_PER_RUN})`;
+  if ($('storageHeaderLabel')) $('storageHeaderLabel').textContent = `🎒 보류 창고 (${state.storageItems.length}개 보관)`;
   $('statSummary').textContent = `무기 ${getEquippedWeapons().length} · 공+${Math.round(state.stats.dmgPct*100)}% · 공속+${Math.round(state.stats.cdrPct*100)}%`;
+
+  // 라운드당 1회 초고가 인구수 증설 버튼
+  const popBtn = $('expandPopBtn');
+  if (popBtn) {
+    const popCost = calcPopUpgradeCost(state.wave);
+    if (state.popUpgradedThisRound) {
+      popBtn.disabled = true;
+      popBtn.textContent = '✔ 이번 라운드 증설 완료';
+    } else {
+      popBtn.disabled = state.gold < popCost;
+      popBtn.textContent = `👥 인구수 +1 (${popCost}G)`;
+    }
+  }
 
   const synEl = $('synergyList'); synEl.innerHTML = '';
   const sortedSyns = Object.entries(SYNERGIES).sort((a, b) => (state.stats.synCounts[b[0]] || 0) - (state.stats.synCounts[a[0]] || 0));
@@ -259,134 +344,34 @@ function renderPrepScreen() {
     });
   }
 
+  // 방향성 석판 SVG 버프선 렌더링
+  const svg = $('buffLinesSvg');
+  const buffedUids = new Set();
+  if (svg) {
+    svg.innerHTML = '';
+    (state.stats.buffLinks || []).forEach(l => {
+      buffedUids.add(l.to.uid);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', `${l.from.xPct}%`);
+      line.setAttribute('y1', `${l.from.yPct}%`);
+      line.setAttribute('x2', `${l.to.xPct}%`);
+      line.setAttribute('y2', `${l.to.yPct}%`);
+      line.setAttribute('stroke', l.kind === 'amp' ? '#eab308' : '#0284c7');
+      line.setAttribute('stroke-width', '2.5');
+      line.setAttribute('stroke-dasharray', '4 3');
+      svg.appendChild(line);
+    });
+  }
+
   const selObj = getSelectedItemObj();
-  const dirSet = new Set(), isAmpRelic = selObj && ITEMS_BY_ID[selObj.id]?.dirBuff?.ampRelic;
-  if (state.selection && state.selection.kind === 'bag' && selObj && ITEMS_BY_ID[selObj.id]?.type === 'relic') {
-    getRelicInfluencedCoords(selObj).forEach(([nr, nc]) => dirSet.add(`${nr},${nc}`));
-  }
-
-  const bg = $('backpackGrid'); bg.innerHTML = '';
-  for (let r = 0; r < GRID_N; r++) {
-    for (let c = 0; c < GRID_N; c++) {
-      const cell = document.createElement('div');
-      const isOpen = state.unlocked[r][c], canOpen = isCellUnlockable(r, c);
-      cell.className = `grid-cell ${!isOpen ? (canOpen ? 'unlockable' : 'locked') : ''}`;
-      if (isOpen && dirSet.has(`${r},${c}`)) cell.classList.add(isAmpRelic ? 'dir-amp' : 'dir-buff');
-      if (!isOpen && canOpen) cell.innerHTML = `<span class="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-[#d9f99d]">+</span>`;
-      else if (!isOpen) cell.innerHTML = `<span class="absolute inset-0 flex items-center justify-center text-[9px] text-[#594636]">🔒</span>`;
-
-      const occ = isOpen ? getCellOccupant(r, c) : null;
-      if (occ) {
-        cell.onpointerdown = e => {
-          if (e.button && e.button !== 0) return;
-          startDragSession(e, 'bag', { uid: occ.uid, item: occ });
-        };
-      } else {
-        cell.onclick = () => handleGridCellClick(r, c);
-      }
-      bg.appendChild(cell);
-    }
-  }
-
-  const layer = $('bagItemsLayer'); layer.innerHTML = '';
-  const stepPct = 100 / GRID_N;
   const mythicCnt = getOwnedMythicCount();
   const ownedEntries = getAllOwnedEntries();
 
-  state.bagItems.forEach(it => {
-    const def = ITEMS_BY_ID[it.id]; if (!def) return;
-    const cells = getItemOccupiedCells(it);
-    const minR = Math.min(...cells.map(p => p[0])), maxR = Math.max(...cells.map(p => p[0]));
-    const minC = Math.min(...cells.map(p => p[1])), maxC = Math.max(...cells.map(p => p[1]));
-
-    const isSelf = state.selection && state.selection.kind === 'bag' && state.selection.uid === it.uid;
-    let isMerge = false, isEvo = false;
-    if (selObj && !isSelf) {
-      if (evaluateRecipeMatch(selObj, it, mythicCnt, ownedEntries)) isEvo = true;
-      else if (selObj.id === it.id && selObj.star === it.star && it.star < 3) isMerge = true;
-    }
-
-    const hasBagPairEvo = !selObj && state.bagItems.some(other => other.uid !== it.uid && evaluateRecipeMatch(it, other, mythicCnt, ownedEntries));
-    const hasBagPairMerge = !selObj && it.star < 3 && state.bagItems.some(other => other.uid !== it.uid && other.id === it.id && other.star === it.star);
-
-    cells.forEach(([cr, cc]) => {
-      const tile = document.createElement('div');
-      tile.className = `item-tile ${TIERS[def.tier].cls} ${it.star===2?'star-2-glow':it.star===3?'star-3-glow':''} ${isSelf?'item-selected':isEvo?'item-evolve':isMerge?'item-merge':''}`;
-      tile.style.left = `calc(${cc * stepPct}% + 1px)`;
-      tile.style.top = `calc(${cr * stepPct}% + 1px)`;
-      tile.style.width = `calc(${stepPct}% - 2px)`;
-      tile.style.height = `calc(${stepPct}% - 2px)`;
-      layer.appendChild(tile);
-    });
-
-    const wrap = document.createElement('div');
-    wrap.className = 'absolute pointer-events-none flex items-center justify-center z-20 p-1';
-    wrap.style.left = `${minC * stepPct}%`; wrap.style.top = `${minR * stepPct}%`;
-    wrap.style.width = `${(maxC - minC + 1) * stepPct}%`; wrap.style.height = `${(maxR - minR + 1) * stepPct}%`;
-
-    const rawSpr = SpriteEngine.getItemSprite(it.id);
-    const rotSpr = SpriteEngine.getRotatedSprite(rawSpr, it.rot || 0);
-    const sprCanvas = document.createElement('canvas'); sprCanvas.className = 'px';
-    sprCanvas.width = rotSpr.width; sprCanvas.height = rotSpr.height;
-    if (def.shape === '1x1') {
-      sprCanvas.style.width = '76%'; sprCanvas.style.height = '76%';
-    } else {
-      sprCanvas.style.width = '88%'; sprCanvas.style.height = '88%';
-    }
-    sprCanvas.style.objectFit = 'contain';
-    const g = sprCanvas.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(rotSpr, 0, 0);
-    wrap.appendChild(sprCanvas);
-
-    const st = document.createElement('span');
-    st.className = 'absolute top-0.5 left-1 text-[8px] font-bold text-[#b45309] bg-[#f5ecda]/85 px-0.5';
-    st.textContent = `${'★'.repeat(it.star)}${it.evoTier === 2 ? '🔥' : (it.evoTier === 1 ? '✨' : '')}`; wrap.appendChild(st);
-
-    if (def.type === 'relic') {
-      const db = document.createElement('span');
-      db.className = 'absolute bottom-0.5 right-1 text-[8.5px] font-bold text-cyan-900 bg-cyan-200 px-0.5';
-      db.textContent = def.dirSym; wrap.appendChild(db);
-    }
-    if (isEvo || hasBagPairEvo) {
-      const eb = document.createElement('span');
-      eb.className = 'absolute -top-1 right-0 text-[8px] font-bold bg-[#7c3aed] text-white px-1 blink-badge';
-      eb.textContent = '✨진화'; wrap.appendChild(eb);
-    } else if (isMerge || hasBagPairMerge) {
-      const mb = document.createElement('span');
-      mb.className = 'absolute -top-1 right-0 text-[8px] font-bold bg-[#d97706] text-white px-1 blink-badge';
-      mb.textContent = '★합성'; wrap.appendChild(mb);
-    }
-    layer.appendChild(wrap);
-  });
-
-  const activeTemp = getActiveTempSlotCount();
-  $('tempHeaderLabel').textContent = `📦대기(${activeTemp})`;
-  const tg = $('tempGrid'); tg.innerHTML = '';
-  for (let i = 0; i < TEMP_SLOTS; i++) {
-    const isLockedTemp = i >= activeTemp;
-    const tIt = state.temp[i], def = tIt ? ITEMS_BY_ID[tIt.id] : null;
-    const slot = document.createElement('div');
-    const isSel = state.selection && state.selection.kind === 'temp' && state.selection.idx === i;
-    slot.className = `temp-slot ${isLockedTemp ? 'locked-temp' : (tIt && def ? TIERS[def.tier].cls : '')} ${isSel ? 'selected' : ''}`;
-    if (isLockedTemp) {
-      slot.innerHTML = `<span class="text-[9px] text-[#594636]">🔒</span>`;
-      slot.onclick = () => handleTempSlotClick(i);
-    } else if (tIt && def) {
-      const c = document.createElement('canvas'); c.width = 28; c.height = 28; c.className = 'px w-7 h-7';
-      drawSpriteFit(c, SpriteEngine.getItemSprite(tIt.id)); slot.appendChild(c);
-      const sh = document.createElement('span'); sh.className = 'absolute bottom-0 right-0 text-[7px] font-bold text-[#1a1412] bg-[#f5ecda]/85 px-0.5';
-      sh.textContent = `${def.shape}${tIt.star > 1 ? '★' + tIt.star : ''}`; slot.appendChild(sh);
-      slot.onpointerdown = e => {
-        if (e.button && e.button !== 0) return;
-        startDragSession(e, 'temp', { idx: i, item: tIt });
-      };
-    } else {
-      slot.onclick = () => handleTempSlotClick(i);
-    }
-    tg.appendChild(slot);
-  }
+  renderFreeBoardTokens('arenaTokens', state.bagItems, 'bag', selObj, mythicCnt, ownedEntries, buffedUids);
+  renderFreeBoardTokens('storageTokens', state.storageItems, 'storage', selObj, mythicCnt, ownedEntries, new Set());
 
   const rotBtn = $('rotateBtn'), sellBtn = $('sellSelectedBtn');
-  const canRot = (state.drag && state.drag.active) || (state.selection && (state.selection.kind === 'bag' || state.selection.kind === 'temp') && selObj && ITEMS_BY_ID[selObj.id]?.shape !== '1x1');
+  const canRot = (state.drag && state.drag.active) || (state.selection && (state.selection.kind === 'bag' || state.selection.kind === 'storage') && selObj && ITEMS_BY_ID[selObj.id]?.shape !== '1x1');
   rotBtn.disabled = !canRot;
 
   if (selObj && !selObj.isShop && ITEMS_BY_ID[selObj.id]) {
@@ -397,7 +382,7 @@ function renderPrepScreen() {
     sellBtn.onclick = () => {
       state.gold += val;
       if (state.selection.kind === 'bag') state.bagItems = state.bagItems.filter(x => x.uid !== state.selection.uid);
-      else if (state.selection.kind === 'temp') state.temp[state.selection.idx] = null;
+      else if (state.selection.kind === 'storage') state.storageItems = state.storageItems.filter(x => x.uid !== state.selection.uid);
       state.selection = null; sfx.coin(); recalcStats(true); savePrepCheckpoint(); renderPrepScreen();
     };
     renderInspector(selObj);
@@ -417,7 +402,7 @@ function renderPrepScreen() {
     const def = ITEMS_BY_ID[s.id]; if (!def) return;
     const tm = TIERS[def.tier], affordable = state.gold >= s.cost;
     const isShopSel = state.selection && state.selection.kind === 'shop' && state.selection.idx === idx;
-    const allOwned = [...state.bagItems, ...state.temp.filter(Boolean)];
+    const allOwned = [...state.bagItems, ...state.storageItems];
     const hasPartner = allOwned.some(b => evaluateRecipeMatch({ id: s.id, star: 1 }, b, mythicCnt, ownedEntries));
     const hasSame = allOwned.some(b => b.id === s.id && b.star === 1);
 
@@ -448,7 +433,7 @@ function renderPrepScreen() {
     nm.textContent = def.name; card.appendChild(nm);
 
     const tag = document.createElement('div'); tag.className = 'text-[8.5px] text-[#594636] ellipsis';
-    tag.textContent = def.type === 'weapon' ? `${def.shape}·${def.cls}` : `${def.shape} 석판 ${def.dirSym}`; card.appendChild(tag);
+    tag.textContent = def.type === 'weapon' ? `👥${def.popCost}·${def.cls}` : `👥${def.popCost} 석판 ${def.dirSym}`; card.appendChild(tag);
 
     const bb = document.createElement('button');
     bb.className = `px-btn ${affordable ? 'px-btn-gold' : ''} w-full py-0.5 text-[9.5px] mt-0.5`;
@@ -457,6 +442,7 @@ function renderPrepScreen() {
     bb.onclick = e => { e.stopPropagation(); buyShopItem(idx); }; card.appendChild(bb);
 
     if (!s.sold) {
+      card.onpointerenter = () => renderInspector({ id: s.id, star: 1, isShop: true, cost: s.cost });
       card.onpointerdown = e => {
         if (e.button && e.button !== 0) return;
         startDragSession(e, 'shop', { idx, item: { id: s.id, star: 1, rot: 0 } });
@@ -484,7 +470,7 @@ function renderInspector(it) {
   const def = ITEMS_BY_ID[it.id], tm = TIERS[def.tier];
   box.innerHTML = '';
   const iw = document.createElement('div');
-  iw.className = `w-10 h-10 border-2 ${tm.cls} flex items-center justify-center shrink-0 bg-[#f5ecda]`;
+  iw.className = `w-11 h-11 border-2 ${tm.cls} flex items-center justify-center shrink-0 bg-[#f5ecda]`;
   const c = document.createElement('canvas'); c.width = 32; c.height = 32; c.className = 'px w-9 h-9';
   drawSpriteFit(c, SpriteEngine.getItemSprite(it.id)); iw.appendChild(c);
 
@@ -495,21 +481,21 @@ function renderInspector(it) {
     const mult = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
     const evoMult = it.evoTier === 2 ? 1.30 : (it.evoTier === 1 ? 1.15 : 1.0);
     const baseD = Math.round(def.dmg * mult * evoMult);
-    const evoTag = it.evoTier === 2 ? ' <span class="text-rose-700">[🔥대각성+30%/치명+10%]</span>' : (it.evoTier === 1 ? ' <span class="text-purple-700">[✨각성+15%]</span>' : '');
+    const evoTag = it.evoTier === 2 ? ' <span class="text-rose-700">[🔥대각성+30%]</span>' : (it.evoTier === 1 ? ' <span class="text-purple-700">[✨각성+15%]</span>' : '');
     const buffTxt = sb && (sb.dmgPct || sb.cdrPct || sb.crit || sb.bonusProj)
       ? ` <span class="text-cyan-800">(+${Math.round(sb.dmgPct*100)}%공/+${Math.round(sb.cdrPct*100)}%속)</span>` : '';
-    statLine = `[${def.shape}] 공 ${baseD} · 쿨 ${def.cd}s · ${def.cls}${def.elem ? '/' + def.elem : ''}${evoTag}${buffTxt}`;
+    statLine = `👥인구수 ${def.popCost} · 공 ${baseD} · 쿨 ${def.cd}s · ${def.cls}${def.elem ? '/' + def.elem : ''}${evoTag}${buffTxt}`;
   } else {
     const rm = it.star === 1 ? '1.0x' : (it.star === 2 ? '1.65x' : '2.4x');
-    statLine = `[${def.shape}] 석판 ${def.dirSym} · ★배율 ${rm}`;
+    statLine = `👥인구수 ${def.popCost} · 석판 ${def.dirSym} · ★배율 ${rm}`;
   }
   info.innerHTML = `
     <div class="flex items-center gap-1">
-      <span class="text-[10.5px] font-bold ellipsis">${def.name} ${it.star ? '★'.repeat(it.star) : ''}</span>
+      <span class="text-[11px] font-bold ellipsis">${def.name} ${it.star ? '★'.repeat(it.star) : ''}</span>
       <span class="text-[8.5px] font-bold px-1 shrink-0 ${tm.badge}">${tm.name}</span>
     </div>
-    <div class="text-[9px] font-bold text-[#7a4b1e] ellipsis">${statLine}</div>
-    <div class="text-[9.5px] text-[#3b2f27] ellipsis">${def.desc}</div>
+    <div class="text-[9.5px] font-bold text-[#7a4b1e] ellipsis">${statLine}</div>
+    <div class="text-[10px] text-[#3b2f27] leading-tight">${def.desc}</div>
   `;
   box.appendChild(iw); box.appendChild(info);
 }
@@ -636,35 +622,35 @@ function renderCodexTab(tab) {
 function startNewRun() {
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
   state.wave = 1; state.gold = START_GOLD; state.freeRerolls = 0; state.kills = 0;
-  state.shopPity = 0; state.unlockPoints = 0; state.permDmgBonus = 0;
+  state.shopPity = 0; state.maxPop = START_POP; state.popUpgradedThisRound = false; state.permDmgBonus = 0;
   state.waveDmgMap = new Map(); state.totalRunDmgMap = new Map();
   state.lastWaveReport = null; state.pendingMilestone = false; state.pendingWaveClearModal = false;
-  state.unlocked = Array.from({ length: GRID_N }, (_, r) => Array.from({ length: GRID_N }, (_, c) => r >= 1 && r <= 4 && c >= 1 && c <= 4));
-  state.bagItems = []; state.temp = Array(TEMP_SLOTS).fill(null); state.selection = null;
+  state.bagItems = []; state.storageItems = []; state.selection = null;
   state.player = { x:192, y:116, vx:0, vy:0, hp:ch.hp, maxHp:ch.hp, spd:ch.spd, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false };
   ch.startItems.forEach(id => {
-    const pos = findPlacementInBag(id, 0);
-    if (pos) state.bagItems.push(makeItem(id, 1, pos.r, pos.c, pos.rot));
+    const spot = findFreeBoardSpot('bag', id, 0);
+    state.bagItems.push(makeItem(id, 1, spot.xPct, spot.yPct, 0));
   });
   recalcStats(false); state.player.hp = state.player.maxHp;
   state.rerollCost = Math.max(1, 2 - state.stats.rerollDisc);
   rollShop(false);
   $('endOverlay').classList.add('hidden');
   savePrepCheckpoint(); setPhase('PREP');
-  showToast('🎒 장비를 배치하고 W1 투기장에 출격하세요!');
+  showToast('⚔️ 진형판에 자유 배치하고 W1 투기장에 출격하세요!');
 }
 
 function continueRun() {
-  const cp = state.saveData.checkpoint; if (!cp) return;
+  const cp = state.saveData.checkpoint; if (!cp || !cp.freeMode) return;
   state.selectedCharId = cp.charId || 'adventurer';
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
   state.wave = cp.wave ?? 1; state.gold = cp.gold ?? START_GOLD;
   state.rerollCost = cp.rerollCost ?? 2; state.freeRerolls = cp.freeRerolls ?? 0;
   state.kills = cp.kills ?? 0; state.shopPity = cp.shopPity ?? 0;
-  state.unlockPoints = cp.unlockPoints ?? 0; state.permDmgBonus = cp.permDmgBonus ?? 0;
-  state.unlocked = cp.unlocked.map(row => [...row]);
-  state.bagItems = cp.bagItems.filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.r, it.c, it.rot || 0, it.evoTier || 0));
-  state.temp = Array.from({ length: TEMP_SLOTS }, (_, i) => cp.temp[i] && ITEMS_BY_ID[cp.temp[i].id] ? makeItem(cp.temp[i].id, cp.temp[i].star || 1, 0, 0, cp.temp[i].rot || 0, cp.temp[i].evoTier || 0) : null);
+  state.maxPop = cp.maxPop ?? START_POP;
+  state.popUpgradedThisRound = Boolean(cp.popUpgradedThisRound);
+  state.permDmgBonus = cp.permDmgBonus ?? 0;
+  state.bagItems = (cp.bagItems || []).filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.xPct ?? 50, it.yPct ?? 50, it.rot || 0, it.evoTier || 0));
+  state.storageItems = (cp.storageItems || []).filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.xPct ?? 50, it.yPct ?? 50, it.rot || 0, it.evoTier || 0));
   state.shop = Array.isArray(cp.shop) && cp.shop.length ? cp.shop : [];
   if (!state.shop.length) rollShop(false);
   state.player = { x:192, y:116, vx:0, vy:0, hp:cp.hp ?? ch.hp, maxHp:ch.hp, spd:ch.spd, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false };
@@ -740,6 +726,7 @@ $('continueRunBtn').onclick = continueRun;
 $('restartBtn').onclick = () => { $('endOverlay').classList.add('hidden'); setPhase('TITLE'); };
 $('nextWaveBtn').onclick = startWaveBattle;
 $('rotateBtn').onclick = rotateSelectedItem;
+if ($('expandPopBtn')) $('expandPopBtn').onclick = buyPopUpgrade;
 $('closeWaveClearBtn').onclick = () => {
   $('waveClearModal').classList.add('hidden');
   if (state.pendingMilestone) openMilestoneModal();

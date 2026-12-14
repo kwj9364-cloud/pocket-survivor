@@ -202,7 +202,9 @@ function spawnEnemy(typeKey, isBoss = false) {
     r: et.r * 1.45, gold: et.gold || 2, hitFlash: 0, animT: Math.random() * 2,
     burnT: 0, burnDps: 0, burnWid: null,
     poisonT: 0, poisonDps: 0, poisonWid: null,
-    chillT: 0, shootT: 1.5 + Math.random()
+    chillT: 0, shootT: 1.5 + Math.random(),
+    // 뿔멧돼지 전용 3단계 돌진 상태 (chase -> windup -> dash -> recover)
+    chargeState: 'chase', chargeCd: 2.2 + Math.random() * 1.6, chargeT: 0, chargeAng: 0
   });
 }
 
@@ -382,7 +384,8 @@ function finishWave() {
   stopBattleLoop();
   const clearGold = Math.round((5 + state.wave) * (1 + state.stats.goldBonus));
   state.gold += clearGold;
-  state.unlockPoints += 1;
+  state.maxPop += 1;
+  state.popUpgradedThisRound = false;
   state.rerollCost = Math.max(1, 2 - (state.stats.rerollDisc || 0));
 
   let topKillName = '없음', topKillVal = 0;
@@ -531,7 +534,45 @@ function updateBattle(dt) {
     const spdMult = e.chillT > 0 ? 0.58 : 1.0;
     const dist = Math.hypot(p.x - e.x, p.y - e.y);
 
-    if (e.et.ranged && dist < 150 && !e.isBoss) {
+    if (e.typeKey === 'boar') {
+      // 뿔멧돼지 3단계 돌진 AI
+      if (e.chargeState === 'chase') {
+        e.chargeCd -= dt;
+        e.x = clamp(e.x + Math.cos(ang) * e.spd * spdMult * dt, ARENA_L + e.r, ARENA_R - e.r);
+        e.y = clamp(e.y + Math.sin(ang) * e.spd * spdMult * dt, ARENA_T + e.r, ARENA_B - e.r);
+        if (e.chargeCd <= 0 && dist < 210 && dist > 32) {
+          e.chargeState = 'windup';
+          e.chargeT = 0.65;
+          e.chargeAng = ang;
+          hooks.sfx.hit();
+        }
+      } else if (e.chargeState === 'windup') {
+        e.chargeT -= dt;
+        if (e.chargeT <= 0) {
+          e.chargeState = 'dash';
+          e.chargeT = 0.45;
+          hooks.sfx.rush();
+        }
+      } else if (e.chargeState === 'dash') {
+        e.chargeT -= dt;
+        const dashSpd = e.spd * 3.25 * spdMult;
+        const nx = e.x + Math.cos(e.chargeAng) * dashSpd * dt;
+        const ny = e.y + Math.sin(e.chargeAng) * dashSpd * dt;
+        const hitWall = (nx <= ARENA_L + e.r || nx >= ARENA_R - e.r || ny <= ARENA_T + e.r || ny >= ARENA_B - e.r);
+        e.x = clamp(nx, ARENA_L + e.r, ARENA_R - e.r);
+        e.y = clamp(ny, ARENA_T + e.r, ARENA_B - e.r);
+        if (hitWall || e.chargeT <= 0) {
+          e.chargeState = 'recover';
+          e.chargeT = 0.72;
+        }
+      } else if (e.chargeState === 'recover') {
+        e.chargeT -= dt;
+        if (e.chargeT <= 0) {
+          e.chargeState = 'chase';
+          e.chargeCd = 4.2;
+        }
+      }
+    } else if (e.et.ranged && dist < 150 && !e.isBoss) {
       e.shootT -= dt;
       if (e.shootT <= 0) {
         e.shootT = 2.3;
@@ -720,7 +761,47 @@ function renderBattle() {
     let spr = SpriteEngine.getCharSprite(frameKey);
     if (e.hitFlash > 0) spr = SpriteEngine.getWhiteSilhouette(spr);
     const sz = e.isBoss ? 44 : 22;
-    g.drawImage(spr, Math.round(e.x - sz / 2), Math.round(e.y - sz / 2), sz, sz);
+
+    // 뿔멧돼지 돌진 예고선 & 잔상 연출
+    if (e.typeKey === 'boar' && e.chargeState === 'windup') {
+      const tx = e.x + Math.cos(e.chargeAng) * 195;
+      const ty = e.y + Math.sin(e.chargeAng) * 195;
+      g.save();
+      g.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+      g.lineWidth = 4;
+      g.setLineDash([8, 5]);
+      g.beginPath();
+      g.moveTo(e.x, e.y);
+      g.lineTo(tx, ty);
+      g.stroke();
+      g.restore();
+    } else if (e.typeKey === 'boar' && e.chargeState === 'dash') {
+      for (let t = 1; t <= 2; t++) {
+        g.save();
+        g.globalAlpha = 0.35 / t;
+        g.drawImage(spr, Math.round(e.x - Math.cos(e.chargeAng) * t * 14 - sz / 2), Math.round(e.y - Math.sin(e.chargeAng) * t * 14 - sz / 2), sz, sz);
+        g.restore();
+      }
+    }
+
+    const jx = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.sin(performance.now() * 0.08) * 2.2) : 0;
+    const jy = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.cos(performance.now() * 0.09) * 1.5) : 0;
+    g.drawImage(spr, Math.round(e.x + jx - sz / 2), Math.round(e.y + jy - sz / 2), sz, sz);
+
+    if (e.typeKey === 'boar' && e.chargeState === 'windup') {
+      g.font = 'bold 14px monospace';
+      g.textAlign = 'center';
+      g.fillStyle = '#1a1412';
+      g.fillText('!', Math.round(e.x) + 1, Math.round(e.y - sz / 2 - 7));
+      g.fillStyle = '#fde047';
+      g.fillText('!', Math.round(e.x), Math.round(e.y - sz / 2 - 8));
+    } else if (e.typeKey === 'boar' && e.chargeState === 'recover') {
+      g.font = 'bold 10px monospace';
+      g.textAlign = 'center';
+      g.fillStyle = '#cbd5e1';
+      g.fillText('...', Math.round(e.x), Math.round(e.y - sz / 2 - 7));
+    }
+
     if (e.hp < e.maxHp && !e.isBoss) {
       const bw = 20;
       g.fillStyle = '#1a1412'; g.fillRect(Math.round(e.x - bw / 2), Math.round(e.y - sz / 2 - 5), bw, 4);
