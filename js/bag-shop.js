@@ -168,7 +168,6 @@ export function canPlaceItem(id, r, c, rot = 0, ignoreUid = -1) {
   return true;
 }
 
-// 스마트 회전/배치: 지정 위치(r, c) 주변 ±2칸까지 슬라이드하며 배치 가능한 좌표를 자동 탐색
 export function findSmartNearbySpot(id, r, c, rot = 0, ignoreUid = -1) {
   if (canPlaceItem(id, r, c, rot, ignoreUid)) return { r, c, rot };
   const offsets = [
@@ -184,7 +183,6 @@ export function findSmartNearbySpot(id, r, c, rot = 0, ignoreUid = -1) {
   return null;
 }
 
-// 대기칸->가방 등 이동 시 빈틈 모양에 맞춰 자동으로 90도 회전까지 시도하는 유도리 배치
 export function findSmartNearbySpotAnyRot(id, r, c, prefRot = 0, ignoreUid = -1) {
   const def = ITEMS_BY_ID[id];
   if (!def) return null;
@@ -210,7 +208,6 @@ export function findPlacementInBag(id, prefRot = 0, ignoreUid = -1) {
   return null;
 }
 
-// 가방 내 아이템 A와 B의 자리를 서로 맞바꾸거나, 공간 부족 시 B를 빈 대기칸으로 이동
 function trySwapBagItems(itemA, itemB, desiredRotA) {
   if (!itemA || !itemB || itemA.uid === itemB.uid) return { ok: false };
   const oldA = { r: itemA.r, c: itemA.c, rot: itemA.rot || 0 };
@@ -232,7 +229,6 @@ function trySwapBagItems(itemA, itemB, desiredRotA) {
       state.bagItems = [...others, itemA, itemB];
       return { ok: true, pushedToTemp: false };
     }
-    // 가방 내 맞교환이 안 되면 비어 있는 대기칸으로 B를 안전하게 이동
     const activeTemp = getActiveTempSlotCount();
     const emptyT = state.temp.findIndex((x, i) => i < activeTemp && !x);
     if (emptyT !== -1) {
@@ -451,7 +447,6 @@ export function buyShopItem(idx) {
   const emptyT = state.temp.findIndex((x, i) => i < activeTemp && !x);
   const pos = findPlacementInBag(slot.id, 0);
 
-  // 가방과 대기칸이 모두 가득 찼을 때: 보유 중인 ★1 동일 아이템이 있으면 즉시 자동 합성!
   if (emptyT === -1 && !pos) {
     const mergeTarget = state.bagItems.find(it => it.id === slot.id && it.star === 1)
       || state.temp.find((it, i) => i < activeTemp && it && it.id === slot.id && it.star === 1);
@@ -520,7 +515,6 @@ export function executeEvolutionToBag(targetBagItem, evo) {
   hooks.triggerGoldFlash(`${prefix} [${resDef.name} ★${star}] 완성!`);
 }
 
-// 조합표 모달에서 [✨ 즉시 진화] 버튼 클릭 시 2재료/3재료 원클릭 제작
 export function craftRecipeFromModal(recipeIdx) {
   const rec = RECIPES[recipeIdx];
   if (!rec) return false;
@@ -591,7 +585,6 @@ export function rotateSelectedItem() {
       hooks.renderPrepScreen();
       return;
     }
-    // 주변에 바로 못 돌릴 때: 겹치는 아이템 1개와 맞교환하거나 빈 대기칸으로 잠시 밀어내고 회전!
     const rel = getRotatedCells(def.shape, nextRot);
     const blockerUids = new Set();
     let outOfBounds = false;
@@ -743,7 +736,6 @@ export function finishDragSession() {
   const ignoreUid = d.sourceKind === 'bag' ? d.uid : -1;
   const mythicCnt = getOwnedMythicCount();
 
-  // 1) 가방 영역에 드롭
   if (d.targetCell) {
     const { r, c } = d.targetCell;
     const bgRect = $('backpackGrid').getBoundingClientRect();
@@ -752,7 +744,6 @@ export function finishDragSession() {
     const hoveredOcc = getCellOccupant(centerR, centerC, ignoreUid);
 
     if (hoveredOcc) {
-      // A. 진화 체크 (2재료 및 3재료 자동 인식)
       const evo = evaluateRecipeMatch(d.item, hoveredOcc, mythicCnt, getAllOwnedEntries());
       if (evo) {
         if (d.sourceKind === 'shop') {
@@ -767,7 +758,6 @@ export function finishDragSession() {
         return;
       }
 
-      // B. 합성(★업) 체크
       if (hoveredOcc.id === d.item.id && hoveredOcc.star === d.item.star && hoveredOcc.star < 3) {
         if (d.sourceKind === 'shop') {
           const slot = state.shop[d.idx];
@@ -781,7 +771,6 @@ export function finishDragSession() {
         return;
       }
 
-      // C. 가방 내 다른 아이템 위에 놓으면 자리 교체(Swap) 또는 대기칸 밀어내기 시도!
       if (d.sourceKind === 'bag') {
         const orig = state.bagItems.find(x => x.uid === d.uid);
         const swapRes = orig ? trySwapBagItems(orig, hoveredOcc, d.rot) : { ok: false };
@@ -795,7 +784,6 @@ export function finishDragSession() {
       }
     }
 
-    // D. 빈 칸(또는 빈틈 모양에 맞춘 자동 회전 유도리 위치)에 배치
     const spot = findSmartNearbySpotAnyRot(d.item.id, r, c, d.rot, ignoreUid);
     if (spot) {
       if (d.sourceKind === 'shop') {
@@ -815,10 +803,7 @@ export function finishDragSession() {
       return;
     }
     hooks.showToast('배치할 수 없는 위치입니다!');
-  }
-
-  // 2) 대기칸(여분칸) 영역에 드롭 -> 자기 자신 칸 드롭 시 3성 복사 버그 차단!
-  else if (d.targetTempIdx !== null) {
+  } else if (d.targetTempIdx !== null) {
     const tIdx = d.targetTempIdx;
     const isSameTempSlot = d.sourceKind === 'temp' && d.idx === tIdx;
     if (isSameTempSlot) {
@@ -829,7 +814,6 @@ export function finishDragSession() {
 
     const targetTempItem = state.temp[tIdx];
     if (targetTempItem) {
-      // 대기칸 진화 (2재료 및 3재료)
       const evo = evaluateRecipeMatch(d.item, targetTempItem, mythicCnt, getAllOwnedEntries());
       if (evo) {
         if (d.sourceKind === 'shop') {
@@ -848,7 +832,6 @@ export function finishDragSession() {
         return;
       }
 
-      // 대기칸 합성(★업)
       if (targetTempItem.id === d.item.id && targetTempItem.star === d.item.star && targetTempItem.star < 3) {
         if (d.sourceKind === 'shop') {
           const slot = state.shop[d.idx];
