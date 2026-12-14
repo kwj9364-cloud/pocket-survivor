@@ -4,6 +4,7 @@ export const START_GOLD = 10;
 export const TEMP_SLOTS = 6;
 export const MAX_MYTHICS_PER_RUN = 2;
 export const CD_SCALE = 1.4;
+export const SAVE_KEY = 'pocket_survivor_save_v1';
 
 export const TIERS = {
   common:    { name:'일반',   cls:'tier-common',    badge:'bg-stone-300 text-stone-800',   wCost:4,  rCost:5 },
@@ -103,7 +104,7 @@ export const WEAPON_TUPLES = [
   ['w_hwacha','화차','unique','공학자','화염','proj',21,1.10,170,'fire','#f97316',{spd:240,cnt:5,spread:0.42},'불화살 5발 일제 사격.'],
   ['w_cat_bell','고양이 방울','rare','마법사','신성','proj',20,0.74,150,'arcane','#f59e0b',{spd:210,cnt:2,homing:1},'추적하는 신성 음파탄.'],
   ['w_vine_staff','덩굴 지팡이','rare','마법사','독출혈','proj',22,0.80,155,'arcane','#4ade80',{spd:215,homing:1},'자연 독성 유도탄.'],
-  ['w_skull_staff','해골 지팡이','unique','마법사','공허','proj',33,0.86,160,'arcane','#a855f7',{spd:205,pierce:2,homing:1},'관통하는 공허 영혼탄.'],
+  ['w_skull_staff','스컬 케인','unique','마법사','공허','proj',33,0.86,160,'arcane','#a855f7',{spd:205,pierce:2,homing:1},'관통하는 공허 영혼탄.'],
   ['w_flame_gsword','화염 대검','legendary','전사','화염','melee',62,0.86,66,'fire','#f97316',{kb:34},'거대한 화염 검기.'],
   ['w_frost_sword','서리 결정검','legendary','전사','빙결','melee',54,0.76,62,'ice','#38bdf8',{slow:1},'적을 얼리는 빙결 검기.'],
   ['w_lightning_ring','번개 반지','unique','마법사','번개','chain',31,0.88,150,'bolt','#facc15',{chains:4},'적 4명 연쇄 감쇠 번개.'],
@@ -112,11 +113,11 @@ export const WEAPON_TUPLES = [
   ['w_flint_pistol','부싯돌 권총','common','총잡이','화염','proj',19,0.90,150,'bullet','#fbbf24',{spd:285},'정확한 단발 화약 권총.'],
   ['w_blunderbuss','나팔 산탄총','rare','총잡이','화염','proj',14,1.08,125,'bullet','#f59e0b',{spd:255,cnt:3,spread:0.36},'넓은 3발 화약 산탄.'],
   ['w_crossbow','중형 석궁','rare','궁수','공허','proj',30,0.92,175,'arrow','#cbd5e1',{spd:315,pierce:2},'강력한 관통 볼트.'],
-  ['w_morningstar','모닝스타 철퇴','rare','광전사','독출혈','melee',30,0.90,54,'slam','#94a3b8',{kb:42},'강한 넉백의 가시 철구.'],
-  ['w_scimitar','곡도 시미터','rare','암살자','독출혈','melee',23,0.60,48,'slash','#e2e8f0',{crit:0.18},'유려한 곡선 치명 베기.'],
+  ['w_morningstar','모닝스타','rare','광전사','독출혈','melee',30,0.90,54,'slam','#94a3b8',{kb:42},'강한 넉백의 가시 철구.'],
+  ['w_scimitar','시미터','rare','암살자','독출혈','melee',23,0.60,48,'slash','#e2e8f0',{crit:0.18},'유려한 곡선 치명 베기.'],
   ['w_twin_daggers','암살자 쌍단검','unique','암살자','공허','melee',27,0.42,44,'xslash','#cbd5e1',{crit:0.28},'초고속 쌍수 연속 베기.'],
   ['w_clock_turret','태엽 포탑','unique','공학자','번개','proj',26,0.52,170,'bullet','#f59e0b',{spd:285},'자동 고속 연사 포탑.'],
-  ['w_open_grimoire','펼쳐진 마도서','unique','마법사','신성','proj',30,0.76,170,'arcane','#fbbf24',{spd:225,cnt:3,spread:0.28,homing:1},'3발 성광 유도탄.'],
+  ['w_open_grimoire','마법서','unique','마법사','신성','proj',30,0.76,170,'arcane','#fbbf24',{spd:225,cnt:3,spread:0.28,homing:1},'3발 성광 유도탄.'],
   ['w_bronze_cannon','청동 대포','unique','공학자','화염','proj',54,1.24,165,'fire','#ea580c',{spd:230,explode:36},'착탄 시 광역 폭발.'],
   ['w_thunder_halberd','뇌전 할버드','legendary','전사','번개','melee',54,0.82,68,'bolt','#38bdf8',{},'긴 리치와 전격 충격파.'],
   ['w_katana','카타나','unique','암살자','빙결','melee',39,0.56,56,'slash','#f8fafc',{crit:0.32},'예리한 일섬 치명 베기.'],
@@ -135,7 +136,12 @@ export const WEAPON_TUPLES = [
 
 export const RELIC_1X2_IDS = new Set([
   'r_wounded_heart', 'r_source_of_life', 'r_quiver', 'r_battle_gloves',
-  'r_smith_anvil', 'r_res_core', 'r_lone_crown', 'r_astrolabe'
+  'r_smith_anvil', 'r_res_core', 'r_lone_crown', 'r_astrolabe',
+  'r_wood_shield', 'r_guard_shield'
+]);
+
+export const RELIC_2X2_IDS = new Set([
+  'r_earthshaker_shield'
 ]);
 
 export const RELIC_TUPLES = [
@@ -143,8 +149,10 @@ export const RELIC_TUPLES = [
   ['r_source_of_life','생명의 근원','rare','cross','+',{maxHp:35,waveHeal:12},{vamp:0.04},'[1×2] 최대HP+35 · 웨이브회복+12 · + 인접 무기 흡혈+4%'],
   ['r_quiver','화살통','common','cross','+',null,{cdrPct:0.25,bonusProj:1,onlyRanged:true},'[1×2] + 인접 원거리/궁수 무기 공속+25% · 투사체+1'],
   ['r_battle_gloves','전투용장갑','rare','cross','+',null,{dmgPct:0.28,cdrPct:0.15,onlyMelee:true},'[1×2] + 인접 근접/전사/광전사 무기 공+28% · 공속+15%'],
-  ['r_iron_helm','철기사의 투구','common','down','↓',{maxHp:20},{dmgPct:0.25},'최대HP+20 · ↓ 아래 1칸 무기 공+25%'],
-  ['r_guard_shield','수호의 방패','common','lr','↔',{armor:2},{dmgPct:0.18},'방어+2 · ↔ 좌우 1칸 무기 공+18%'],
+  ['r_iron_helm','철제투구','common','down','↓',{maxHp:20},{dmgPct:0.25},'최대HP+20 · ↓ 아래 1칸 무기 공+25%'],
+  ['r_wood_shield','나무방패','common','lr','↔',{armor:1,maxHp:12},{dmgPct:0.14},'[1×2] HP+12 방어+1 · ↔ 좌우 무기 공+14%'],
+  ['r_guard_shield','철제방패','rare','lr','↔',{armor:3,maxHp:22},{dmgPct:0.22},'[1×2] HP+22 방어+3 · ↔ 좌우 무기 공+22%'],
+  ['r_earthshaker_shield','어스쉐이커','unique','cross','+',{armor:5,maxHp:45},{dmgPct:0.28},'[2×2] HP+45 방어+5 · + 십자 인접 무기 공+28%'],
   ['r_viper_vial','독사의 약병','rare','up','↑',null,{dmgPct:0.35},'↑ 위 1칸 무기 공+35%'],
   ['r_powder_keg','화약통','rare','cross','+',{aoePct:0.20},{dmgPct:0.18},'범위+20% · + 십자 4칸 무기 공+18%'],
   ['r_gold_compass','황금 나침반','common','rowR','→',{goldPct:0.18},{cdrPct:0.15},'골드+18% · → 오른쪽 줄 공속+15%'],
@@ -173,7 +181,7 @@ export const WEAPONS_LIST = WEAPON_TUPLES.map(t => ({
 
 export const RELICS_LIST = RELIC_TUPLES.map(t => ({
   id:t[0], name:t[1], tier:t[2], dirType:t[3], dirSym:t[4], stat:t[5], dirBuff:t[6], desc:t[7],
-  shape: RELIC_1X2_IDS.has(t[0]) ? '1x2' : '1x1', type:'relic'
+  shape: RELIC_2X2_IDS.has(t[0]) ? '2x2' : (RELIC_1X2_IDS.has(t[0]) ? '1x2' : '1x1'), type:'relic'
 }));
 
 export const ITEMS_BY_ID = {};
@@ -181,7 +189,6 @@ WEAPONS_LIST.forEach(w => ITEMS_BY_ID[w.id] = w);
 RELICS_LIST.forEach(r => ITEMS_BY_ID[r.id] = r);
 export const TOTAL_CODEX_ITEMS = WEAPONS_LIST.length + RELICS_LIST.length;
 
-// stage: 'basic' (★1+★1), 'adv' (주재료 ★2+보조 ★1), 'mythic' (주재료 ★2+보조 ★1, 신화 전용)
 export const RECIPES = [
   ['w_wood_club','w_fire_staff','w_flame_club','basic'],
   ['w_wood_club','w_pebble','w_morningstar','basic'],
@@ -219,13 +226,11 @@ export function evaluateRecipeMatch(itemA, itemB, currentMythicCount = 0) {
     const isMythic = resDef.tier === 'mythic' || stage === 'mythic';
     if (isMythic && currentMythicCount >= MAX_MYTHICS_PER_RUN) continue;
 
-    // A=주재료, B=보조재료
     if (a === itemA.id && b === itemB.id) {
       if (isMythic && sA >= 2 && sB >= 1) return { id: res, isMythic: true };
       if (!isMythic && stage === 'adv' && sA >= 2 && sB >= 1) return { id: res, isMythic: false };
       if (!isMythic && stage === 'basic' && sA >= 1 && sB >= 1) return { id: res, isMythic: false };
     }
-    // 역방향(B=주재료, A=보조재료)
     if (a === itemB.id && b === itemA.id) {
       if (isMythic && sB >= 2 && sA >= 1) return { id: res, isMythic: true };
       if (!isMythic && stage === 'adv' && sB >= 2 && sA >= 1) return { id: res, isMythic: false };
@@ -236,10 +241,10 @@ export function evaluateRecipeMatch(itemA, itemB, currentMythicCount = 0) {
 }
 
 export const ENEMY_TYPES = {
-  slime:    { name:'초원 슬라임',       frames:['slime_1','slime_2','slime_3'], hp:36,  spd:36, dmg:8,  r:7 },
-  boar:     { name:'뿔멧돼지',          frames:['boar_1','boar_2'],             hp:60,  spd:50, dmg:12, r:8 },
-  skeleton: { name:'해골 병사',         frames:['skeleton_1','skeleton_2'],     hp:50,  spd:42, dmg:11, r:8 },
-  bat:      { name:'동굴 박쥐',         frames:['bat_open','bat_closed'],       hp:30,  spd:66, dmg:9,  r:7 },
-  goblin:   { name:'몽둥이 고블린',     frames:['goblin_1','goblin_2'],         hp:68,  spd:46, dmg:13, r:8 },
-  boss:     { name:'심연의 다크 메이지', frames:['boss_mage'],                   hp:960, spd:44, dmg:17, r:14, isBoss:true }
+  slime:    { name:'초원 슬라임',       frames:['slime_1','slime_2','slime_3'], hp:36,  spd:36, dmg:8,  r:7,  gold:2 },
+  boar:     { name:'뿔멧돼지',          frames:['boar_1','boar_2'],             hp:60,  spd:50, dmg:12, r:8,  gold:3 },
+  skeleton: { name:'해골 병사',         frames:['skeleton_1','skeleton_2'],     hp:50,  spd:42, dmg:11, r:8,  gold:3 },
+  bat:      { name:'동굴 박쥐',         frames:['bat_open','bat_closed'],       hp:30,  spd:66, dmg:9,  r:7,  gold:2 },
+  goblin:   { name:'몽둥이 고블린',     frames:['goblin_1','goblin_2'],         hp:68,  spd:46, dmg:13, r:8,  gold:3, ranged:true },
+  boss:     { name:'심연의 다크 메이지', frames:['boss_mage'],                   hp:960, spd:44, dmg:17, r:14, gold:20, isBoss:true }
 };

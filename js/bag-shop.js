@@ -1,7 +1,7 @@
 import {
   GRID_N, START_GOLD, TEMP_SLOTS, SAVE_KEY, MAX_MYTHICS_PER_RUN,
   TIERS, SYNERGIES, CHARACTERS, WEAPONS_LIST, RELICS_LIST, ITEMS_BY_ID,
-  TOTAL_CODEX_ITEMS, evaluateRecipeMatch
+  getRotatedCells, evaluateRecipeMatch
 } from './data.js';
 import { SpriteEngine } from './sprites.js';
 
@@ -32,7 +32,7 @@ export const state = {
   waveDmgMap: new Map(),
   totalRunDmgMap: new Map(),
   stats: {},
-  player: { x:108, y:208, vx:0, vy:0, hp:100, maxHp:100, spd:66, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false },
+  player: { x:108, y:208, vx:0, vy:0, hp:100, maxHp:100, spd:104, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false },
   saveData: { archive: { bestWave:0, totalKills:0, clears:0, discovered:[], usedCounts:{} }, checkpoint: null }
 };
 
@@ -73,9 +73,11 @@ export function grantItemToBagOrTemp(itemId, star = 1) {
   return false;
 }
 
-export function getRotatedSize(shape, rot = 0) {
-  const [bw, bh] = shape.split('x').map(Number);
-  return (rot % 2 === 1) ? { w: bh, h: bw } : { w: bw, h: bh };
+export function getShapeBounds(shape, rot = 0) {
+  const cells = getRotatedCells(shape, rot);
+  const maxR = Math.max(...cells.map(p => p[0]));
+  const maxC = Math.max(...cells.map(p => p[1]));
+  return { w: maxC + 1, h: maxR + 1, cells };
 }
 
 export function recordDiscovery(id, isUsed = false) {
@@ -131,10 +133,8 @@ export function savePrepCheckpoint() {
 export function getItemOccupiedCells(it) {
   const def = ITEMS_BY_ID[it.id];
   if (!def) return [];
-  const { w, h } = getRotatedSize(def.shape, it.rot || 0);
-  const cells = [];
-  for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) cells.push([it.r + dr, it.c + dc]);
-  return cells;
+  const rel = getRotatedCells(def.shape, it.rot || 0);
+  return rel.map(([dr, dc]) => [it.r + dr, it.c + dc]);
 }
 
 export function getCellOccupant(r, c, ignoreUid = -1) {
@@ -148,14 +148,12 @@ export function getCellOccupant(r, c, ignoreUid = -1) {
 export function canPlaceItem(id, r, c, rot = 0, ignoreUid = -1) {
   const def = ITEMS_BY_ID[id];
   if (!def) return false;
-  const { w, h } = getRotatedSize(def.shape, rot);
-  for (let dr = 0; dr < h; dr++) {
-    for (let dc = 0; dc < w; dc++) {
-      const nr = r + dr, nc = c + dc;
-      if (nr < 0 || nr >= GRID_N || nc < 0 || nc >= GRID_N) return false;
-      if (!state.unlocked[nr][nc]) return false;
-      if (getCellOccupant(nr, nc, ignoreUid)) return false;
-    }
+  const rel = getRotatedCells(def.shape, rot);
+  for (const [dr, dc] of rel) {
+    const nr = r + dr, nc = c + dc;
+    if (nr < 0 || nr >= GRID_N || nc < 0 || nc >= GRID_N) return false;
+    if (!state.unlocked[nr][nc]) return false;
+    if (getCellOccupant(nr, nc, ignoreUid)) return false;
   }
   return true;
 }
@@ -163,7 +161,7 @@ export function canPlaceItem(id, r, c, rot = 0, ignoreUid = -1) {
 export function findPlacementInBag(id, prefRot = 0, ignoreUid = -1) {
   const def = ITEMS_BY_ID[id];
   if (!def) return null;
-  const rots = def.shape === '1x1' ? [0] : [prefRot % 2, (prefRot + 1) % 2];
+  const rots = def.shape === '1x1' ? [0] : [prefRot % 4, (prefRot + 1) % 4, (prefRot + 2) % 4, (prefRot + 3) % 4];
   for (const rot of rots) {
     for (let r = 0; r < GRID_N; r++) for (let c = 0; c < GRID_N; c++) {
       if (canPlaceItem(id, r, c, rot, ignoreUid)) return { r, c, rot };
@@ -179,19 +177,24 @@ export function isCellUnlockable(r, c) {
 
 export function getRelicInfluencedCoords(relicIt) {
   const def = ITEMS_BY_ID[relicIt.id];
-  if (!def || def.type !== 'relic' || !def.dirBuff) return [];
+  if (!def || def.type !== 'relic' || !def.dirType) return [];
   const occ = getItemOccupiedCells(relicIt);
   const occSet = new Set(occ.map(([r,c]) => `${r},${c}`));
   const targets = new Map();
-  const dirs = def.dirBuff.dir;
+  const dt = def.dirType;
 
   occ.forEach(([r, c]) => {
     const checkList = [];
-    if (dirs.includes('U')) checkList.push([r-1, c]);
-    if (dirs.includes('D')) checkList.push([r+1, c]);
-    if (dirs.includes('L')) checkList.push([r, c-1]);
-    if (dirs.includes('R')) checkList.push([r, c+1]);
-    if (dirs.includes('ALL')) checkList.push([r-1,c],[r+1,c],[r,c-1],[r,c+1],[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]);
+    if (dt === 'cross') checkList.push([r-1,c],[r+1,c],[r,c-1],[r,c+1]);
+    else if (dt === 'lr') checkList.push([r,c-1],[r,c+1]);
+    else if (dt === 'ud') checkList.push([r-1,c],[r+1,c]);
+    else if (dt === 'up') checkList.push([r-1,c]);
+    else if (dt === 'down') checkList.push([r+1,c]);
+    else if (dt === 'diag') checkList.push([r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]);
+    else if (dt === 'ring8') checkList.push([r-1,c],[r+1,c],[r,c-1],[r,c+1],[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]);
+    else if (dt === 'rowR') { for (let nc = c + 1; nc < GRID_N; nc++) checkList.push([r, nc]); }
+    else if (dt === 'rowL') { for (let nc = 0; nc < c; nc++) checkList.push([r, nc]); }
+
     checkList.forEach(([nr, nc]) => {
       if (nr >= 0 && nr < GRID_N && nc >= 0 && nc < GRID_N && !occSet.has(`${nr},${nc}`)) {
         targets.set(`${nr},${nc}`, [nr, nc]);
@@ -206,25 +209,20 @@ export function recalcStats(keepHpRatio = true) {
   const prevRatio = state.player.maxHp > 0 ? clamp(state.player.hp / state.player.maxHp, 0, 1) : 1;
 
   const st = {
-    maxHp: ch.hp, spd: ch.spd, armor: 0, regen: 0, dmgPct: state.permDmgBonus, cdrPct: 0,
-    crit: 0.05, lifesteal: 0, goldBonus: 0, luck: 0, rerollDisc: 0,
-    projSpdPct: 0, bonusProj: 0, pierce: 0, knockback: 1.0,
-    poisonBonus: 0, burnBonus: 0, chillDur: 0,
-    revive: false, loneWolf: false, elemConv: false, resCore: false,
+    maxHp: ch.hp, spd: ch.spd, armor: ch.armor || 0, waveHeal: 0, dmgPct: state.permDmgBonus, cdrPct: 0,
+    crit: 0.05 + (ch.critBonus || 0), critDmg: 1.75, lifesteal: 0, goldBonus: (ch.goldMult || 1) - 1, luck: 0, rerollDisc: 0,
+    rngPct: 0, aoePct: 0, elemDmgPct: 0, spdPct: 0, buffDur: 0,
+    bonusProj: 0, pierce: 0, knockback: 1.0,
     synCounts: {}, synLevels: {}, slotBuffs: new Map()
   };
   Object.keys(SYNERGIES).forEach(k => { st.synCounts[k] = 0; st.synLevels[k] = 0; });
-
-  if (ch.id === 'adventurer') st.goldBonus += 0.10;
-  if (ch.id === 'knight') st.armor += 3;
-  if (ch.id === 'ranger') st.spd = Math.round(st.spd * 1.12);
 
   const uniqueSynIds = new Map();
   state.bagItems.forEach(it => {
     const def = ITEMS_BY_ID[it.id];
     if (!def) return;
-    st.slotBuffs.set(it.uid, { dmgPct:0, cdrPct:0, crit:0, bonusProj:0 });
-    const tags = def.type === 'weapon' ? [def.cls, def.elem].filter(Boolean) : (def.tags || []);
+    st.slotBuffs.set(it.uid, { dmgPct:0, cdrPct:0, crit:0, bonusProj:0, vamp:0 });
+    const tags = def.type === 'weapon' ? [def.cls, def.elem].filter(Boolean) : [];
     tags.forEach(t => {
       if (st.synCounts[t] !== undefined) {
         if (!uniqueSynIds.has(t)) uniqueSynIds.set(t, new Set());
@@ -235,9 +233,10 @@ export function recalcStats(keepHpRatio = true) {
     if (def.type === 'relic' && def.stat) {
       const m = it.star === 1 ? 1.0 : (it.star === 2 ? 1.35 : 1.80);
       Object.entries(def.stat).forEach(([k, v]) => {
-        if (typeof v === 'boolean') { if (v) st[k] = true; }
-        else if (k === 'maxHp' || k === 'armor' || k === 'pierce' || k === 'rerollDisc') st[k] += Math.round(v * m);
-        else st[k] += v * m;
+        if (k === 'maxHp' || k === 'armor' || k === 'waveHeal' || k === 'rerollDisc' || k === 'buffDur') st[k] += Math.round(v * m);
+        else if (k === 'vamp') st.lifesteal += v * m;
+        else if (k === 'goldPct') st.goldBonus += v * m;
+        else if (st[k] !== undefined) st[k] += v * m;
       });
     }
   });
@@ -248,28 +247,24 @@ export function recalcStats(keepHpRatio = true) {
     st.synLevels[k] = c >= 4 ? 2 : (c >= 2 ? 1 : 0);
   });
 
-  if (st.synLevels['전사'] >= 1) st.dmgPct += 0.14;
-  if (st.synLevels['전사'] >= 2) st.dmgPct += 0.22;
-  if (st.synLevels['궁수'] >= 1) st.projSpdPct += 0.20;
-  if (st.synLevels['궁수'] >= 2) st.bonusProj += 1;
-  if (st.synLevels['총잡이'] >= 1) st.cdrPct += 0.14;
-  if (st.synLevels['총잡이'] >= 2) st.crit += 0.18;
-  if (st.synLevels['마법사'] >= 1) st.dmgPct += 0.15;
-  if (st.synLevels['마법사'] >= 2) st.cdrPct += 0.20;
-  if (st.synLevels['광전사'] >= 1) st.lifesteal += 0.04;
-  if (st.synLevels['광전사'] >= 2) st.lifesteal += 0.06;
-  if (st.synLevels['수호자'] >= 1) { st.maxHp += 30; st.armor += 2; }
-  if (st.synLevels['수호자'] >= 2) { st.maxHp += 50; st.armor += 4; }
-  if (st.synLevels['화염'] >= 1) st.burnBonus += 0.25;
-  if (st.synLevels['화염'] >= 2) st.burnBonus += 0.45;
-  if (st.synLevels['빙결'] >= 1) st.chillDur += 1.2;
-  if (st.synLevels['빙결'] >= 2) st.chillDur += 1.8;
-  if (st.synLevels['독'] >= 1) st.poisonBonus += 0.30;
-  if (st.synLevels['독'] >= 2) st.poisonBonus += 0.50;
-  if (st.synLevels['신성'] >= 1) st.regen += 1.2;
-  if (st.synLevels['신성'] >= 2) { st.regen += 2.2; st.dmgPct += 0.15; }
-  if (st.synLevels['공허'] >= 1) st.crit += 0.12;
-  if (st.synLevels['공허'] >= 2) { st.crit += 0.16; st.dmgPct += 0.20; }
+  if (st.synLevels['전사'] >= 1) { st.maxHp += 25; st.armor += 2; st.dmgPct += 0.12; }
+  if (st.synLevels['전사'] >= 2) { st.maxHp += 35; st.armor += 3; st.dmgPct += 0.18; }
+  if (st.synLevels['광전사'] >= 1) { st.dmgPct += 0.15; st.cdrPct += 0.12; st.lifesteal += 0.05; }
+  if (st.synLevels['광전사'] >= 2) { st.dmgPct += 0.25; st.cdrPct += 0.18; st.lifesteal += 0.07; }
+  if (st.synLevels['궁수'] >= 1) { st.rngPct += 0.15; st.pierce += 1; st.crit += 0.08; }
+  if (st.synLevels['궁수'] >= 2) { st.rngPct += 0.15; st.pierce += 1; st.crit += 0.10; }
+  if (st.synLevels['총잡이'] >= 1) { st.cdrPct += 0.15; st.bonusProj += 1; }
+  if (st.synLevels['총잡이'] >= 2) { st.cdrPct += 0.15; st.dmgPct += 0.15; }
+  if (st.synLevels['마법사'] >= 1) { st.aoePct += 0.18; st.cdrPct += 0.12; st.elemDmgPct += 0.15; }
+  if (st.synLevels['마법사'] >= 2) { st.aoePct += 0.17; st.cdrPct += 0.13; st.elemDmgPct += 0.20; }
+  if (st.synLevels['암살자'] >= 1) { st.crit += 0.15; st.spdPct += 0.10; }
+  if (st.synLevels['암살자'] >= 2) { st.crit += 0.15; st.critDmg += 0.50; st.spdPct += 0.10; }
+  if (st.synLevels['공학자'] >= 1) { st.cdrPct += 0.15; st.dmgPct += 0.10; }
+  if (st.synLevels['공학자'] >= 2) { st.cdrPct += 0.15; st.dmgPct += 0.20; }
+  if (st.synLevels['신성'] >= 1) { st.waveHeal += 12; st.dmgPct += 0.10; }
+  if (st.synLevels['신성'] >= 2) { st.dmgPct += 0.15; st.lifesteal += 0.04; }
+  if (st.synLevels['공허'] >= 1) { st.dmgPct += 0.12; }
+  if (st.synLevels['공허'] >= 2) { st.dmgPct += 0.16; }
 
   const relicAmpMap = new Map();
   state.bagItems.forEach(it => {
@@ -279,43 +274,38 @@ export function recalcStats(keepHpRatio = true) {
     getRelicInfluencedCoords(it).forEach(([nr, nc]) => {
       const target = getCellOccupant(nr, nc, it.uid);
       if (target && ITEMS_BY_ID[target.id]?.type === 'relic') {
-        relicAmpMap.set(target.uid, (relicAmpMap.get(target.uid) || 1) + def.dirBuff.ampRelic * m);
+        relicAmpMap.set(target.uid, (relicAmpMap.get(target.uid) || 1) + (def.dirBuff.ampRelic - 1) * m);
       }
     });
   });
 
   state.bagItems.forEach(it => {
     const def = ITEMS_BY_ID[it.id];
-    if (!def || def.type !== 'relic' || !def.dirBuff || def.dirBuff.ampRelic) return;
+    if (!def || def.type !== 'relic' || !def.dirBuff) return;
     const starM = it.star === 1 ? 1.0 : (it.star === 2 ? 1.35 : 1.80);
     const ampM = relicAmpMap.get(it.uid) || 1.0;
     const touchedUids = new Set();
 
     getRelicInfluencedCoords(it).forEach(([nr, nc]) => {
       const target = getCellOccupant(nr, nc, it.uid);
-      if (target && ITEMS_BY_ID[target.id]?.type === 'weapon' && !touchedUids.has(target.uid)) {
+      const tDef = target ? ITEMS_BY_ID[target.id] : null;
+      if (tDef && tDef.type === 'weapon' && !touchedUids.has(target.uid)) {
+        if (def.dirBuff.onlyRanged && tDef.style === 'melee') return;
+        if (def.dirBuff.onlyMelee && tDef.style !== 'melee') return;
         touchedUids.add(target.uid);
         const sb = st.slotBuffs.get(target.uid);
         if (def.dirBuff.dmgPct) sb.dmgPct += def.dirBuff.dmgPct * starM * ampM;
         if (def.dirBuff.cdrPct) sb.cdrPct += def.dirBuff.cdrPct * starM * ampM;
         if (def.dirBuff.crit)   sb.crit += def.dirBuff.crit * starM * ampM;
+        if (def.dirBuff.vamp)   sb.vamp += def.dirBuff.vamp * starM * ampM;
         if (def.dirBuff.bonusProj) sb.bonusProj += def.dirBuff.bonusProj;
       }
     });
   });
 
-  const weapons = getEquippedWeapons();
-  if (st.loneWolf && weapons.length === 1) st.dmgPct += 0.45;
-  if (weapons.length > 0 && st.resCore) {
-    const firstCls = ITEMS_BY_ID[weapons[0].id]?.cls;
-    if (firstCls && weapons.every(w => ITEMS_BY_ID[w.id]?.cls === firstCls)) {
-      st.dmgPct += 0.25; st.cdrPct += 0.15;
-    }
-  }
-
   state.stats = st;
   state.player.maxHp = Math.max(40, Math.round(st.maxHp));
-  state.player.spd = st.spd;
+  state.player.spd = Math.round(st.spd * (1 + st.spdPct));
   state.player.hp = keepHpRatio ? clamp(Math.round(state.player.maxHp * prevRatio), 1, state.player.maxHp) : state.player.maxHp;
 }
 
@@ -431,7 +421,8 @@ export function executeEvolution(sourceItem, targetBagItem, resId) {
 export function cancelActiveDrag() {
   state.drag = null;
   $('dragGhost').classList.add('hidden');
-  $('previewLayer').innerHTML = '';
+  const pLayer = $('bagPreviewLayer') || $('previewLayer');
+  if (pLayer) pLayer.innerHTML = '';
   document.querySelectorAll('.temp-slot').forEach(el => el.classList.remove('drag-over'));
 }
 
@@ -498,7 +489,7 @@ export function renderDragGhost() {
   const def = ITEMS_BY_ID[state.drag.item.id]; if (!def) return;
   const rawSpr = SpriteEngine.getItemSprite(state.drag.item.id);
   const rotSpr = SpriteEngine.getRotatedSprite(rawSpr, state.drag.rot || 0);
-  const { w, h } = getRotatedSize(def.shape, state.drag.rot || 0);
+  const { w, h } = getShapeBounds(def.shape, state.drag.rot || 0);
 
   ghost.innerHTML = ''; ghost.classList.remove('hidden');
   ghost.style.left = `${state.drag.curX}px`;
@@ -516,13 +507,15 @@ export function renderDragGhost() {
 }
 
 export function updateDragPreview() {
-  const pLayer = $('previewLayer'); pLayer.innerHTML = '';
+  const pLayer = $('bagPreviewLayer') || $('previewLayer');
+  if (!pLayer) return;
+  pLayer.innerHTML = '';
   document.querySelectorAll('.temp-slot').forEach(el => el.classList.remove('drag-over'));
   if (!state.drag || !state.drag.active) return;
 
   state.drag.targetCell = null; state.drag.targetTempIdx = null;
   const def = ITEMS_BY_ID[state.drag.item.id]; if (!def) return;
-  const { w, h } = getRotatedSize(def.shape, state.drag.rot);
+  const { w, h, cells } = getShapeBounds(def.shape, state.drag.rot);
   const ignoreUid = state.drag.sourceKind === 'bag' ? state.drag.uid : -1;
 
   const bgRect = $('backpackGrid').getBoundingClientRect();
@@ -540,14 +533,14 @@ export function updateDragPreview() {
 
     let mode = 'bad';
     if (hoveredOcc) {
-      const resId = evaluateRecipeMatch(state.drag.item, hoveredOcc, mythicCnt);
-      if (resId) mode = ITEMS_BY_ID[resId]?.tier === 'mythic' ? 'evolve-mythic' : 'evolve';
+      const evo = evaluateRecipeMatch(state.drag.item, hoveredOcc, mythicCnt);
+      if (evo) mode = evo.isMythic ? 'evolve-mythic' : 'evolve';
       else if (hoveredOcc.id === state.drag.item.id && hoveredOcc.star === state.drag.item.star && hoveredOcc.star < 3) mode = 'merge';
     }
     if (mode === 'bad' && canPlaceItem(state.drag.item.id, r, c, state.drag.rot, ignoreUid)) mode = 'valid';
 
     const stepPct = 100 / GRID_N;
-    for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) {
+    cells.forEach(([dr, dc]) => {
       const box = document.createElement('div');
       box.className = `absolute pointer-events-none preview-${mode}`;
       box.style.left = `calc(${(c + dc) * stepPct}% + 1px)`;
@@ -555,7 +548,7 @@ export function updateDragPreview() {
       box.style.width = `calc(${stepPct}% - 2px)`;
       box.style.height = `calc(${stepPct}% - 2px)`;
       pLayer.appendChild(box);
-    }
+    });
     return;
   }
 
@@ -595,8 +588,8 @@ export function finishDragSession() {
     const hoveredOcc = getCellOccupant(centerR, centerC, ignoreUid);
 
     if (hoveredOcc) {
-      const resId = evaluateRecipeMatch(d.item, hoveredOcc, mythicCnt);
-      if (resId) {
+      const evo = evaluateRecipeMatch(d.item, hoveredOcc, mythicCnt);
+      if (evo) {
         if (d.sourceKind === 'shop') {
           const slot = state.shop[d.idx];
           if (state.gold < slot.cost) { hooks.showToast('골드 부족!'); hooks.renderPrepScreen(); return; }
@@ -604,7 +597,7 @@ export function finishDragSession() {
         } else if (d.sourceKind === 'bag') state.bagItems = state.bagItems.filter(x => x.uid !== d.uid);
         else if (d.sourceKind === 'temp') state.temp[d.idx] = null;
 
-        executeEvolution(d.item, hoveredOcc, resId);
+        executeEvolution(d.item, hoveredOcc, evo.id);
         state.selection = null; recalcStats(true); savePrepCheckpoint(); hooks.renderPrepScreen();
         return;
       }

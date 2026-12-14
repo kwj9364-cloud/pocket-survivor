@@ -103,6 +103,24 @@ const RAW_CHAR_ART = {
     "................",
     "................"
   ],
+  slime_3: [
+    "................",
+    "......gggg......",
+    "....gggggggg....",
+    "...gggggggggg...",
+    "...gggwwwwggg...",
+    "...ggwkggkwgg...",
+    "..gggggggggggg..",
+    "..gggggggggggg..",
+    "..ggggGGGGgggg..",
+    "...gggggggggg...",
+    "....kkkkkkkk....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
   boar_1: [
     "................",
     "................",
@@ -175,7 +193,7 @@ const RAW_CHAR_ART = {
     "................",
     "................"
   ],
-  bat_1: [
+  bat_open: [
     "................",
     "................",
     "p..............p",
@@ -193,7 +211,7 @@ const RAW_CHAR_ART = {
     "................",
     "................"
   ],
-  bat_2: [
+  bat_closed: [
     "................",
     "................",
     "................",
@@ -395,7 +413,6 @@ function renderGridToCanvas(grid, pal, w = 16, h = 16) {
   return c;
 }
 
-// 커스텀 이미지의 불필요한 투명 여백을 자동으로 제거하여 꽉 차게 추출
 function trimTransparentCanvas(img) {
   const iw = img.naturalWidth || img.width || 32;
   const ih = img.naturalHeight || img.height || 32;
@@ -496,6 +513,10 @@ function createVfxSprites() {
     spin: mk(g => { g.fillStyle = '#cbd5e1'; g.fillRect(7, 2, 2, 12); g.fillRect(2, 7, 12, 2); g.fillStyle = '#f59e0b'; g.fillRect(6, 6, 4, 4); }),
     void: mk(g => { g.fillStyle = '#581c87'; g.fillRect(3, 3, 10, 10); g.fillStyle = '#c084fc'; g.fillRect(5, 5, 6, 6); }),
     phoenix: mk(g => { g.fillStyle = '#dc2626'; g.fillRect(2, 4, 12, 8); g.fillStyle = '#fde047'; g.fillRect(5, 6, 6, 4); }),
+    stone: mk(g => { g.fillStyle = '#78716c'; g.fillRect(5, 5, 6, 6); g.fillStyle = '#d6d3d1'; g.fillRect(6, 6, 3, 3); }),
+    bolt: mk(g => { g.fillStyle = '#facc15'; g.fillRect(4, 3, 8, 10); g.fillStyle = '#ffffff'; g.fillRect(6, 5, 4, 6); }),
+    beam: mk(g => { g.fillStyle = '#38bdf8'; g.fillRect(1, 6, 14, 4); g.fillStyle = '#ffffff'; g.fillRect(1, 7, 14, 2); }),
+    orbital: mk(g => { g.fillStyle = '#7dd3fc'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#ffffff'; g.fillRect(6, 6, 4, 4); }),
     ebullet: mk(g => { g.fillStyle = '#e11d48'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#fda4af'; g.fillRect(6, 6, 4, 4); })
   };
 }
@@ -512,7 +533,6 @@ class SpriteManager {
     Object.entries(RAW_CHAR_ART).forEach(([k, grid]) => {
       this.cache.set(k, renderGridToCanvas(grid, CHAR_PAL, 16, 16));
     });
-    // vfx_*.png 커스텀 이펙트도 자동 탐색
     Object.keys(VFX_SPRITES).forEach(vk => this.tryLoadCustom(`vfx_${vk}`));
   }
 

@@ -1,8 +1,8 @@
-import { MAX_WAVES, ITEMS_BY_ID, ENEMY_TYPES, WAVE_CONFIGS } from './data.js';
-import { SpriteEngine, VFX_SPRITES } from './sprites.js';
+import { MAX_WAVES, ITEMS_BY_ID, ENEMY_TYPES, BIOMES, CHARACTERS, getRotatedCells } from './data.js';
+import { SpriteEngine, VFX_SPRITES, drawSpriteFit } from './sprites.js';
 import {
   state, clamp, getEquippedWeapons, recalcStats, rollShop,
-  savePrepCheckpoint, persistSave
+  savePrepCheckpoint
 } from './bag-shop.js';
 
 const $ = id => document.getElementById(id);
@@ -23,7 +23,7 @@ let waveState = {
   bossSpawned: false, bossClearBonus: 0,
   damageTaken: 0, weaponKills: new Map(),
   runtimeWeapons: [], enemies: [], projectiles: [], slashes: [], drops: [], floats: [],
-  spawnQueue: [], rushTimer: 0, shrineSpawned: false
+  spawnQueue: [], rushTimer: 0, shrineSpawned: false, biome: BIOMES[0]
 };
 
 let hooks = {
@@ -88,6 +88,25 @@ function getCombatOutlinedSprite(src) {
   return out;
 }
 
+function buildWavePlan(wave) {
+  const isBoss = wave % 5 === 0;
+  const dur = isBoss ? 35 : Math.min(28, 16 + Math.floor(wave * 0.6));
+  const total = 10 + wave * 4;
+  const mix = [['slime', 0.4]];
+  if (wave >= 2) mix.push(['bat', 0.25]);
+  if (wave >= 3) mix.push(['boar', 0.2]);
+  if (wave >= 4) mix.push(['skeleton', 0.2]);
+  if (wave >= 6) mix.push(['goblin', 0.2]);
+  return {
+    dur,
+    total,
+    mix,
+    boss: isBoss ? 'boss' : null,
+    rushAt: wave >= 3 ? dur * 0.45 : 0,
+    shrine: wave >= 2
+  };
+}
+
 export function startWaveBattle() {
   const weapons = getEquippedWeapons();
   if (!weapons.length) { hooks.showToast('⚠️ 가방에 무기를 1개 이상 배치해야 출격할 수 있습니다!'); return; }
@@ -97,12 +116,11 @@ export function startWaveBattle() {
   $('pauseOverlay').classList.add('hidden');
   state.waveDmgMap = new Map();
 
-  const wCfg = WAVE_CONFIGS[Math.min(MAX_WAVES - 1, state.wave - 1)];
-  const dur = wCfg.dur;
-  const totalCount = wCfg.total;
+  const wCfg = buildWavePlan(state.wave);
+  const biome = BIOMES[Math.min(BIOMES.length - 1, Math.floor((state.wave - 1) / 5))];
   const q = [];
   wCfg.mix.forEach(([typeKey, ratio]) => {
-    const cnt = Math.max(1, Math.round(totalCount * ratio));
+    const cnt = Math.max(1, Math.round(wCfg.total * ratio));
     for (let i = 0; i < cnt; i++) q.push(typeKey);
   });
   for (let i = q.length - 1; i > 0; i--) {
@@ -110,22 +128,27 @@ export function startWaveBattle() {
     [q[i], q[j]] = [q[j], q[i]];
   }
 
+  const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
+  if ($('hudHeroName')) $('hudHeroName').textContent = ch.name;
+  if ($('hudHeroIcon')) drawSpriteFit($('hudHeroIcon'), SpriteEngine.getCharSprite(ch.spriteKey));
+
   waveState = {
-    timer: dur, maxTimer: dur, spawnAcc: 0, waveGold: 0,
+    timer: wCfg.dur, maxTimer: wCfg.dur, spawnAcc: 0, waveGold: 0,
     bossSpawned: false, bossClearBonus: wCfg.boss ? (10 + state.wave) : 0,
-    damageTaken: 0, weaponKills: new Map(),
+    damageTaken: 0, weaponKills: new Map(), biome,
     runtimeWeapons: weapons.map((w, idx) => {
       const def = ITEMS_BY_ID[w.id];
       const sb = state.stats.slotBuffs.get(w.uid) || { dmgPct:0, cdrPct:0, crit:0, bonusProj:0 };
       const starMult = w.star === 1 ? 1.0 : (w.star === 2 ? 1.35 : 1.80);
+      const classMult = def.style === 'melee' ? (ch.meleeMult || 1) : (ch.rangeMult || 1);
       const cdr = clamp(state.stats.cdrPct + sb.cdrPct, 0, 0.72);
       const effCd = Math.max(0.18, def.cd * (1 - cdr));
       return {
         uid: w.uid, id: w.id, star: w.star, def,
         cdTimer: (idx * 0.14) % effCd, effCd,
-        dmg: def.dmg * starMult * (1 + state.stats.dmgPct + sb.dmgPct),
-        crit: clamp(state.stats.crit + sb.crit, 0, 0.90),
-        projCount: (def.proj || 1) + state.stats.bonusProj + sb.bonusProj,
+        dmg: def.dmg * starMult * classMult * (1 + state.stats.dmgPct + sb.dmgPct),
+        crit: clamp(state.stats.crit + (def.crit || 0) + sb.crit, 0, 0.90),
+        projCount: (def.cnt || 1) + state.stats.bonusProj + sb.bonusProj,
         swingT: 0, swingAngle: 0
       };
     }),
@@ -136,6 +159,9 @@ export function startWaveBattle() {
   state.player.x = INT_W / 2; state.player.y = 208;
   state.player.invuln = 0.6; state.player.hasteT = 0; state.player.revived = false;
   resetJoy();
+
+  const bossBar = $('bossBarWrap');
+  if (bossBar) bossBar.classList.add('hidden');
 
   if (wCfg.boss) {
     spawnEnemy(wCfg.boss, true);
@@ -172,7 +198,7 @@ function spawnEnemy(typeKey, isBoss = false) {
     typeKey, et, isBoss, x, y, vx:0, vy:0,
     hp: maxHp, maxHp, spd: et.spd * (1 + Math.min(0.32, (state.wave - 1) * 0.015)),
     dmg: Math.round(et.dmg * (1 + (state.wave - 1) * 0.12)),
-    r: et.r, gold: et.gold, hitFlash: 0, animT: Math.random() * 2,
+    r: et.r, gold: et.gold || 2, hitFlash: 0, animT: Math.random() * 2,
     burnT: 0, burnDps: 0, burnWid: null,
     poisonT: 0, poisonDps: 0, poisonWid: null,
     chillT: 0, shootT: 1.5 + Math.random()
@@ -191,28 +217,29 @@ function findNearestEnemy(x, y, maxRange = 999) {
 function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
   if (!e || e.hp <= 0) return;
   const isCrit = Math.random() < critChance;
-  const dmg = Math.max(1, Math.round(rawDmg * (isCrit ? 1.75 : 1)));
+  const dmg = Math.max(1, Math.round(rawDmg * (isCrit ? state.stats.critDmg : 1)));
   e.hp -= dmg; e.hitFlash = 0.09;
   const wasKilled = e.hp <= 0;
   recordDamage(wid, dmg, wasKilled);
 
   if (opts.kb && !e.isBoss) {
     const ang = Math.atan2(e.y - state.player.y, e.x - state.player.x);
-    const kbAmt = opts.kb * state.stats.knockback;
+    const kbAmt = (opts.kb * 0.28) * state.stats.knockback;
     e.x = clamp(e.x + Math.cos(ang) * kbAmt, ARENA_L + e.r, ARENA_R - e.r);
     e.y = clamp(e.y + Math.sin(ang) * kbAmt, ARENA_T + e.r, ARENA_B - e.r);
   }
-  if (opts.elem === '화염' || (state.stats.elemConv && Math.random() < 0.25)) {
+  if (opts.elem === '화염') {
     e.burnT = 2.5;
-    e.burnDps = Math.max(e.burnDps, dmg * 0.25 * (1 + state.stats.burnBonus));
+    e.burnDps = Math.max(e.burnDps, state.stats.synLevels['화염'] >= 2 ? 18 : 8);
     e.burnWid = wid;
   }
-  if (opts.elem === '빙결' || (state.stats.elemConv && Math.random() < 0.25)) {
-    e.chillT = Math.max(e.chillT, 1.8 + state.stats.chillDur);
+  if (opts.elem === '빙결' || opts.slow) {
+    e.chillT = Math.max(e.chillT, 2.2);
   }
-  if (opts.elem === '독' || (state.stats.elemConv && Math.random() < 0.25)) {
+  if (opts.elem === '독출혈') {
     e.poisonT = 3.0;
-    e.poisonDps = Math.max(e.poisonDps, dmg * 0.28 * (1 + state.stats.poisonBonus));
+    const mult = state.stats.synLevels['독출혈'] >= 2 ? 2 : 1;
+    e.poisonDps = Math.max(e.poisonDps, Math.max(4, dmg * 0.22 * mult));
     e.poisonWid = wid;
   }
 
@@ -246,57 +273,68 @@ function onEnemyKilled(e) {
 
 function fireWeapon(rw) {
   const def = rw.def;
-  const target = findNearestEnemy(state.player.x, state.player.y, def.range + 28);
-  if (!target && def.mode !== 'nova') return;
+  const effRange = def.rng * (1 + state.stats.rngPct);
+  const target = findNearestEnemy(state.player.x, state.player.y, effRange + 28);
+  if (!target && def.style !== 'aoe') return;
 
   rw.cdTimer = rw.effCd;
   const baseAng = target ? Math.atan2(target.y - state.player.y, target.x - state.player.x) : (state.player.facing >= 0 ? 0 : Math.PI);
   rw.swingT = 0.16; rw.swingAngle = baseAng;
 
-  if (def.mode === 'melee') {
+  if (def.style === 'melee') {
     hooks.sfx.slash();
-    const isBlunt = def.cls === '전사' && (def.id.includes('club') || def.id.includes('hammer') || def.id.includes('morningstar') || def.id.includes('axe'));
+    const isBlunt = def.vfx === 'slam';
     const vfxType = isBlunt ? 'shockwave' : 'slash';
     waveState.slashes.push({
-      x: state.player.x + Math.cos(baseAng) * (def.range * 0.45),
-      y: state.player.y + Math.sin(baseAng) * (def.range * 0.45),
-      ang: baseAng, r: def.range, elem: def.elem,
+      x: state.player.x + Math.cos(baseAng) * (effRange * 0.45),
+      y: state.player.y + Math.sin(baseAng) * (effRange * 0.45),
+      ang: baseAng, r: effRange, elem: def.elem,
       vfxType, life: 0.20, maxLife: 0.20
     });
     for (const e of waveState.enemies) {
       if (e.hp <= 0) continue;
       const dx = e.x - state.player.x, dy = e.y - state.player.y;
       const dist = Math.hypot(dx, dy);
-      if (dist <= def.range + e.r) {
+      if (dist <= effRange + e.r) {
         let diff = Math.abs(Math.atan2(dy, dx) - baseAng);
         if (diff > Math.PI) diff = 2 * Math.PI - diff;
         if (diff <= 1.25 || dist < 18) {
-          damageEnemy(e, rw.dmg, rw.crit, rw.id, { kb: def.kb || 6, elem: def.elem });
+          damageEnemy(e, rw.dmg, rw.crit, rw.id, { kb: def.kb || 14, elem: def.elem, slow: def.slow });
         }
       }
     }
-    if (def.proj > 1) {
-      waveState.projectiles.push({
-        x: state.player.x, y: state.player.y,
-        vx: Math.cos(baseAng) * 165, vy: Math.sin(baseAng) * 165,
-        dmg: rw.dmg * 0.65, crit: rw.crit, wid: rw.id, elem: def.elem,
-        sprite: def.id === 'w_dragon_gsword' ? 'phoenix' : 'slash',
-        pierce: 2, life: 0.65, hitSet: new Set()
-      });
-    }
-  } else if (def.mode === 'nova') {
+  } else if (def.style === 'aoe') {
     hooks.sfx.slash();
-    const cnt = Math.max(4, rw.projCount + 2);
+    const cnt = Math.max(6, rw.projCount + 4);
     for (let i = 0; i < cnt; i++) {
       const a = (Math.PI * 2 / cnt) * i + performance.now() * 0.002;
       waveState.projectiles.push({
         x: state.player.x, y: state.player.y,
-        vx: Math.cos(a) * def.spd * (1 + state.stats.projSpdPct),
-        vy: Math.sin(a) * def.spd * (1 + state.stats.projSpdPct),
-        dmg: rw.dmg, crit: rw.crit, wid: rw.id, elem: def.elem,
-        sprite: def.sprite || 'arcane', pierce: (def.pierce || 0) + state.stats.pierce,
-        life: 1.0, hitSet: new Set()
+        vx: Math.cos(a) * 155, vy: Math.sin(a) * 155,
+        dmg: rw.dmg, crit: rw.crit, wid: rw.id, elem: def.elem, slow: def.slow,
+        sprite: def.vfx || 'ice', pierce: (def.pierce || 0) + state.stats.pierce,
+        life: 0.65, hitSet: new Set()
       });
+    }
+  } else if (def.style === 'chain') {
+    hooks.sfx.shoot();
+    let cur = target;
+    const hitChain = new Set();
+    const maxChains = (def.chains || 3) + (state.stats.synLevels['공학자'] || 0);
+    for (let c = 0; c < maxChains && cur; c++) {
+      hitChain.add(cur);
+      damageEnemy(cur, rw.dmg * Math.pow(0.85, c), rw.crit, rw.id, { elem: def.elem });
+      waveState.slashes.push({
+        x: cur.x, y: cur.y, ang: 0, r: 22, elem: def.elem,
+        vfxType: def.vfx === 'orbital' ? 'orbital' : 'bolt', life: 0.16, maxLife: 0.16
+      });
+      let nxt = null, bestD = 75 * 75;
+      for (const e of waveState.enemies) {
+        if (e.hp <= 0 || hitChain.has(e)) continue;
+        const d2 = (e.x - cur.x) ** 2 + (e.y - cur.y) ** 2;
+        if (d2 < bestD) { bestD = d2; nxt = e; }
+      }
+      cur = nxt;
     }
   } else {
     hooks.sfx.shoot();
@@ -305,15 +343,16 @@ function fireWeapon(rw) {
     for (let i = 0; i < cnt; i++) {
       const offset = cnt === 1 ? 0 : ((i / (cnt - 1)) - 0.5) * spread;
       const a = baseAng + offset;
-      const spd = (def.spd || 180) * (1 + state.stats.projSpdPct);
+      const spd = (def.spd || 220);
       waveState.projectiles.push({
         x: state.player.x, y: state.player.y,
         vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-        dmg: rw.dmg, crit: rw.crit, wid: rw.id, elem: def.elem,
-        sprite: def.sprite || 'arrow',
+        dmg: rw.dmg, crit: rw.crit, wid: rw.id, elem: def.elem, slow: def.slow,
+        homing: def.homing, explode: def.explode,
+        sprite: def.vfx || 'arrow',
         pierce: (def.pierce || 0) + state.stats.pierce,
-        boomerang: def.mode === 'boomerang', returnT: 0.38,
-        life: def.mode === 'boomerang' ? 1.15 : 1.35, hitSet: new Set()
+        boomerang: def.style === 'boom', returnT: 0.38,
+        life: def.style === 'boom' ? 1.15 : 1.35, hitSet: new Set()
       });
     }
   }
@@ -330,15 +369,8 @@ function hurtPlayer(rawDmg) {
   addFloatText(state.player.x, state.player.y - 10, `-${dmg}`, '#ef4444');
 
   if (state.player.hp <= 0) {
-    if (state.stats.revive && !state.player.revived) {
-      state.player.revived = true;
-      state.player.hp = Math.round(state.player.maxHp * 0.5);
-      state.player.invuln = 1.5;
-      hooks.showToast('✨ 성배의 기적으로 부활했습니다!');
-    } else {
-      state.player.hp = 0;
-      hooks.endGame(false);
-    }
+    state.player.hp = 0;
+    hooks.endGame(false);
   }
 }
 
@@ -353,7 +385,7 @@ function finishWave() {
     if (cnt > topKillVal && ITEMS_BY_ID[wid]) { topKillVal = cnt; topKillName = ITEMS_BY_ID[wid].name; }
   }
   const clearedWave = state.wave;
-  const nextIsBoss = (clearedWave + 1) <= MAX_WAVES && Boolean(WAVE_CONFIGS[clearedWave]?.boss);
+  const nextIsBoss = (clearedWave + 1) <= MAX_WAVES && ((clearedWave + 1) % 5 === 0);
   state.lastWaveReport = {
     clearedWave, clearGold, damageTaken: waveState.damageTaken,
     topKillName, topKillVal, nextIsBoss
@@ -372,7 +404,8 @@ function finishWave() {
   if (clearedWave === 5 || clearedWave === 10 || clearedWave === 15) state.pendingMilestone = true;
 
   recalcStats(true);
-  state.player.hp = Math.min(state.player.maxHp, state.player.hp + Math.round(state.player.maxHp * 0.25));
+  const healAmt = Math.round(state.player.maxHp * 0.22) + (state.stats.waveHeal || 0);
+  state.player.hp = Math.min(state.player.maxHp, state.player.hp + healAmt);
   rollShop(true);
   savePrepCheckpoint();
   hooks.setPhase('PREP');
@@ -386,7 +419,7 @@ function updateBattle(dt) {
   waveState.timer -= dt;
   if (waveState.timer <= 0) { finishWave(); return; }
 
-  const wCfg = WAVE_CONFIGS[Math.min(MAX_WAVES - 1, state.wave - 1)];
+  const wCfg = buildWavePlan(state.wave);
   if (waveState.rushTimer > 0) {
     waveState.rushTimer -= dt;
     if (waveState.rushTimer <= 0) {
@@ -420,7 +453,6 @@ function updateBattle(dt) {
   const p = state.player;
   if (p.invuln > 0) p.invuln -= dt;
   if (p.hasteT > 0) p.hasteT -= dt;
-  if (state.stats.regen > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + state.stats.regen * dt);
 
   let mx = 0, my = 0;
   if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
@@ -448,9 +480,11 @@ function updateBattle(dt) {
     if (rw.cdTimer <= 0) fireWeapon(rw);
   });
 
+  let bossRef = null;
   for (let i = waveState.enemies.length - 1; i >= 0; i--) {
     const e = waveState.enemies[i];
     if (e.hp <= 0) { waveState.enemies.splice(i, 1); continue; }
+    if (e.isBoss) bossRef = e;
     e.animT += dt * 6;
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.chillT > 0) e.chillT -= dt;
@@ -458,7 +492,7 @@ function updateBattle(dt) {
     if (e.poisonT > 0) { e.poisonT -= dt; e.hp -= e.poisonDps * dt; recordDamage(e.poisonWid, e.poisonDps * dt, e.hp <= 0); if (e.hp <= 0) { onEnemyKilled(e); waveState.enemies.splice(i, 1); continue; } }
 
     const ang = Math.atan2(p.y - e.y, p.x - e.x);
-    const spdMult = e.chillT > 0 ? 0.58 : 1.0;
+    const spdMult = e.chillT > 0 ? (state.stats.synLevels['빙결'] >= 2 ? 0.50 : 0.70) : 1.0;
     const dist = Math.hypot(p.x - e.x, p.y - e.y);
 
     if (e.et.ranged && dist < 85 && !e.isBoss) {
@@ -483,6 +517,15 @@ function updateBattle(dt) {
     const pr = waveState.projectiles[i];
     pr.life -= dt;
     if (pr.life <= 0) { waveState.projectiles.splice(i, 1); continue; }
+    if (pr.homing && !pr.enemyProj) {
+      const hm = findNearestEnemy(pr.x, pr.y, 90);
+      if (hm) {
+        const spd = Math.hypot(pr.vx, pr.vy);
+        const ta = Math.atan2(hm.y - pr.y, hm.x - pr.x);
+        pr.vx = pr.vx * 0.88 + Math.cos(ta) * spd * 0.12;
+        pr.vy = pr.vy * 0.88 + Math.sin(ta) * spd * 0.12;
+      }
+    }
     if (pr.boomerang) {
       pr.returnT -= dt;
       if (pr.returnT <= 0) {
@@ -508,7 +551,15 @@ function updateBattle(dt) {
       if (e.hp <= 0 || pr.hitSet.has(e)) continue;
       if (Math.hypot(e.x - pr.x, e.y - pr.y) <= e.r + 5) {
         pr.hitSet.add(e);
-        damageEnemy(e, pr.dmg, pr.crit, pr.wid, { kb: 3, elem: pr.elem });
+        damageEnemy(e, pr.dmg, pr.crit, pr.wid, { kb: 3, elem: pr.elem, slow: pr.slow });
+        if (pr.explode) {
+          waveState.slashes.push({ x: pr.x, y: pr.y, ang: 0, r: pr.explode, vfxType: 'shockwave', life: 0.18, maxLife: 0.18 });
+          for (const ae of waveState.enemies) {
+            if (ae !== e && ae.hp > 0 && Math.hypot(ae.x - pr.x, ae.y - pr.y) <= pr.explode) {
+              damageEnemy(ae, pr.dmg * 0.55, 0, pr.wid, { elem: pr.elem });
+            }
+          }
+        }
         if (pr.pierce > 0) pr.pierce--;
         else { waveState.projectiles.splice(i, 1); break; }
       }
@@ -544,25 +595,37 @@ function updateBattle(dt) {
     if (fl.life <= 0) waveState.floats.splice(i, 1);
   }
 
-  $('hudWave').textContent = `W${state.wave}/${MAX_WAVES}`;
-  $('hudTimer').textContent = `${Math.max(0, Math.ceil(waveState.timer))}s`;
-  $('hudKills').textContent = `💀${state.kills}`;
-  $('hudGold').textContent = state.gold;
-  $('hudHpBar').style.width = `${clamp(p.hp / p.maxHp * 100, 0, 100)}%`;
-  $('hudHpText').textContent = `${Math.round(p.hp)}/${p.maxHp}`;
+  if ($('hudWave')) $('hudWave').textContent = `W${state.wave}/${MAX_WAVES}`;
+  if ($('hudTimer')) $('hudTimer').textContent = `${Math.max(0, Math.ceil(waveState.timer))}s · ${waveState.biome.name.slice(0,2)}`;
+  if ($('hudGold')) $('hudGold').textContent = state.gold;
+  if ($('hudHpBar')) $('hudHpBar').style.width = `${clamp(p.hp / p.maxHp * 100, 0, 100)}%`;
+  if ($('hudHpText')) $('hudHpText').textContent = `${Math.round(p.hp)}/${p.maxHp}`;
+
+  const bossBar = $('bossBarWrap');
+  if (bossBar) {
+    if (bossRef) {
+      bossBar.classList.remove('hidden');
+      if ($('bossNameText')) $('bossNameText').textContent = bossRef.et.name;
+      if ($('bossHpText')) $('bossHpText').textContent = `${Math.max(0, Math.round(bossRef.hp))}/${bossRef.maxHp}`;
+      if ($('bossHpBar')) $('bossHpBar').style.width = `${clamp(bossRef.hp / bossRef.maxHp * 100, 0, 100)}%`;
+    } else {
+      bossBar.classList.add('hidden');
+    }
+  }
 }
 
 function renderBattle() {
   if (!bCtx) return;
   const g = bCtx;
+  const bm = waveState.biome || BIOMES[0];
   g.save();
   if (shakeT > 0) g.translate((Math.random() - 0.5) * shakeMag * 2, (Math.random() - 0.5) * shakeMag * 2);
 
-  g.fillStyle = '#2d231c';
+  g.fillStyle = bm.wallLo;
   g.fillRect(0, 0, INT_W, INT_H);
-  g.fillStyle = '#47382b';
+  g.fillStyle = bm.g1;
   g.fillRect(ARENA_L, ARENA_T, ARENA_R - ARENA_L, ARENA_B - ARENA_T);
-  g.strokeStyle = '#1a1412';
+  g.strokeStyle = bm.wall;
   g.lineWidth = 2;
   g.strokeRect(ARENA_L, ARENA_T, ARENA_R - ARENA_L, ARENA_B - ARENA_T);
 
@@ -599,10 +662,10 @@ function renderBattle() {
     if (e.hitFlash > 0) spr = SpriteEngine.getWhiteSilhouette(spr);
     const sz = e.isBoss ? 28 : 16;
     g.drawImage(spr, Math.round(e.x - sz / 2), Math.round(e.y - sz / 2), sz, sz);
-    if (e.hp < e.maxHp) {
-      const bw = e.isBoss ? 26 : 14;
+    if (e.hp < e.maxHp && !e.isBoss) {
+      const bw = 14;
       g.fillStyle = '#1a1412'; g.fillRect(Math.round(e.x - bw / 2), Math.round(e.y - sz / 2 - 4), bw, 3);
-      g.fillStyle = e.isBoss ? '#f59e0b' : '#ef4444';
+      g.fillStyle = '#ef4444';
       g.fillRect(Math.round(e.x - bw / 2), Math.round(e.y - sz / 2 - 4), Math.round(bw * clamp(e.hp / e.maxHp, 0, 1)), 3);
     }
   });
@@ -627,8 +690,11 @@ function renderBattle() {
     const rawW = SpriteEngine.getItemSprite(rw.id);
     const wSpr = getCombatOutlinedSprite(rawW);
 
-    const shapeParts = (rw.def?.shape || '1x1').split('x').map(Number);
-    const maxCells = Math.max(shapeParts[0] || 1, shapeParts[1] || 1);
+    const cells = getRotatedCells(rw.def?.shape || '1x1', 0);
+    const maxCells = Math.max(
+      Math.max(...cells.map(c => c[0])) + 1,
+      Math.max(...cells.map(c => c[1])) + 1
+    );
     const longSide = maxCells >= 3 ? 28 : (maxCells === 2 ? 23 : 17);
     const aspect = (wSpr.width || 16) / Math.max(1, wSpr.height || 16);
     const dw = aspect >= 1 ? longSide : Math.max(10, Math.round(longSide * aspect));
