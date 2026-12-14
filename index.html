@@ -16,7 +16,7 @@
       <div>
         <div class="text-[10px] font-bold tracking-widest text-[#7a4b1e]">POCKET SURVIVOR : BACKPACK EVOLUTION</div>
         <h1 class="text-xl sm:text-3xl font-bold text-[#1a1412] mt-1">포켓 서바이버: 백팩 에볼루션</h1>
-        <p id="titleArchiveText" class="text-[11px] text-[#594636] mt-1">최고 0W · 처치 0 · 클리어 0회 · 도감 0/73</p>
+        <p id="titleArchiveText" class="text-[11px] text-[#594636] mt-1">최고 0W · 처치 0 · 클리어 0회 · 도감 0/75</p>
       </div>
       <div id="charSelectGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-left"></div>
       <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -25,24 +25,24 @@
         <button id="titleCodexBtn" class="px-btn px-3.5 py-2.5 text-xs">📖 도감</button>
       </div>
       <div class="text-[10px] text-[#594636] leading-relaxed border-t-2 border-[#cbb896] pt-2">
-        <b>드래그 &amp; 회전(자동 보정)</b> · <b>합성(★1→★3) &amp; 진화</b> · <b>커스텀 스프라이트 지원</b>
+        <b>스마트 회전 · 자리 교체(Swap) · 대기칸 합성 · 성소 점령</b> (가로/와이드 화면 최적화)
       </div>
     </div>
   </section>
 
-  <!-- 2. BATTLE PHASE -->
+  <!-- 2. BATTLE PHASE (가로 와이드 384x216 캔버스 확대 지원) -->
   <section id="screenBattle" class="hidden absolute inset-0 z-20 bg-[#120e0c] flex items-center justify-center overflow-hidden">
     <div id="battleStage" class="relative w-full h-full flex items-center justify-center overflow-hidden">
-      <canvas id="gameCanvas" width="216" height="384" class="px block touch-none bg-[#2f4528]"></canvas>
+      <canvas id="gameCanvas" width="384" height="216" class="px block touch-none bg-[#2f4528] max-w-full max-h-full"></canvas>
     </div>
 
-    <div class="pointer-events-none absolute top-0 left-0 right-0 p-2 flex flex-col gap-1 z-20 max-w-md mx-auto">
+    <div class="pointer-events-none absolute top-0 left-0 right-0 p-2 flex flex-col gap-1 z-20 max-w-3xl mx-auto">
       <div class="flex items-start justify-between gap-1.5">
         <div class="pointer-events-auto flex items-center gap-1.5 px-wood px-2 py-1 text-[#f5ecda] max-w-[46%]">
           <div class="w-7 h-7 bg-[#120e0c] border-2 border-[#594636] flex items-center justify-center shrink-0">
             <canvas id="hudHeroIcon" width="24" height="24" class="px w-6 h-6"></canvas>
           </div>
-          <div class="min-w-[74px] sm:min-w-[100px] overflow-hidden">
+          <div class="min-w-[84px] sm:min-w-[110px] overflow-hidden">
             <div class="flex items-center justify-between gap-1 text-[9.5px] leading-tight">
               <span id="hudHeroName" class="ellipsis">모험가</span>
               <span id="hudHpText" class="shrink-0 text-[#fde047]">100/100</span>
@@ -54,9 +54,9 @@
           <div id="hudBuffBadge" class="hidden text-[9px] px-1 bg-sky-600 text-white border border-black shrink-0">⚡</div>
         </div>
 
-        <div class="pointer-events-auto px-wood px-2.5 py-1 text-center text-[#f5ecda] shrink-0">
+        <div class="pointer-events-auto px-wood px-3 py-1 text-center text-[#f5ecda] shrink-0">
           <div id="hudWave" class="text-[11px] font-bold text-[#f5b942]">W1/20</div>
-          <div id="hudTimer" class="text-[9.5px] text-[#cfbe9e]">15.0s · 초원</div>
+          <div id="hudTimer" class="text-[9.5px] text-[#cfbe9e]">16s · 초원</div>
         </div>
 
         <div class="pointer-events-auto flex items-center gap-1 shrink-0">
@@ -68,21 +68,14 @@
       <div id="battleWeaponStrip" class="flex items-center gap-1 overflow-x-auto max-w-full"></div>
     </div>
 
-    <div id="bossBarWrap" class="hidden pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 w-[min(320px,88%)] px-wood px-2.5 py-1.5 z-20">
+    <div id="bossBarWrap" class="hidden pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 w-[min(360px,88%)] px-wood px-2.5 py-1.5 z-20">
       <div class="flex justify-between text-[10px] font-bold text-rose-300">
         <span id="bossNameText" class="ellipsis">심연의 다크 메이지</span>
-        <span id="bossHpText" class="shrink-0">1000/1000</span>
+        <span id="bossHpText" class="shrink-0">1480/1480</span>
       </div>
       <div class="w-full h-2.5 bg-[#120d0b] border border-rose-900 mt-0.5 relative">
         <div id="bossHpBar" class="h-full bg-[#e11d48]" style="width:100%"></div>
         <div class="absolute top-0 bottom-0 left-1/2 w-0.5 bg-[#f5ecda]"></div>
-      </div>
-    </div>
-
-    <div id="battleBanner" class="hidden pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center px-4">
-      <div class="px-wood px-5 py-2.5 text-center border-2 border-[#f5b942]">
-        <div id="battleBannerSub" class="text-[10px] font-bold text-[#f5b942]">WAVE</div>
-        <div id="battleBannerTitle" class="text-lg sm:text-2xl font-bold text-white mt-0.5">WAVE CLEAR!</div>
       </div>
     </div>
 
@@ -95,12 +88,12 @@
     </div>
   </section>
 
-  <!-- 3. PREP & SHOP PHASE -->
+  <!-- 3. PREP & SHOP PHASE (가로 화면 좌우 2단 배치 + 세로 화면 상하 배치 자동 대응) -->
   <section id="screenPrep" class="hidden absolute inset-0 z-20 flex flex-col bg-[#181310] overflow-hidden">
     <header class="px-wood px-2 py-1.5 flex items-center justify-between gap-1.5 shrink-0">
       <div class="flex items-center gap-1.5 min-w-0">
         <span id="prepWaveBadge" class="bg-[#d97706] text-white text-[10.5px] font-bold px-2 py-0.5 border border-black shrink-0">W1 정비</span>
-        <span id="prepHpBadge" class="text-[10.5px] font-bold text-[#fde047] shrink-0">❤️100/100</span>
+        <span id="prepHpBadge" class="text-[10.5px] font-bold text-[#fde047] shrink-0">❤️105/105</span>
         <span id="prepUnlockBadge" class="hidden text-[10px] font-bold bg-[#3b9c52] text-white px-1.5 py-0.5 border border-black shrink-0 blink-badge">🔓+1칸</span>
       </div>
       <div class="flex items-center gap-1 shrink-0">
@@ -110,64 +103,70 @@
       </div>
     </header>
 
-    <div class="px-wood px-2 py-1 flex items-center justify-between gap-1 shrink-0 border-t-0">
-      <div class="flex items-center gap-1">
-        <button data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2 py-0.5 text-[10px]">✨시너지</button>
-        <button data-ptab="dps" class="ptab-btn px-btn px-2 py-0.5 text-[10px]">📊결산/딜량</button>
-        <button data-ptab="hide" class="ptab-btn px-btn px-2 py-0.5 text-[10px]">▲접기</button>
+    <div class="flex-1 overflow-y-auto custom-scroll p-2 flex flex-col md:flex-row items-center md:items-stretch justify-center gap-2 max-w-5xl w-full mx-auto">
+      <!-- 왼쪽: 6x6 가방 및 대기칸 -->
+      <div class="flex flex-col gap-1.5 w-full max-w-[380px] shrink-0 justify-center">
+        <div id="inspectorBox" class="px-parchment p-1.5 min-h-[48px] flex items-center gap-2 shrink-0">
+          <div class="text-[10px] text-[#594636] mx-auto text-center">드래그로 이동·교체·합성·진화 · 선택 후 <b>R / ↻회전</b></div>
+        </div>
+
+        <div class="px-parchment p-2 space-y-1.5">
+          <div class="flex items-center justify-between text-[10px] font-bold text-[#3b2f27]">
+            <span id="bagTitleText">🎒 6×6 가방 (16/36칸)</span>
+            <span id="bagGuideHint" class="text-[#7a4b1e]">드래그 교체 · 스마트 회전</span>
+          </div>
+          <div id="backpackWrap" class="relative w-full">
+            <div id="backpackGrid" class="grid grid-cols-6 gap-1"></div>
+            <div id="bagItemsLayer" class="absolute inset-0 pointer-events-none"></div>
+            <div id="bagPreviewLayer" class="absolute inset-0 pointer-events-none"></div>
+          </div>
+          <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t-2 border-[#cbb896]">
+            <span id="tempHeaderLabel" class="text-[9.5px] font-bold text-[#594636] shrink-0">📦대기(2)</span>
+            <div id="tempGrid" class="grid grid-cols-6 gap-1 flex-1"></div>
+            <button id="rotateBtn" class="px-btn px-btn-blue px-2 py-1.5 text-[10px] shrink-0" disabled>↻회전</button>
+          </div>
+        </div>
       </div>
-      <span id="statSummary" class="text-[9.5px] text-[#e7dbc3] ellipsis">무기 1 · 공+0% · 공속+0%</span>
+
+      <!-- 오른쪽: 시너지·딜량 & 상점 패널 -->
+      <div class="flex flex-col gap-1.5 w-full max-w-[440px] flex-1 justify-between">
+        <div class="space-y-1">
+          <div class="px-wood px-2 py-1 flex items-center justify-between gap-1">
+            <div class="flex items-center gap-1">
+              <button data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2 py-0.5 text-[10px]">✨시너지</button>
+              <button data-ptab="dps" class="ptab-btn px-btn px-2 py-0.5 text-[10px]">📊결산/딜량</button>
+              <button data-ptab="hide" class="ptab-btn px-btn px-2 py-0.5 text-[10px]">▲접기</button>
+            </div>
+            <span id="statSummary" class="text-[9.5px] text-[#e7dbc3] ellipsis">무기 1 · 공+0% · 공속+0%</span>
+          </div>
+
+          <div id="prepInfoDrawer" class="px-parchment p-1.5 max-h-[120px] md:max-h-[175px] overflow-y-auto custom-scroll">
+            <div id="drawerSyn"><div id="synergyList" class="flex flex-wrap gap-1"></div></div>
+            <div id="drawerDps" class="hidden space-y-1">
+              <div class="flex justify-between text-[10px] font-bold text-[#594636]">
+                <span>직전 웨이브 결산 &amp; 딜량</span>
+                <span id="dmgMeterTotal" class="text-[#9c650c]">전체 총 0</span>
+              </div>
+              <div id="dmgMeterList" class="space-y-0.5 text-[10px]"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-wood p-2 space-y-1.5">
+          <div class="flex items-center justify-between text-[10px] font-bold text-[#e7dbc3]">
+            <span id="shopHeaderRule">🛒 상점 · 신화는 진화 전용(최대 2개)</span>
+            <span id="pityBadge" class="text-[#f5b942]">천장 0/4</span>
+          </div>
+          <div id="shopGrid" class="grid grid-cols-3 gap-1.5"></div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button id="rerollBtn" class="px-btn py-2 text-[10.5px]">🎲리롤</button>
+            <button id="sellSelectedBtn" class="px-btn px-btn-red py-2 text-[10.5px]" disabled>💰판매</button>
+            <button id="prepCodexBtn" class="px-btn py-2 text-[10.5px]">📖도감</button>
+            <button id="nextWaveBtn" class="px-btn px-btn-gold py-2 text-[10.5px]">⚔️W1 출격</button>
+          </div>
+        </div>
+      </div>
     </div>
-
-    <div id="prepInfoDrawer" class="px-parchment mx-2 mt-1 p-1.5 shrink-0 max-h-[86px] overflow-y-auto custom-scroll">
-      <div id="drawerSyn"><div id="synergyList" class="flex flex-wrap gap-1"></div></div>
-      <div id="drawerDps" class="hidden space-y-1">
-        <div class="flex justify-between text-[10px] font-bold text-[#594636]">
-          <span>직전 웨이브 결산 &amp; 딜량</span>
-          <span id="dmgMeterTotal" class="text-[#9c650c]">전체 총 0</span>
-        </div>
-        <div id="dmgMeterList" class="space-y-0.5 text-[10px]"></div>
-      </div>
-    </div>
-
-    <div class="flex-1 overflow-y-auto custom-scroll px-2 py-1 flex flex-col gap-1.5">
-      <div id="inspectorBox" class="px-parchment p-1.5 min-h-[48px] flex items-center gap-2 shrink-0 max-w-md w-full mx-auto">
-        <div class="text-[10px] text-[#594636] mx-auto text-center">드래그로 이동·합성·진화 · 선택 후 다시 탭하거나 <b>R / ↻회전</b>으로 90° 회전</div>
-      </div>
-
-      <div class="px-parchment p-2 max-w-[356px] w-full mx-auto space-y-1.5 shrink-0">
-        <div class="flex items-center justify-between text-[10px] font-bold text-[#3b2f27]">
-          <span id="bagTitleText">🎒 6×6 가방 (16/36칸 개방)</span>
-          <span id="bagGuideHint" class="text-[#7a4b1e]">드래그 이동 · 자동회전</span>
-        </div>
-        <div id="backpackWrap" class="relative w-full">
-          <div id="backpackGrid" class="grid grid-cols-6 gap-1"></div>
-          <div id="bagItemsLayer" class="absolute inset-0 pointer-events-none"></div>
-          <div id="bagPreviewLayer" class="absolute inset-0 pointer-events-none"></div>
-        </div>
-        <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t-2 border-[#cbb896]">
-          <span id="tempHeaderLabel" class="text-[9.5px] font-bold text-[#594636] shrink-0">📦대기(3)</span>
-          <div id="tempGrid" class="grid grid-cols-6 gap-1 flex-1"></div>
-          <button id="rotateBtn" class="px-btn px-btn-blue px-2 py-1.5 text-[10px] shrink-0" disabled>↻회전</button>
-        </div>
-      </div>
-    </div>
-
-    <footer class="px-wood p-2 shrink-0 space-y-1.5">
-      <div class="max-w-md mx-auto space-y-1.5">
-        <div class="flex items-center justify-between text-[10px] font-bold text-[#e7dbc3]">
-          <span id="shopHeaderRule">🛒 상점 · 신화는 진화 전용(최대 2개)</span>
-          <span id="pityBadge" class="text-[#f5b942]">천장 0/4</span>
-        </div>
-        <div id="shopGrid" class="grid grid-cols-3 gap-1.5"></div>
-        <div class="grid grid-cols-4 gap-1.5">
-          <button id="rerollBtn" class="px-btn py-2 text-[10.5px]">🎲리롤</button>
-          <button id="sellSelectedBtn" class="px-btn px-btn-red py-2 text-[10.5px]" disabled>💰판매</button>
-          <button id="prepCodexBtn" class="px-btn py-2 text-[10.5px]">📖도감</button>
-          <button id="nextWaveBtn" class="px-btn px-btn-gold py-2 text-[10.5px]">⚔️W1 출격</button>
-        </div>
-      </div>
-    </footer>
   </section>
 
   <!-- FLOATING DRAG GHOST & PREVIEW TOOLTIP -->
@@ -176,6 +175,16 @@
 
   <div id="goldFlashOverlay" class="hidden pointer-events-none fixed inset-0 z-40 bg-[#f5b942]/60"></div>
   <div id="globalToast" class="hidden pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-wood text-[#f5ecda] px-3 py-1.5 text-[10.5px] font-bold max-w-[92%] ellipsis"></div>
+
+  <!-- MODAL: WAVE CLEAR SUMMARY -->
+  <div id="waveClearModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+    <div class="px-parchment max-w-sm w-full p-4 space-y-3 text-center">
+      <div class="text-[10px] font-bold text-[#7a4b1e]">WAVE VICTORY!</div>
+      <h2 id="waveClearTitle" class="text-lg font-bold text-[#1a1412]">🎉 W1 웨이브 클리어!</h2>
+      <div id="waveClearBody" class="bg-[#cfbe9e] border-2 border-[#594636] p-2.5 text-[11px] text-left space-y-1.5"></div>
+      <button id="closeWaveClearBtn" class="px-btn px-btn-gold w-full py-2.5 text-xs">🛒 정비 및 상점으로 이동</button>
+    </div>
+  </div>
 
   <!-- MODAL: 3-WAVE MILESTONE CHOICE -->
   <div id="milestoneModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
