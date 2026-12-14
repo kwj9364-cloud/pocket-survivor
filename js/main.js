@@ -1,12 +1,12 @@
 import {
   GRID_N, MAX_WAVES, START_GOLD, TEMP_SLOTS, MAX_MYTHICS_PER_RUN,
   TIERS, SYNERGIES, CHARACTERS, WEAPONS_LIST, RELICS_LIST, ITEMS_BY_ID,
-  TOTAL_CODEX_ITEMS, RECIPES, ENEMY_TYPES, evaluateRecipeMatch
+  TOTAL_CODEX_ITEMS, RECIPES, ENEMY_TYPES, evaluateRecipeMatch, findRecipeMaterials
 } from './data.js';
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
   state, bindBagShopHooks, clamp, getEquippedWeapons, getOwnedMythicCount,
-  getActiveTempSlotCount, grantItemToBagOrTemp,
+  getActiveTempSlotCount, grantItemToBagOrTemp, getAllOwnedEntries, craftRecipeFromModal,
   makeItem, loadSaveData, persistSave, savePrepCheckpoint,
   getItemOccupiedCells, getCellOccupant, canPlaceItem, findPlacementInBag,
   isCellUnlockable, getRelicInfluencedCoords, recalcStats, getShopSlotCount,
@@ -123,11 +123,10 @@ function renderTitleScreen() {
 }
 
 function setPrepTab(tab) {
-  state.prepTab = tab;
-  document.querySelectorAll('.ptab-btn').forEach(b => b.classList.toggle('px-btn-gold', b.dataset.ptab === tab));
-  $('prepInfoDrawer').classList.toggle('hidden', tab === 'hide');
-  $('drawerSyn').classList.toggle('hidden', tab !== 'syn');
-  $('drawerDps').classList.toggle('hidden', tab !== 'dps');
+  state.prepTab = tab === 'dps' ? 'dps' : 'syn';
+  document.querySelectorAll('.ptab-btn').forEach(b => b.classList.toggle('px-btn-gold', b.dataset.ptab === state.prepTab));
+  $('drawerSyn').classList.toggle('hidden', state.prepTab !== 'syn');
+  $('drawerDps').classList.toggle('hidden', state.prepTab !== 'dps');
 }
 
 function getSelectedItemObj() {
@@ -292,6 +291,7 @@ function renderPrepScreen() {
   const layer = $('bagItemsLayer'); layer.innerHTML = '';
   const stepPct = 100 / GRID_N;
   const mythicCnt = getOwnedMythicCount();
+  const ownedEntries = getAllOwnedEntries();
 
   state.bagItems.forEach(it => {
     const def = ITEMS_BY_ID[it.id]; if (!def) return;
@@ -302,11 +302,11 @@ function renderPrepScreen() {
     const isSelf = state.selection && state.selection.kind === 'bag' && state.selection.uid === it.uid;
     let isMerge = false, isEvo = false;
     if (selObj && !isSelf) {
-      if (evaluateRecipeMatch(selObj, it, mythicCnt)) isEvo = true;
+      if (evaluateRecipeMatch(selObj, it, mythicCnt, ownedEntries)) isEvo = true;
       else if (selObj.id === it.id && selObj.star === it.star && it.star < 3) isMerge = true;
     }
 
-    const hasBagPairEvo = !selObj && state.bagItems.some(other => other.uid !== it.uid && evaluateRecipeMatch(it, other, mythicCnt));
+    const hasBagPairEvo = !selObj && state.bagItems.some(other => other.uid !== it.uid && evaluateRecipeMatch(it, other, mythicCnt, ownedEntries));
     const hasBagPairMerge = !selObj && it.star < 3 && state.bagItems.some(other => other.uid !== it.uid && other.id === it.id && other.star === it.star);
 
     cells.forEach(([cr, cc]) => {
@@ -339,7 +339,7 @@ function renderPrepScreen() {
 
     const st = document.createElement('span');
     st.className = 'absolute top-0.5 left-1 text-[8px] font-bold text-[#b45309] bg-[#f5ecda]/85 px-0.5';
-    st.textContent = '★'.repeat(it.star); wrap.appendChild(st);
+    st.textContent = `${'★'.repeat(it.star)}${it.evoTier === 2 ? '🔥' : (it.evoTier === 1 ? '✨' : '')}`; wrap.appendChild(st);
 
     if (def.type === 'relic') {
       const db = document.createElement('span');
@@ -418,7 +418,7 @@ function renderPrepScreen() {
     const tm = TIERS[def.tier], affordable = state.gold >= s.cost;
     const isShopSel = state.selection && state.selection.kind === 'shop' && state.selection.idx === idx;
     const allOwned = [...state.bagItems, ...state.temp.filter(Boolean)];
-    const hasPartner = allOwned.some(b => evaluateRecipeMatch({ id: s.id, star: 1 }, b, mythicCnt));
+    const hasPartner = allOwned.some(b => evaluateRecipeMatch({ id: s.id, star: 1 }, b, mythicCnt, ownedEntries));
     const hasSame = allOwned.some(b => b.id === s.id && b.star === 1);
 
     const card = document.createElement('div');
@@ -493,10 +493,12 @@ function renderInspector(it) {
   if (def.type === 'weapon') {
     const sb = it.uid ? state.stats.slotBuffs.get(it.uid) : null;
     const mult = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
-    const baseD = Math.round(def.dmg * mult);
+    const evoMult = it.evoTier === 2 ? 1.30 : (it.evoTier === 1 ? 1.15 : 1.0);
+    const baseD = Math.round(def.dmg * mult * evoMult);
+    const evoTag = it.evoTier === 2 ? ' <span class="text-rose-700">[🔥대각성+30%/치명+10%]</span>' : (it.evoTier === 1 ? ' <span class="text-purple-700">[✨각성+15%]</span>' : '');
     const buffTxt = sb && (sb.dmgPct || sb.cdrPct || sb.crit || sb.bonusProj)
       ? ` <span class="text-cyan-800">(+${Math.round(sb.dmgPct*100)}%공/+${Math.round(sb.cdrPct*100)}%속)</span>` : '';
-    statLine = `[${def.shape}] 공 ${baseD} · 쿨 ${def.cd}s · ${def.cls}${def.elem ? '/' + def.elem : ''}${buffTxt}`;
+    statLine = `[${def.shape}] 공 ${baseD} · 쿨 ${def.cd}s · ${def.cls}${def.elem ? '/' + def.elem : ''}${evoTag}${buffTxt}`;
   } else {
     const rm = it.star === 1 ? '1.0x' : (it.star === 2 ? '1.65x' : '2.4x');
     statLine = `[${def.shape}] 석판 ${def.dirSym} · ★배율 ${rm}`;
@@ -515,35 +517,61 @@ function renderInspector(it) {
 function renderRecipeModal() {
   const body = $('recipeBody'); body.innerHTML = '';
   const disc = new Set(state.saveData.archive.discovered);
-  const owned = new Set(state.bagItems.map(x => x.id));
-  state.temp.forEach(t => { if (t) owned.add(t.id); });
+  const ownedEntries = getAllOwnedEntries();
+  const ownedIds = new Set(ownedEntries.map(e => e.item.id));
+  const mythicCnt = getOwnedMythicCount();
 
-  RECIPES.forEach(([a, b, res, stage]) => {
-    const dA = ITEMS_BY_ID[a], dB = ITEMS_BY_ID[b], dR = ITEMS_BY_ID[res];
-    if (!dA || !dB || !dR) return;
-    const hasA = owned.has(a), hasB = owned.has(b), knownRes = disc.has(res);
-    const revealed = knownRes || hasA || hasB;
-    const ready = hasA && hasB;
-    const starTag = (stage === 'mythic' || stage === 'adv') ? ' (주★2+보★1)' : ' (★1+★1)';
+  RECIPES.forEach((rec, recIdx) => {
+    const dR = ITEMS_BY_ID[rec.res];
+    if (!dR) return;
+    const matDefs = rec.mats.map(id => ITEMS_BY_ID[id]).filter(Boolean);
+    if (matDefs.length !== rec.mats.length) return;
+
+    const match = findRecipeMaterials(rec, ownedEntries, mythicCnt);
+    const ready = Boolean(match);
+    const knownRes = disc.has(rec.res);
+    const hasAnyMat = rec.mats.some(id => ownedIds.has(id));
+    const revealed = knownRes || hasAnyMat;
+    const is3Mat = rec.mats.length >= 3;
 
     const row = document.createElement('div');
-    row.className = `border-2 p-1.5 flex items-center justify-between gap-1 ${ready ? 'bg-purple-100 border-purple-700' : 'bg-[#f5ecda] border-[#594636]'}`;
+    row.className = `border-2 p-1.5 flex flex-col gap-1.5 ${ready ? 'bg-purple-100 border-purple-700' : 'bg-[#f5ecda] border-[#594636]'}`;
+
+    const topLine = document.createElement('div');
+    topLine.className = 'flex items-center justify-between gap-1';
+
     const mkBox = (def, ok, hidden) => {
-      const w = document.createElement('div'); w.className = 'flex flex-col items-center w-20 text-center';
-      const c = document.createElement('canvas'); c.width = 28; c.height = 28;
-      c.className = `px w-7 h-7 border-2 ${ok ? 'border-emerald-600 bg-emerald-100' : 'border-[#594636] bg-[#e7dbc3]'}`;
+      const w = document.createElement('div'); w.className = 'flex flex-col items-center w-14 sm:w-16 text-center shrink-0';
+      const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+      c.className = `px w-6 h-6 border-2 ${ok ? 'border-emerald-600 bg-emerald-100' : 'border-[#594636] bg-[#e7dbc3]'}`;
       if (!hidden) drawSpriteFit(c, SpriteEngine.getItemSprite(def.id));
       w.appendChild(c);
-      const l = document.createElement('div'); l.className = 'text-[9px] font-bold w-full ellipsis mt-0.5';
+      const l = document.createElement('div'); l.className = 'text-[8.5px] font-bold w-full ellipsis mt-0.5';
       l.textContent = hidden ? '???' : ((ok ? '✓' : '') + def.name);
       w.appendChild(l);
       return w;
     };
-    row.appendChild(mkBox(dA, hasA, !revealed));
-    row.insertAdjacentHTML('beforeend', '<span class="text-xs font-bold">+</span>');
-    row.appendChild(mkBox(dB, hasB, !revealed));
-    row.insertAdjacentHTML('beforeend', `<span class="text-[9px] font-bold text-purple-700 text-center">→<br>${revealed ? starTag : ''}</span>`);
-    row.appendChild(mkBox(dR, false, !knownRes && !ready));
+
+    const matsWrap = document.createElement('div');
+    matsWrap.className = 'flex items-center gap-0.5';
+    matDefs.forEach((mDef, idx) => {
+      if (idx > 0) matsWrap.insertAdjacentHTML('beforeend', '<span class="text-[10px] font-bold">+</span>');
+      matsWrap.appendChild(mkBox(mDef, ownedIds.has(mDef.id), !revealed));
+    });
+    topLine.appendChild(matsWrap);
+    topLine.insertAdjacentHTML('beforeend', `<span class="text-[8.5px] font-bold ${is3Mat ? 'text-rose-700' : 'text-purple-700'} text-center shrink-0">→<br>${is3Mat ? '🔥+30%' : '✨+15%'}</span>`);
+    topLine.appendChild(mkBox(dR, false, !knownRes && !ready));
+    row.appendChild(topLine);
+
+    if (ready) {
+      const craftBtn = document.createElement('button');
+      craftBtn.className = 'px-btn px-btn-purple w-full py-1 text-[10px]';
+      craftBtn.textContent = `✨ 즉시 진화 → ${dR.name} ★${match.inheritedStar} (${is3Mat ? '대각성' : '각성'})`;
+      craftBtn.onclick = () => {
+        if (craftRecipeFromModal(recIdx)) renderRecipeModal();
+      };
+      row.appendChild(craftBtn);
+    }
     body.appendChild(row);
   });
 }
@@ -571,12 +599,12 @@ function renderCodexTab(tab) {
     (tab === 'weapons' ? WEAPONS_LIST : RELICS_LIST).filter(x => codexTierFilter === 'all' || x.tier === codexTierFilter).forEach(it => {
       const found = disc.includes(it.id), tm = TIERS[it.tier];
       const used = usedCounts[it.id] || 0;
-      const asMat = RECIPES.filter(([a, b]) => a === it.id || b === it.id).map(([, , r]) => ITEMS_BY_ID[r]?.name).filter(Boolean);
-      const evoFrom = RECIPES.find(([, , r]) => r === it.id);
+      const asMat = RECIPES.filter(r => r.mats.includes(it.id)).map(r => ITEMS_BY_ID[r.res]?.name).filter(Boolean);
+      const evoFrom = RECIPES.find(r => r.res === it.id);
+      const matNames = evoFrom ? evoFrom.mats.map(id => ITEMS_BY_ID[id]?.name).filter(Boolean).join('+') : '';
       const condTxt = it.tier === 'mythic'
-        ? (evoFrom ? `진화전용: ${ITEMS_BY_ID[evoFrom[0]]?.name}★2 + ${ITEMS_BY_ID[evoFrom[1]]?.name}★1` : '진화전용')
-        : (evoFrom ? `상점 또는 진화(${ITEMS_BY_ID[evoFrom[0]]?.name}+${ITEMS_BY_ID[evoFrom[1]]?.name})` : '상점 획득');
-
+        ? (evoFrom ? `3재료 대진화 전용: ${matNames}` : '진화전용')
+        : (evoFrom ? `상점 또는 진화(${matNames})` : '상점 획득');
       const card = document.createElement('div');
       card.className = `border-2 ${found ? tm.cls + ' bg-[#f5ecda]' : 'border-stone-500 bg-stone-300 opacity-65'} p-1.5 flex items-center gap-2`;
       const c = document.createElement('canvas'); c.width = 32; c.height = 32; c.className = 'px w-8 h-8 shrink-0';
@@ -635,8 +663,8 @@ function continueRun() {
   state.kills = cp.kills ?? 0; state.shopPity = cp.shopPity ?? 0;
   state.unlockPoints = cp.unlockPoints ?? 0; state.permDmgBonus = cp.permDmgBonus ?? 0;
   state.unlocked = cp.unlocked.map(row => [...row]);
-  state.bagItems = cp.bagItems.filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.r, it.c, it.rot || 0));
-  state.temp = Array.from({ length: TEMP_SLOTS }, (_, i) => cp.temp[i] && ITEMS_BY_ID[cp.temp[i].id] ? makeItem(cp.temp[i].id, cp.temp[i].star || 1, 0, 0, cp.temp[i].rot || 0) : null);
+  state.bagItems = cp.bagItems.filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.r, it.c, it.rot || 0, it.evoTier || 0));
+  state.temp = Array.from({ length: TEMP_SLOTS }, (_, i) => cp.temp[i] && ITEMS_BY_ID[cp.temp[i].id] ? makeItem(cp.temp[i].id, cp.temp[i].star || 1, 0, 0, cp.temp[i].rot || 0, cp.temp[i].evoTier || 0) : null);
   state.shop = Array.isArray(cp.shop) && cp.shop.length ? cp.shop : [];
   if (!state.shop.length) rollShop(false);
   state.player = { x:192, y:116, vx:0, vy:0, hp:cp.hp ?? ch.hp, maxHp:ch.hp, spd:ch.spd, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false };
@@ -740,7 +768,8 @@ $('rerollBtn').onclick = () => {
   if (state.wave < 4) { showToast('🔒 웨이브 4부터 리롤이 해금됩니다!'); return; }
   if (state.gold < state.rerollCost) { showToast(`골드 부족 (필요 ${state.rerollCost}G)`); return; }
   state.gold -= state.rerollCost;
-  state.rerollCost = Math.min(6, state.rerollCost + 1);
+  // 리롤 비용 상한 해제: 한 웨이브 내 리롤할수록 계속 증가 (다음 웨이브 시작 시 2G로 초기화)
+  state.rerollCost += (state.rerollCost < 4 ? 1 : 2);
   rollShop(true); sfx.hit(); savePrepCheckpoint(); renderPrepScreen();
 };
 

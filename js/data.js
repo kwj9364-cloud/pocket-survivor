@@ -194,52 +194,107 @@ WEAPONS_LIST.forEach(w => ITEMS_BY_ID[w.id] = w);
 RELICS_LIST.forEach(r => ITEMS_BY_ID[r.id] = r);
 export const TOTAL_CODEX_ITEMS = WEAPONS_LIST.length + RELICS_LIST.length;
 
+// 계단식 2재료 진화(각성 +15%) 및 3재료 대진화(대각성 +30%, 치명+10%) + 성급 계승
 export const RECIPES = [
-  ['w_wood_club','w_fire_staff','w_flame_club','basic'],
-  ['w_wood_club','w_pebble','w_morningstar','basic'],
-  ['w_hand_axe','w_pebble','iron_sword','basic'],
-  ['iron_sword','w_hand_axe','w_battle_axe','basic'],
-  ['w_wood_bow','w_pebble','w_crossbow','basic'],
-  ['w_pebble','w_boomerang','w_slingshot','basic'],
-  ['w_flint_pistol','w_fire_staff','w_blunderbuss','basic'],
-  ['w_viper_dagger','w_scimitar','w_twin_daggers','basic'],
-  ['w_shuriken','w_ice_staff','w_chakram','basic'],
-  ['w_blunderbuss','w_slingshot','w_pump_shotgun','basic'],
-  ['w_flame_club','w_crossbow','greatbow','adv'],
-  ['w_apprentice_staff','w_vine_staff','w_open_grimoire','basic'],
-  ['iron_sword','w_fire_staff','w_flame_gsword','adv'],
-  ['w_katana','w_ice_staff','w_frost_sword','adv'],
-  ['iron_sword','w_open_grimoire','w_excalibur','adv'],
-  ['greatbow','w_lightning_ring','w_sky_longbow','adv'],
-  ['w_steel_spear','w_lightning_ring','w_thunder_halberd','adv'],
-  ['w_pump_shotgun','w_hwacha','w_judge_gatling','mythic'],
-  ['w_clock_turret','w_bronze_cannon','w_plasma_railgun','mythic'],
-  ['w_flame_gsword','w_ruby_staff','w_dragon_gsword','mythic'],
-  ['w_skull_staff','w_storm_fan','w_void_scythe','mythic'],
-  ['w_excalibur','w_thunder_halberd','w_sun_lance','mythic'],
-  ['w_sky_longbow','w_ruby_staff','w_phoenix_bow','mythic'],
-  ['w_open_grimoire','w_lightning_ring','w_astral_scepter','mythic'],
-  ['w_twin_daggers','w_frost_sword','w_abyss_blade','mythic']
+  // 1단계: 일반 -> 희귀 (2재료 / 3재료)
+  { mats:['w_hand_axe','w_pebble'], res:'iron_sword', tier:'rare' },
+  { mats:['w_wood_bow','w_pebble'], res:'w_crossbow', tier:'rare' },
+  { mats:['w_pebble','w_boomerang'], res:'w_slingshot', tier:'rare' },
+  { mats:['w_flint_pistol','w_pebble'], res:'w_blunderbuss', tier:'rare' },
+  { mats:['w_apprentice_staff','w_pebble'], res:'w_vine_staff', tier:'rare' },
+  { mats:['w_wood_club','w_hand_axe'], res:'w_battle_axe', tier:'rare' },
+  { mats:['w_wood_club','w_hand_axe','w_pebble'], res:'w_morningstar', tier:'rare' },
+  { mats:['w_wood_club','w_flint_pistol','w_pebble'], res:'w_flame_club', tier:'rare' },
+
+  // 2단계: 희귀 -> 유니크 (2재료 / 3재료)
+  { mats:['w_viper_dagger','w_scimitar'], res:'w_twin_daggers', tier:'unique' },
+  { mats:['w_shuriken','w_ice_staff'], res:'w_chakram', tier:'unique' },
+  { mats:['w_crossbow','w_slingshot'], res:'greatbow', tier:'unique' },
+  { mats:['iron_sword','w_scimitar'], res:'w_katana', tier:'unique' },
+  { mats:['w_vine_staff','w_ice_staff'], res:'w_skull_staff', tier:'unique' },
+  { mats:['w_blunderbuss','w_slingshot','w_fire_staff'], res:'w_pump_shotgun', tier:'unique' },
+  { mats:['w_apprentice_staff','w_vine_staff','w_cat_bell'], res:'w_open_grimoire', tier:'unique' },
+  { mats:['w_blunderbuss','w_flame_club','w_crossbow'], res:'w_hwacha', tier:'unique' },
+
+  // 3단계: 유니크 -> 전설 (2재료 / 3재료)
+  { mats:['w_katana','w_ice_staff'], res:'w_frost_sword', tier:'legendary' },
+  { mats:['w_steel_spear','w_lightning_ring'], res:'w_thunder_halberd', tier:'legendary' },
+  { mats:['w_skull_staff','w_fire_staff'], res:'w_ruby_staff', tier:'legendary' },
+  { mats:['w_morningstar','w_battle_axe','w_lightning_ring'], res:'w_earth_hammer', tier:'legendary' },
+  { mats:['iron_sword','w_fire_staff','w_flame_club'], res:'w_flame_gsword', tier:'legendary' },
+  { mats:['iron_sword','w_open_grimoire','w_steel_spear'], res:'w_excalibur', tier:'legendary' },
+  { mats:['greatbow','w_lightning_ring','w_slingshot'], res:'w_sky_longbow', tier:'legendary' },
+  { mats:['w_chakram','w_ice_staff','w_open_grimoire'], res:'w_storm_fan', tier:'legendary' },
+
+  // 4단계: 신화 전용 (3재료 대진화)
+  { mats:['w_pump_shotgun','w_hwacha','w_clock_turret'], res:'w_judge_gatling', tier:'mythic' },
+  { mats:['w_clock_turret','w_bronze_cannon','w_lightning_ring'], res:'w_plasma_railgun', tier:'mythic' },
+  { mats:['w_flame_gsword','w_ruby_staff','w_bronze_cannon'], res:'w_dragon_gsword', tier:'mythic' },
+  { mats:['w_skull_staff','w_storm_fan','w_twin_daggers'], res:'w_void_scythe', tier:'mythic' },
+  { mats:['w_excalibur','w_thunder_halberd','w_steel_spear'], res:'w_sun_lance', tier:'mythic' },
+  { mats:['w_sky_longbow','w_ruby_staff','w_hwacha'], res:'w_phoenix_bow', tier:'mythic' },
+  { mats:['w_open_grimoire','w_lightning_ring','w_storm_fan'], res:'w_astral_scepter', tier:'mythic' },
+  { mats:['w_twin_daggers','w_frost_sword','w_katana'], res:'w_abyss_blade', tier:'mythic' }
 ];
 
-export function evaluateRecipeMatch(itemA, itemB, currentMythicCount = 0) {
-  if (!itemA || !itemB || itemA.id === itemB.id) return null;
-  const sA = itemA.star || 1, sB = itemB.star || 1;
-  for (const [a, b, res, stage] of RECIPES) {
-    const resDef = ITEMS_BY_ID[res];
-    if (!resDef) continue;
-    const isMythic = resDef.tier === 'mythic' || stage === 'mythic';
-    if (isMythic && currentMythicCount >= MAX_MYTHICS_PER_RUN) continue;
+// 보유 아이템 목록에서 특정 레시피의 재료(2개 또는 3개)가 모두 있는지 탐색
+export function findRecipeMaterials(recipe, ownedEntries = [], currentMythicCount = 0) {
+  if (!recipe || !ITEMS_BY_ID[recipe.res]) return null;
+  const isMythic = recipe.tier === 'mythic' || ITEMS_BY_ID[recipe.res].tier === 'mythic';
+  if (isMythic && currentMythicCount >= MAX_MYTHICS_PER_RUN) return null;
 
-    if (a === itemA.id && b === itemB.id) {
-      if (isMythic && sA >= 2 && sB >= 1) return { id: res, isMythic: true };
-      if (!isMythic && stage === 'adv' && sA >= 2 && sB >= 1) return { id: res, isMythic: false };
-      if (!isMythic && stage === 'basic' && sA >= 1 && sB >= 1) return { id: res, isMythic: false };
+  const used = [];
+  const usedKeys = new Set();
+  for (const matId of recipe.mats) {
+    const found = ownedEntries.find(e => e && e.item && e.item.id === matId && !usedKeys.has(e.key));
+    if (!found) return null;
+    usedKeys.add(found.key);
+    used.push(found);
+  }
+  const inheritedStar = Math.max(1, ...used.map(u => u.item.star || 1));
+  const evoTier = recipe.mats.length >= 3 ? 2 : 1;
+  return { id: recipe.res, isMythic, evoTier, inheritedStar, used };
+}
+
+// 드래그로 겹친 두 아이템(itemA, itemB)으로 발동 가능한 2재료 또는 3재료 레시피 매칭
+export function evaluateRecipeMatch(itemA, itemB, currentMythicCount = 0, ownedEntries = []) {
+  if (!itemA || !itemB || itemA.id === itemB.id) return null;
+
+  // 3재료 레시피 우선 검사 (보유 목록에 3번째 재료가 있는 경우)
+  if (ownedEntries.length > 0) {
+    for (const rec of RECIPES) {
+      if (rec.mats.length !== 3) continue;
+      if (!rec.mats.includes(itemA.id) || !rec.mats.includes(itemB.id)) continue;
+      const resDef = ITEMS_BY_ID[rec.res];
+      if (!resDef) continue;
+      const isMythic = rec.tier === 'mythic' || resDef.tier === 'mythic';
+      if (isMythic && currentMythicCount >= MAX_MYTHICS_PER_RUN) continue;
+
+      const thirdId = rec.mats.find(id => id !== itemA.id && id !== itemB.id);
+      const thirdEntry = ownedEntries.find(e =>
+        e && e.item && e.item.id === thirdId &&
+        e.item !== itemA && e.item !== itemB &&
+        (!itemA.uid || e.item.uid !== itemA.uid) &&
+        (!itemB.uid || e.item.uid !== itemB.uid)
+      );
+      if (thirdEntry) {
+        const inheritedStar = Math.max(itemA.star || 1, itemB.star || 1, thirdEntry.item.star || 1);
+        return { id: rec.res, isMythic, evoTier: 2, inheritedStar, thirdEntry };
+      }
     }
-    if (a === itemB.id && b === itemA.id) {
-      if (isMythic && sB >= 2 && sA >= 1) return { id: res, isMythic: true };
-      if (!isMythic && stage === 'adv' && sB >= 2 && sA >= 1) return { id: res, isMythic: false };
-      if (!isMythic && stage === 'basic' && sB >= 1 && sA >= 1) return { id: res, isMythic: false };
+  }
+
+  // 2재료 레시피 검사
+  for (const rec of RECIPES) {
+    if (rec.mats.length !== 2) continue;
+    const [a, b] = rec.mats;
+    if ((a === itemA.id && b === itemB.id) || (a === itemB.id && b === itemA.id)) {
+      const resDef = ITEMS_BY_ID[rec.res];
+      if (!resDef) continue;
+      const isMythic = rec.tier === 'mythic' || resDef.tier === 'mythic';
+      if (isMythic && currentMythicCount >= MAX_MYTHICS_PER_RUN) continue;
+      const inheritedStar = Math.max(itemA.star || 1, itemB.star || 1);
+      return { id: rec.res, isMythic, evoTier: 1, inheritedStar, thirdEntry: null };
     }
   }
   return null;

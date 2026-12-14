@@ -139,14 +139,16 @@ export function startWaveBattle() {
       const def = ITEMS_BY_ID[w.id];
       const sb = state.stats.slotBuffs.get(w.uid) || { dmgPct:0, cdrPct:0, crit:0, bonusProj:0 };
       const starMult = w.star === 1 ? 1.0 : (w.star === 2 ? 1.65 : 2.40);
+      const evoDmgMult = w.evoTier === 2 ? 1.30 : (w.evoTier === 1 ? 1.15 : 1.0);
+      const evoCritBonus = w.evoTier === 2 ? 0.10 : 0;
       const classMult = def.style === 'melee' ? (ch.meleeMult || 1) : (ch.rangeMult || 1);
       const cdr = clamp(state.stats.cdrPct + sb.cdrPct, 0, 0.72);
       const effCd = Math.max(0.18, def.cd * (1 - cdr));
       return {
         uid: w.uid, id: w.id, star: w.star, def,
         cdTimer: (idx * 0.14) % effCd, effCd,
-        dmg: def.dmg * starMult * classMult * (1 + state.stats.dmgPct + sb.dmgPct),
-        crit: clamp(state.stats.crit + (def.crit || 0) + sb.crit, 0, 0.90),
+        dmg: def.dmg * starMult * evoDmgMult * classMult * (1 + state.stats.dmgPct + sb.dmgPct),
+        crit: clamp(state.stats.crit + (def.crit || 0) + sb.crit + evoCritBonus, 0, 0.92),
         projCount: (def.cnt || 1) + state.stats.bonusProj + sb.bonusProj,
         swingT: 0, swingAngle: 0
       };
@@ -253,13 +255,17 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
 function onEnemyKilled(e) {
   state.kills++;
   waveState.waveKills++;
-  const goldAmt = Math.max(1, Math.round(e.gold * (1 + state.stats.goldBonus)));
-  waveState.drops.push({ kind:'coin', x:e.x, y:e.y, val:goldAmt, life:18 });
-  if (Math.random() < 0.08 + state.stats.luck * 0.05) {
-    waveState.drops.push({ kind:'meat', x:e.x + 5, y:e.y, val:Math.round(state.player.maxHp * 0.14), life:18 });
+  // 골드 인플레이션 억제: 일반 적은 28% 확률로 코인 드랍 (보스는 확정 보물상자)
+  if (!e.isBoss && Math.random() < 0.28 + state.stats.luck * 0.08) {
+    const goldAmt = Math.max(1, Math.round(e.gold * (1 + state.stats.goldBonus)));
+    waveState.drops.push({ kind:'coin', x:e.x, y:e.y, val:goldAmt, life:18 });
+  }
+  // 체력 긴장감 유지: 고기 드랍률 2.5%로 하향
+  if (Math.random() < 0.025 + state.stats.luck * 0.02) {
+    waveState.drops.push({ kind:'meat', x:e.x + 5, y:e.y, val:Math.round(state.player.maxHp * 0.10), life:18 });
   }
   if (e.isBoss) {
-    waveState.drops.push({ kind:'chest', x:e.x, y:e.y - 6, val:12 + state.wave, life:25 });
+    waveState.drops.push({ kind:'chest', x:e.x, y:e.y - 6, val:10 + state.wave, life:25 });
     shakeT = 0.28; shakeMag = 3.5; hitStop = 0.05;
     if (waveState.bossClearBonus > 0) {
       waveState.waveGold += waveState.bossClearBonus;
@@ -376,9 +382,11 @@ function hurtPlayer(rawDmg) {
 
 function finishWave() {
   stopBattleLoop();
-  const clearGold = Math.round((7 + state.wave * 2) * (1 + state.stats.goldBonus));
+  // 클리어 골드 적정선 조정 & 매 웨이브 리롤 비용 기본값으로 초기화
+  const clearGold = Math.round((5 + state.wave) * (1 + state.stats.goldBonus));
   state.gold += clearGold;
   state.unlockPoints += 1;
+  state.rerollCost = Math.max(1, 2 - (state.stats.rerollDisc || 0));
 
   let topKillName = '없음', topKillVal = 0;
   for (const [wid, cnt] of waveState.weaponKills.entries()) {
@@ -400,7 +408,8 @@ function finishWave() {
   if (clearedWave === 5 || clearedWave === 10 || clearedWave === 15) state.pendingMilestone = true;
 
   recalcStats(true);
-  const healAmt = Math.round(state.player.maxHp * 0.22) + (state.stats.waveHeal || 0);
+  // 웨이브 종료 기본 자동 회복 5%로 축소 (+ 유물/신성 회복 별도)
+  const healAmt = Math.round(state.player.maxHp * 0.05) + (state.stats.waveHeal || 0);
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + healAmt);
   rollShop(true);
   savePrepCheckpoint();
@@ -422,26 +431,13 @@ function completeShrineCapture(sh) {
   sh.captured = true;
   hooks.sfx.evolve();
   shakeT = 0.2; shakeMag = 2;
-  const roll = Math.random();
-  if (roll < 0.34) {
-    const bonusG = 6 + state.wave;
-    state.gold += bonusG;
-    waveState.waveGold += bonusG;
-    addFloatText(sh.x, sh.y - 14, `성소 보물 +${bonusG}G!`, '#facc15');
-    hooks.showToast(`🗿 성소 점령 성공! 보물 골드 +${bonusG}G 획득!`);
-  } else if (roll < 0.68) {
-    state.permDmgBonus += 0.06;
-    recalcStats(true);
-    addFloatText(sh.x, sh.y - 14, '영구 공격력 +6%!', '#fb923c');
-    hooks.showToast('🗿 성소 축복! 이번 모험 영구 공격력 +6% 상승!');
-  } else {
-    const heal = Math.round(state.player.maxHp * 0.35);
-    state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
-    waveState.waveHealGained += heal;
-    state.player.hasteT = 5.0;
-    addFloatText(sh.x, sh.y - 14, `HP +${heal} & 가속!`, '#4ade80');
-    hooks.showToast(`🗿 성소 점령! 체력 +${heal} 회복 및 5초 가속!`);
-  }
+  const bonusG = Math.round((8 + state.wave * 2) * (1 + state.stats.goldBonus));
+  state.gold += bonusG;
+  waveState.waveGold += bonusG;
+  state.player.hasteT = 3.5;
+  addFloatText(sh.x, sh.y - 16, `성소 보물 +${bonusG}G!`, '#facc15');
+  hooks.showToast(`🗿 성소 점령 성공! 보너스 골드 +${bonusG}G & 잠시 가속!`);
+}
 }
 
 function updateBattle(dt) {
@@ -779,12 +775,18 @@ function renderBattle() {
   waveState.projectiles.forEach(pr => {
     const spr = VFX_SPRITES[pr.sprite] || VFX_SPRITES.arrow;
     const ang = Math.atan2(pr.vy, pr.vx);
-    const sz = Math.max(18, Math.min(32, Math.round(Math.max(spr.width || 16, spr.height || 16) * 1.25)));
+    const isSmall = pr.sprite === 'bullet' || pr.sprite === 'stone' || pr.sprite === 'ebullet';
+    const maxDim = isSmall ? 11 : 17;
+    const sw = spr.width || 16, sh = spr.height || 16;
+    const scale = maxDim / Math.max(sw, sh);
+    const dw = Math.max(6, Math.round(sw * scale));
+    const dh = Math.max(6, Math.round(sh * scale));
+
     g.save();
     g.translate(Math.round(pr.x), Math.round(pr.y));
     if (pr.boomerang || pr.sprite === 'spin') g.rotate(performance.now() * 0.02);
     else g.rotate(ang);
-    g.drawImage(spr, -Math.round(sz / 2), -Math.round(sz / 2), sz, sz);
+    g.drawImage(spr, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
     g.restore();
   });
 
