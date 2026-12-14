@@ -438,7 +438,6 @@ function completeShrineCapture(sh) {
   addFloatText(sh.x, sh.y - 16, `성소 보물 +${bonusG}G!`, '#facc15');
   hooks.showToast(`🗿 성소 점령 성공! 보너스 골드 +${bonusG}G & 잠시 가속!`);
 }
-}
 
 function updateBattle(dt) {
   if (hitStop > 0) { hitStop -= dt; return; }
