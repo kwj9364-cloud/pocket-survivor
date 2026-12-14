@@ -174,44 +174,75 @@ export function savePrepCheckpoint() {
 }
 
 // ============================================================================
-// 자유 좌표 기반 방향성 석판 버프 링크 계산 (기존 26종 방향성 기호 100% 지원)
+// 자유 좌표 기반 방향성 석판 버프 링크 계산 (밀착 판정 + 최대 연결 개수 제한)
 // ============================================================================
-function matchesRelicDirection(dirType, dx, dy, dist) {
-  if (dirType === 'rowR') return dx > 4 && Math.abs(dy) <= 18;
-  if (dirType === 'rowL') return dx < -4 && Math.abs(dy) <= 18;
-  if (dist > 34) return false;
+function matchesRelicDirectionPx(dirType, dx, dy, rDim, tDim) {
+  // → / ← 한 줄 석판은 같은 수평선상 거리 순으로 연결 (→ 1개, →→/←← 2개)
+  if (dirType === 'rowR') return dx > 6 && Math.abs(dy) <= Math.max(rDim.h, tDim.h) * 0.65;
+  if (dirType === 'rowL') return dx < -6 && Math.abs(dy) <= Math.max(rDim.h, tDim.h) * 0.65;
+
+  // 나머지 석판은 테두리가 서로 딱 붙었을 때(자석 밀착, 여백 14px 이내)만 적용
+  const gapX = Math.max(0, Math.abs(dx) - (rDim.w + tDim.w) / 2);
+  const gapY = Math.max(0, Math.abs(dy) - (rDim.h + tDim.h) / 2);
+  const edgeDist = Math.hypot(gapX, gapY);
+  if (edgeDist > 14) return false;
+
+  const halfSumW = (rDim.w + tDim.w) * 0.45;
+  const halfSumH = (rDim.h + tDim.h) * 0.45;
   if (dirType === 'ring8') return true;
-  if (dirType === 'up') return dy < -4 && Math.abs(dx) <= Math.abs(dy) * 1.15;
-  if (dirType === 'down') return dy > 4 && Math.abs(dx) <= Math.abs(dy) * 1.15;
-  if (dirType === 'lr') return Math.abs(dx) > 4 && Math.abs(dy) <= Math.abs(dx) * 0.95;
-  if (dirType === 'ud') return Math.abs(dy) > 4 && Math.abs(dx) <= Math.abs(dy) * 0.95;
-  if (dirType === 'cross') return Math.abs(dx) <= 15 || Math.abs(dy) <= 15;
-  if (dirType === 'diag') return Math.abs(dx) > 5 && Math.abs(dy) > 5;
+  if (dirType === 'up') return dy < -4 && Math.abs(dx) <= halfSumW;
+  if (dirType === 'down') return dy > 4 && Math.abs(dx) <= halfSumW;
+  if (dirType === 'lr') return Math.abs(dx) > 4 && Math.abs(dy) <= halfSumH;
+  if (dirType === 'ud') return Math.abs(dy) > 4 && Math.abs(dx) <= halfSumW;
+  if (dirType === 'cross') return Math.abs(dx) <= halfSumW || Math.abs(dy) <= halfSumH;
+  if (dirType === 'diag') return Math.abs(dx) > (rDim.w + tDim.w) * 0.25 && Math.abs(dy) > (rDim.h + tDim.h) * 0.25;
   return true;
 }
 
 export function getRelicBuffLinks() {
   const links = [];
+  const arenaEl = $('arenaBoard');
+  const rect = arenaEl ? arenaEl.getBoundingClientRect() : null;
+  const bw = (rect && rect.width > 40) ? rect.width : 420;
+  const bh = (rect && rect.height > 40) ? rect.height : 310;
+
   state.bagItems.forEach(relic => {
     const rDef = ITEMS_BY_ID[relic.id];
     if (!rDef || rDef.type !== 'relic' || !rDef.dirBuff) return;
+    const rx = (relic.xPct / 100) * bw;
+    const ry = (relic.yPct / 100) * bh;
+    const rDim = getFreeItemDims(rDef.shape, relic.rot || 0);
+    const maxCnt = rDef.maxTargets || 2;
+    const candidates = [];
+
     state.bagItems.forEach(target => {
       if (target.uid === relic.uid) return;
       const tDef = ITEMS_BY_ID[target.id];
       if (!tDef) return;
-      const dx = target.xPct - relic.xPct;
-      const dy = target.yPct - relic.yPct;
-      const dist = Math.hypot(dx, dy);
-      if (!matchesRelicDirection(rDef.dirType || 'cross', dx, dy, dist)) return;
 
+      let kind = null;
       if (rDef.dirBuff.ampRelic && tDef.type === 'relic') {
-        links.push({ from: relic, to: target, kind: 'amp' });
+        kind = 'amp';
       } else if (tDef.type === 'weapon') {
         if (rDef.dirBuff.onlyRanged && tDef.style === 'melee') return;
         if (rDef.dirBuff.onlyMelee && tDef.style !== 'melee') return;
-        links.push({ from: relic, to: target, kind: 'buff' });
+        kind = 'buff';
+      } else {
+        return;
       }
+
+      const tx = (target.xPct / 100) * bw;
+      const ty = (target.yPct / 100) * bh;
+      const tDim = getFreeItemDims(tDef.shape, target.rot || 0);
+      const dx = tx - rx;
+      const dy = ty - ry;
+      if (!matchesRelicDirectionPx(rDef.dirType || 'cross', dx, dy, rDim, tDim)) return;
+
+      candidates.push({ from: relic, to: target, kind, dist: Math.hypot(dx, dy) });
     });
+
+    candidates.sort((a, b) => a.dist - b.dist);
+    candidates.slice(0, maxCnt).forEach(c => links.push({ from: c.from, to: c.to, kind: c.kind }));
   });
   return links;
 }
@@ -225,7 +256,7 @@ export function recalcStats(keepHpRatio = true) {
     crit: 0.05 + (ch.critBonus || 0), critDmg: 1.75, lifesteal: 0, goldBonus: (ch.goldMult || 1) - 1, luck: 0, rerollDisc: 0,
     rngPct: 0, aoePct: 0, elemDmgPct: 0, spdPct: 0, buffDur: 0,
     bonusProj: 0, pierce: 0, knockback: 1.0,
-    synCounts: {}, synLevels: {}, slotBuffs: new Map(), buffLinks: []
+    synCounts: {}, synLevels: {}, slotBuffs: new Map(), buffLinks: [], relicLinkCounts: new Map()
   };
   Object.keys(SYNERGIES).forEach(k => { st.synCounts[k] = 0; st.synLevels[k] = 0; });
 
@@ -280,6 +311,9 @@ export function recalcStats(keepHpRatio = true) {
 
   const links = getRelicBuffLinks();
   st.buffLinks = links;
+  links.forEach(l => {
+    st.relicLinkCounts.set(l.from.uid, (st.relicLinkCounts.get(l.from.uid) || 0) + 1);
+  });
 
   const relicAmpMap = new Map();
   links.filter(l => l.kind === 'amp').forEach(l => {
@@ -435,7 +469,7 @@ export function executeEvolutionOnBoard(targetBoardKind, targetItem, evo) {
   }
 
   hooks.sfx.evolve();
-  const prefix = resDef.tier === 'mythic' ? '🔥 신화 대각성!' : (evoTier >= 2 ? '🔥 3재료 대진화!' : '✨ 장비 진화!');
+  const prefix = resDef.tier === 'mythic' ? '👑 신화 명작!' : (evoTier >= 2 ? '👑 3재료 명작!' : '🔨 2재료 걸작!');
   hooks.triggerGoldFlash(`${prefix} [${resDef.name} ★${star}] 완성!`);
 }
 
@@ -467,7 +501,7 @@ export function craftRecipeFromModal(recipeIdx) {
   }
 
   hooks.sfx.evolve();
-  const prefix = match.isMythic ? '🔥 신화 대각성!' : (match.evoTier >= 2 ? '🔥 3재료 대진화!' : '✨ 장비 진화!');
+  const prefix = match.isMythic ? '👑 신화 명작!' : (match.evoTier >= 2 ? '👑 3재료 명작!' : '🔨 2재료 걸작!');
   hooks.triggerGoldFlash(`${prefix} [${resDef.name} ★${match.inheritedStar}] 완성!`);
   recalcStats(true);
   savePrepCheckpoint();
@@ -605,7 +639,12 @@ function computeBoardSnap(boardEl, list, clientX, clientY, item, rot, ignoreUid)
         { cx: ox + oDim.w / 2 + halfW + SNAP_GAP, cy: oy }, // 오른쪽 밀착
         { cx: ox - oDim.w / 2 - halfW - SNAP_GAP, cy: oy }, // 왼쪽 밀착
         { cx: ox, cy: oy + oDim.h / 2 + halfH + SNAP_GAP }, // 아래쪽 밀착
-        { cx: ox, cy: oy - oDim.h / 2 - halfH - SNAP_GAP }  // 위쪽 밀착
+        { cx: ox, cy: oy - oDim.h / 2 - halfH - SNAP_GAP }, // 위쪽 밀착
+        // 대각선(✕) 석판용 4방향 꼭짓점 밀착 스냅
+        { cx: ox + oDim.w / 2 + halfW + SNAP_GAP, cy: oy + oDim.h / 2 + halfH + SNAP_GAP },
+        { cx: ox - oDim.w / 2 - halfW - SNAP_GAP, cy: oy + oDim.h / 2 + halfH + SNAP_GAP },
+        { cx: ox + oDim.w / 2 + halfW + SNAP_GAP, cy: oy - oDim.h / 2 - halfH - SNAP_GAP },
+        { cx: ox - oDim.w / 2 - halfW - SNAP_GAP, cy: oy - oDim.h / 2 - halfH - SNAP_GAP }
       ];
       for (const cand of candidates) {
         if (cand.cx < halfW + 4 || cand.cx > rect.width - halfW - 4 || cand.cy < halfH + 4 || cand.cy > rect.height - halfH - 4) continue;

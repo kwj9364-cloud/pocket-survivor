@@ -225,29 +225,39 @@ const RELIC_TUPLES = [
   ['r_venom_vial',   '독사의 약병',      'rare',   'diag',  '✕', { crit:0.06 },          { dmgPct:0.20, crit:0.08 }, '대각선 무기 공격력 +20%, 치명타 +8%'],
   ['r_life_seed',    '생명의 근원',      'rare',   'cross', '+', { maxHp:35, waveHeal:14 }, null,                    '최대 체력 +35, 웨이브 종료 회복 +14'],
   ['r_chalice',      '성배',             'rare',   'ud',    '↕', { waveHeal:12, vamp:0.03 }, { vamp:0.04 },          '웨이브 회복 +12, 흡혈 +3% · 상하 흡혈 강화'],
-  ['r_wing_boots',   '날개 부츠',        'rare',   'rowR',  '→', { spdPct:0.18 },        { cdrPct:0.22 },            '이속 +18% · 오른쪽 줄 무기 공속 +22%'],
-  ['r_anvil',        '대장장이 모루',    'rare',   'ring8', '□', { armor:1 },            { dmgPct:0.28, cdrPct:0.10 }, '주변 8방향 무기 공격력 +28%, 공속 +10%'],
+  ['r_wing_boots',   '날개 부츠',        'rare',   'rowR',  '→', { spdPct:0.18 },        { cdrPct:0.22 },            '이속 +18% · 오른쪽 무기 1개 공속 +22%'],
+  ['r_anvil',        '대장장이 모루',    'rare',   'ring8', '□', { armor:1 },            { dmgPct:0.28, cdrPct:0.10 }, '주변 8방향 밀착 무기 공 +28%, 공속 +10%'],
   ['r_piggy_bank',   '돼지저금통',       'rare',   'cross', '+', { goldPct:0.28, rerollDisc:1 }, null,               '전투 골드 +28%, 리롤 비용 -1G! (인구수 증설 핵심)'],
 
   // 유니크 (6종)
   ['r_vamp_fang',    '흡혈 송곳니',      'unique', 'cross', '+', { vamp:0.05 },          { dmgPct:0.22, vamp:0.05 }, '흡혈 +5% · 십자 무기 공격력 +22%'],
-  ['r_gold_gear',    '황금 톱니바퀴',    'unique', 'ring8', '□', { goldPct:0.18 },       { cdrPct:0.24 },            '골드 +18% · 주변 8방향 무기 공속 +24%'],
-  ['r_hourglass',    '고대 모래시계',    'unique', 'rowL',  '←', { cdrPct:0.10 },        { cdrPct:0.30 },            '전체 공속 +10% · 왼쪽 줄 무기 공속 +30%'],
+  ['r_gold_gear',    '황금 톱니바퀴',    'unique', 'ring8', '□', { goldPct:0.18 },       { cdrPct:0.24 },            '골드 +18% · 주변 8방향 밀착 무기 공속 +24%'],
+  ['r_hourglass',    '고대 모래시계',    'unique', 'rowL',  '←←', { cdrPct:0.10 },       { cdrPct:0.30 },            '전체 공속 +10% · 왼쪽 무기 최대 2개 공속 +30%'],
   ['r_elem_prism',   '원소 변환기',      'unique', 'diag',  '✕', { elemDmgPct:0.25 },    { dmgPct:0.28, crit:0.10 }, '속성공 +25% · 대각선 무기 공 +28%, 치명 +10%'],
-  ['r_grimoire_relic','고대 마도서',     'unique', 'rowR',  '→', { aoePct:0.20 },        { dmgPct:0.26, bonusProj:1 }, '오른쪽 줄 무기 공 +26%, 투사체 +1!'],
-  ['r_earthshaker',  '어스쉐이커',       'unique', 'ring8', '□', { maxHp:65, armor:3 },  { dmgPct:0.32, onlyMelee:true }, '최대체력 +65, 방어 +3 · 주변 근접 공 +32%'],
+  ['r_grimoire_relic','고대 마도서',     'unique', 'rowR',  '→→', { aoePct:0.20 },       { dmgPct:0.26, bonusProj:1 }, '오른쪽 무기 최대 2개 공 +26%, 투사체 +1!'],
+  ['r_earthshaker',  '어스쉐이커',       'unique', 'ring8', '□', { maxHp:65, armor:3 },  { dmgPct:0.32, onlyMelee:true }, '최대체력 +65, 방어 +3 · 주변 밀착 근접 공 +32%'],
 
   // 전설 (4종)
-  ['r_resonance',    '공명 증폭 코어',   'legendary', 'ring8', '★', { cdrPct:0.12 },     { ampRelic:1.65 },          '주변 모든 석판의 방향 버프 효과를 1.65배 증폭!'],
-  ['r_dragon_scale', '붉은 용비늘',      'legendary', 'ring8', '□', { maxHp:90, armor:4 }, { dmgPct:0.42, crit:0.12 }, '최대체력 +90, 방어 +4 · 주변 무기 공 +42%'],
-  ['r_observatory',  '천체 관측기',      'legendary', 'rowR',  '→', { rngPct:0.25, crit:0.12 }, { dmgPct:0.35, bonusProj:1 }, '오른쪽 줄 무기 공 +35%, 투사체 +1!'],
-  ['r_lonely_crown', '고독한 왕관',      'legendary', 'ring8', '□', { goldPct:0.35, luck:0.18 }, { dmgPct:0.45, cdrPct:0.18 }, '골드 +35%, 행운 +18% · 주변 무기 공+45%/속+18%']
+  ['r_resonance',    '공명 증폭 코어',   'legendary', 'ring8', '★', { cdrPct:0.12 },     { ampRelic:1.65 },          '주변 밀착 석판의 방향 버프 효과를 1.65배 증폭!'],
+  ['r_dragon_scale', '붉은 용비늘',      'legendary', 'ring8', '□', { maxHp:90, armor:4 }, { dmgPct:0.42, crit:0.12 }, '최대체력 +90, 방어 +4 · 주변 밀착 무기 공 +42%'],
+  ['r_observatory',  '천체 관측기',      'legendary', 'rowR',  '→→', { rngPct:0.25, crit:0.12 }, { dmgPct:0.35, bonusProj:1 }, '오른쪽 무기 최대 2개 공 +35%, 투사체 +1!'],
+  ['r_lonely_crown', '고독한 왕관',      'legendary', 'ring8', '□', { goldPct:0.35, luck:0.18 }, { dmgPct:0.45, cdrPct:0.18 }, '골드 +35%, 행운 +18% · 주변 밀착 무기 공+45%/속+18%']
 ];
+
+function calcRelicMaxTargets(dirType, dirSym, tier) {
+  if (dirType === 'up' || dirType === 'down') return 1;
+  if (dirType === 'lr' || dirType === 'ud') return 2;
+  if (dirType === 'rowR' || dirType === 'rowL') return (dirSym && dirSym.length >= 2) ? 2 : 1;
+  if (dirType === 'cross' || dirType === 'diag') return 4;
+  if (dirType === 'ring8') return tier === 'legendary' ? 6 : (tier === 'unique' ? 5 : 4);
+  return 2;
+}
 
 export const RELICS_LIST = RELIC_TUPLES.map(t => {
   const shape = RELIC_2X2_IDS.has(t[0]) ? '2x2' : (RELIC_1X2_IDS.has(t[0]) ? '1x2' : '1x1');
   return {
     id:t[0], name:t[1], tier:t[2], dirType:t[3], dirSym:t[4], stat:t[5], dirBuff:t[6], desc:t[7],
+    maxTargets: calcRelicMaxTargets(t[3], t[4], t[2]),
     shape, popCost: calcItemPopCost(shape, t[2]), type:'relic'
   };
 });
@@ -256,7 +266,7 @@ export const ITEMS_BY_ID = {};
 [...WEAPONS_LIST, ...RELICS_LIST].forEach(it => { ITEMS_BY_ID[it.id] = it; });
 export const TOTAL_CODEX_ITEMS = Object.keys(ITEMS_BY_ID).length;
 
-// 32종 계단식 진화 조합표 (2재료: 각성 +15% / 3재료: 대각성 +30% & 치명 +10%)
+// 32종 계단식 진화 조합표 (2재료: 걸작 +15% / 3재료: 명작 +30% & 치명 +10%)
 export const RECIPES = [
   // 1단계: 일반 → 희귀 (10종)
   { mats:['w_hand_axe', 'r_venom_vial'],           res:'w_battle_axe' },

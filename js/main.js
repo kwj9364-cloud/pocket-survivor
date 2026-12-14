@@ -243,10 +243,10 @@ function renderFreeBoardTokens(containerId, list, boardKind, selObj, mythicCnt, 
 
     token.appendChild(body);
 
-    // 좌상단 별급 & 각성 표기
+    // 좌상단 별급 & 걸작/명작 표기
     const st = document.createElement('span');
     st.className = 'absolute -top-1.5 -left-1 text-[8px] font-bold text-[#b45309] bg-[#f5ecda] border border-[#1a1412] px-0.5 pointer-events-none';
-    st.textContent = `${'★'.repeat(it.star)}${it.evoTier === 2 ? '🔥' : (it.evoTier === 1 ? '✨' : '')}`;
+    st.textContent = `${'★'.repeat(it.star)}${it.evoTier === 2 ? '👑' : (it.evoTier === 1 ? '🔨' : '')}`;
     token.appendChild(st);
 
     // 우하단 인구수 코스트 (석판은 방향 기호도 함께 표시)
@@ -481,13 +481,15 @@ function renderInspector(it) {
     const mult = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
     const evoMult = it.evoTier === 2 ? 1.30 : (it.evoTier === 1 ? 1.15 : 1.0);
     const baseD = Math.round(def.dmg * mult * evoMult);
-    const evoTag = it.evoTier === 2 ? ' <span class="text-rose-700">[🔥대각성+30%]</span>' : (it.evoTier === 1 ? ' <span class="text-purple-700">[✨각성+15%]</span>' : '');
+    const evoTag = it.evoTier === 2 ? ' <span class="text-rose-700">[👑명작+30%]</span>' : (it.evoTier === 1 ? ' <span class="text-purple-700">[🔨걸작+15%]</span>' : '');
     const buffTxt = sb && (sb.dmgPct || sb.cdrPct || sb.crit || sb.bonusProj)
       ? ` <span class="text-cyan-800">(+${Math.round(sb.dmgPct*100)}%공/+${Math.round(sb.cdrPct*100)}%속)</span>` : '';
     statLine = `👥인구수 ${def.popCost} · 공 ${baseD} · 쿨 ${def.cd}s · ${def.cls}${def.elem ? '/' + def.elem : ''}${evoTag}${buffTxt}`;
   } else {
     const rm = it.star === 1 ? '1.0x' : (it.star === 2 ? '1.65x' : '2.4x');
-    statLine = `👥인구수 ${def.popCost} · 석판 ${def.dirSym} · ★배율 ${rm}`;
+    const linked = (it.uid && state.stats.relicLinkCounts) ? (state.stats.relicLinkCounts.get(it.uid) || 0) : 0;
+    const capTxt = def.dirBuff ? ` · 연결 ${linked}/${def.maxTargets || 1}개` : '';
+    statLine = `👥인구수 ${def.popCost} · 석판 ${def.dirSym}${capTxt} · ★배율 ${rm}`;
   }
   info.innerHTML = `
     <div class="flex items-center gap-1">
@@ -545,14 +547,14 @@ function renderRecipeModal() {
       matsWrap.appendChild(mkBox(mDef, ownedIds.has(mDef.id), !revealed));
     });
     topLine.appendChild(matsWrap);
-    topLine.insertAdjacentHTML('beforeend', `<span class="text-[8.5px] font-bold ${is3Mat ? 'text-rose-700' : 'text-purple-700'} text-center shrink-0">→<br>${is3Mat ? '🔥+30%' : '✨+15%'}</span>`);
+    topLine.insertAdjacentHTML('beforeend', `<span class="text-[8.5px] font-bold ${is3Mat ? 'text-rose-700' : 'text-purple-700'} text-center shrink-0">→<br>${is3Mat ? '👑명작+30%' : '🔨걸작+15%'}</span>`);
     topLine.appendChild(mkBox(dR, false, !knownRes && !ready));
     row.appendChild(topLine);
 
     if (ready) {
       const craftBtn = document.createElement('button');
       craftBtn.className = 'px-btn px-btn-purple w-full py-1 text-[10px]';
-      craftBtn.textContent = `✨ 즉시 진화 → ${dR.name} ★${match.inheritedStar} (${is3Mat ? '대각성' : '각성'})`;
+      craftBtn.textContent = `✨ 즉시 제작 → ${dR.name} ★${match.inheritedStar} (${is3Mat ? '명작' : '걸작'})`;
       craftBtn.onclick = () => {
         if (craftRecipeFromModal(recIdx)) renderRecipeModal();
       };
