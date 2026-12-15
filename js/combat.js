@@ -138,6 +138,7 @@ export function startWaveBattle() {
   recalcStats(true);
   state.paused = false;
   state.player.revived = false;
+  state.player.hasteT = 0;
   state.player.x = INT_W / 2;
   state.player.y = (ARENA_T + ARENA_B) / 2;
   $('pauseOverlay').classList.add('hidden');
@@ -159,7 +160,6 @@ export function startWaveBattle() {
   if ($('hudHeroName')) $('hudHeroName').textContent = ch.name;
   if ($('hudHeroIcon')) drawSpriteFit($('hudHeroIcon'), SpriteEngine.getCharSprite(ch.spriteKey));
 
-  // 복사기(r_copier) 연결 대상 복제
   const copiedUids = [];
   (state.stats.buffLinks || []).forEach(l => {
     if (ITEMS_BY_ID[l.from.id]?.gimmick === 'copier') copiedUids.push(l.to.uid);
@@ -640,7 +640,6 @@ function updateBattle(dt) {
   if (p.invuln > 0) p.invuln -= dt;
   if (p.hasteT > 0) p.hasteT -= dt;
 
-  // 플레이어 이동 (키보드 WASD/방향키 + 모바일 가상 조이스틱)
   let mx = 0, my = 0;
   if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
   if (keys['KeyS'] || keys['ArrowDown']) my += 1;
@@ -1021,6 +1020,7 @@ function updateBattle(dt) {
   if ($('hudGold')) $('hudGold').textContent = state.gold;
   if ($('hudHpBar')) $('hudHpBar').style.width = `${clamp(p.hp / p.maxHp * 100, 0, 100)}%`;
   if ($('hudHpText')) $('hudHpText').textContent = `${Math.round(p.hp)}/${p.maxHp}`;
+  if ($('hudBuffBadge')) $('hudBuffBadge').classList.toggle('hidden', p.hasteT <= 0);
 
   const bossBar = $('bossBarWrap');
   if (bossBar) {
@@ -1195,7 +1195,6 @@ function renderBattle() {
     }
   });
 
-  // 아군 동료 소환수 렌더링
   waveState.allies.forEach(al => {
     const spr = SpriteEngine.getItemSprite(al.id);
     const bob = Math.sin(al.animT) * 1.8;

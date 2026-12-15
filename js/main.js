@@ -12,10 +12,9 @@ import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
   MAX_FORGE_LV, calcForgeCost, state, bindBagShopHooks, clamp,
   getEquippedWeapons, getUsedPop, getOwnedMythicCount, getAllOwnedEntries,
-  findFreeBoardSpot, makeItem, grantItemToBagOrStorage,
-  buyPopUpgrade, forgeSelectedWeapon, loadSaveData, persistSave, savePrepCheckpoint,
+  makeItem, buyPopUpgrade, forgeSelectedWeapon, loadSaveData, persistSave, savePrepCheckpoint,
   recalcStats, rollShop, toggleLockShop, buyShopItem,
-  craftRecipeFromModal, cancelActiveDrag, rotateSelectedItem,
+  craftRecipeFromModal, rotateSelectedItem,
   startDragSession, renderDragGhost, updateDragPreview, finishDragSession
 } from './bag-shop.js';
 import {
@@ -99,7 +98,9 @@ function showHoverTooltip(clientX, clientY, id) {
   const def = ITEMS_BY_ID[id];
   if (!tip || !def) return;
   const relRec = RECIPES.find(r => r.mats.includes(id));
-  const evoHint = relRec && ITEMS_BY_ID[relRec.res] ? `<div class="text-[#fde047] mt-0.5">✨ 조합: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join('+')} → ${ITEMS_BY_ID[relRec.res].name}</div>` : '';
+  const evoHint = relRec && ITEMS_BY_ID[relRec.res]
+    ? `<div class="text-[#fde047] mt-0.5">✨ 조합: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join('+')} → ${ITEMS_BY_ID[relRec.res].name}</div>`
+    : '';
   tip.innerHTML = `<div class="font-bold text-[#f5b942]">${def.name} <span class="text-[8.5px] text-white">[${TIERS[def.tier].name} · 👥${def.popCost}]</span></div><div class="mt-0.5 leading-tight">${def.desc}</div>${evoHint}`;
   tip.classList.remove('hidden');
   tip.style.left = `${Math.min(window.innerWidth - 230, clientX + 12)}px`;
@@ -201,7 +202,6 @@ function startNewRun() {
   state.totalRunDmgMap = new Map();
 
   ch.startItems.forEach((id, idx) => {
-    const spot = findFreeBoardSpot('bag', id, 0);
     state.bagItems.push(makeItem(id, 1, 28 + idx * 24, 48, 0));
   });
 
@@ -239,6 +239,17 @@ function continueSavedRun() {
 // ============================================================================
 // 정비 & 상점 화면 렌더링
 // ============================================================================
+function getSelectedObject() {
+  if (!state.selection) return null;
+  if (state.selection.kind === 'bag') return state.bagItems.find(x => x.uid === state.selection.uid) || null;
+  if (state.selection.kind === 'storage') return state.storageItems.find(x => x.uid === state.selection.uid) || null;
+  if (state.selection.kind === 'shop') {
+    const slot = state.shop[state.selection.idx];
+    return (slot && !slot.sold) ? { id: slot.id, star: 1, isShop: true, idx: state.selection.idx } : null;
+  }
+  return null;
+}
+
 function renderBoardTokens(containerEl, list, boardKind) {
   if (!containerEl) return;
   containerEl.innerHTML = '';
@@ -279,24 +290,19 @@ function renderBoardTokens(containerEl, list, boardKind) {
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(rotSpr, 0, 0);
     body.appendChild(c);
 
-    // 좌상단 연마(+N) 또는 저금통 적립금 표기
     if ((it.forgeLv || 0) > 0) {
       body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 left-0 bg-amber-600 text-white text-[8px] px-0.5 leading-tight font-bold border-r border-b border-black">+${it.forgeLv}</span>`);
     } else if ((it.savedGold || 0) > 0) {
       body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 left-0 bg-yellow-500 text-black text-[8px] px-0.5 leading-tight font-bold border-r border-b border-black">${it.savedGold}G</span>`);
     }
 
-    // 우상단 성급(★) 표기
     if (it.star > 1) {
       body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 right-0 bg-black/80 text-[#fde047] text-[8px] px-0.5 leading-tight font-bold">★${it.star}</span>`);
     }
 
-    // 하단 이름 미니 라벨
     body.insertAdjacentHTML('beforeend', `<span class="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[7.5px] text-center leading-tight px-0.5 ellipsis">${def.name}</span>`);
-
     tok.appendChild(body);
 
-    // 합성 / 진화 가능 대상 상단 강조 배지
     if (canEvo) {
       tok.insertAdjacentHTML('beforeend', `<span class="match-pill bg-[#7c3aed] text-white border border-black">✨진화</span>`);
     } else if (canMerge) {
@@ -340,22 +346,14 @@ function renderBuffLinesSvg() {
   });
 }
 
-function getSelectedObject() {
-  if (!state.selection) return null;
-  if (state.selection.kind === 'bag') return state.bagItems.find(x => x.uid === state.selection.uid) || null;
-  if (state.selection.kind === 'storage') return state.storageItems.find(x => x.uid === state.selection.uid) || null;
-  if (state.selection.kind === 'shop') {
-    const slot = state.shop[state.selection.idx];
-    return (slot && !slot.sold) ? { id: slot.id, star: 1, isShop: true, idx: state.selection.idx } : null;
-  }
-  return null;
-}
-
 function renderInspector(selObj) {
   const box = $('inspectorBox');
   if (!box) return;
   const def = ITEMS_BY_ID[selObj.id];
   if (!def) return;
+
+  const mythicCnt = getOwnedMythicCount();
+  const ownedEntries = getAllOwnedEntries();
 
   box.innerHTML = '';
   const iconWrap = document.createElement('div');
@@ -383,10 +381,23 @@ function renderInspector(selObj) {
     statLine = `👥인구수 ${def.popCost} · ${roleTxt}${piggyTxt} · ★배율 ${rm}`;
   }
 
+  let readyBanner = '';
+  for (const entry of ownedEntries) {
+    if (selObj.uid && entry.uid === selObj.uid) continue;
+    const evo = evaluateRecipeMatch(selObj, entry.item, mythicCnt, ownedEntries);
+    if (evo && ITEMS_BY_ID[evo.id]) {
+      readyBanner = `<div class="text-[9px] font-bold text-white bg-[#7c3aed] px-1.5 py-0.5 border border-black ellipsis">✨ 지금 [${ITEMS_BY_ID[entry.item.id]?.name}]와 겹쳐서 [${ITEMS_BY_ID[evo.id].name}] 진화 가능!</div>`;
+      break;
+    }
+    if (!readyBanner && entry.item.id === selObj.id && (entry.item.star || 1) === (selObj.star || 1) && (selObj.star || 1) < 3) {
+      readyBanner = `<div class="text-[9px] font-bold text-white bg-[#d97706] px-1.5 py-0.5 border border-black ellipsis">★ 지금 같은 아이템과 겹쳐서 ★${(selObj.star || 1) + 1} 합성 가능!</div>`;
+    }
+  }
+
   const relRec = RECIPES.find(r => r.mats.includes(selObj.id));
-  const evoLine = relRec && ITEMS_BY_ID[relRec.res]
+  const evoLine = readyBanner || (relRec && ITEMS_BY_ID[relRec.res]
     ? `<div class="text-[9px] font-bold text-purple-800 ellipsis">✨ 진화: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join(' + ')} → ${ITEMS_BY_ID[relRec.res].name}</div>`
-    : '';
+    : '');
 
   box.insertAdjacentHTML('beforeend', `
     <div class="min-w-0 flex-1 space-y-0.5">
@@ -405,32 +416,41 @@ export function renderPrepScreen() {
   recalcStats(true);
   const usedPop = getUsedPop();
   const mythicCnt = getOwnedMythicCount();
-  const ownedEntries = getAllOwnedEntries();
-  let readyBanner = '';
-  for (const entry of ownedEntries) {
-    if (selObj.uid && entry.uid === selObj.uid) continue;
-    const evo = evaluateRecipeMatch(selObj, entry.item, mythicCnt, ownedEntries);
-    if (evo && ITEMS_BY_ID[evo.id]) {
-      readyBanner = `<div class="text-[9px] font-bold text-white bg-[#7c3aed] px-1.5 py-0.5 border border-black ellipsis">✨ 지금 [${ITEMS_BY_ID[entry.item.id]?.name}]와 겹쳐서 [${ITEMS_BY_ID[evo.id].name}] 진화 가능!</div>`;
-      break;
-    }
-    if (!readyBanner && entry.item.id === selObj.id && (entry.item.star || 1) === (selObj.star || 1) && (entry.item.star || 1) < 3) {
-      readyBanner = `<div class="text-[9px] font-bold text-white bg-[#d97706] px-1.5 py-0.5 border border-black ellipsis">★ 지금 같은 아이템과 겹쳐서 ★${(selObj.star || 1) + 1} 합성 가능!</div>`;
-    }
+
+  // 상단 헤더 & 요약 업데이트
+  if ($('prepWaveBadge')) $('prepWaveBadge').textContent = `W${state.wave} 정비`;
+  if ($('prepHpBadge')) $('prepHpBadge').textContent = `❤️${Math.round(state.player.hp)}/${state.player.maxHp}`;
+  if ($('prepPopBadge')) $('prepPopBadge').textContent = `👥 ${usedPop}/${state.maxPop}`;
+  if ($('prepGold')) $('prepGold').textContent = state.gold;
+
+  const wCnt = getEquippedWeapons().length;
+  const aCnt = state.bagItems.filter(it => ITEMS_BY_ID[it.id]?.allyType).length;
+  const dmgPctTxt = Math.round((state.stats.dmgPct || 0) * 100);
+  const cdrPctTxt = Math.round((state.stats.cdrPct || 0) * 100);
+  if ($('statSummary')) $('statSummary').textContent = `무기 ${wCnt} · 동료 ${aCnt} · 공+${dmgPctTxt}% · 공속+${cdrPctTxt}%`;
+
+  // 진형판 & 보류 창고 헤더 업데이트
+  if ($('bagTitleText')) $('bagTitleText').textContent = `⚔️ 전투 진형판 (👥 ${usedPop}/${state.maxPop} · 신화 ${mythicCnt}/${MAX_MYTHICS_PER_RUN})`;
+  const popCost = calcPopUpgradeCost(state.wave);
+  const expBtn = $('expandPopBtn');
+  if (expBtn) {
+    expBtn.disabled = state.popUpgradedThisRound || state.gold < popCost;
+    expBtn.textContent = state.popUpgradedThisRound ? '👥 이번 턴 증설 완료' : `👥 인구수 +1 (${popCost}G)`;
   }
+  if ($('storageHeaderLabel')) $('storageHeaderLabel').textContent = `🎒 보류 창고 (${state.storageItems.length}개 보관)`;
 
-  const relRec = RECIPES.find(r => r.mats.includes(selObj.id));
-  const evoLine = readyBanner || (relRec && ITEMS_BY_ID[relRec.res]
-    ? `<div class="text-[9px] font-bold text-purple-800 ellipsis">✨ 진화: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join(' + ')} → ${ITEMS_BY_ID[relRec.res].name}</div>`
-    : '');
+  // 진형판 · 보류 창고 토큰 & 버프선 렌더링
+  renderBoardTokens($('arenaTokens'), state.bagItems, 'bag');
+  renderBoardTokens($('storageTokens'), state.storageItems, 'storage');
+  renderBuffLinesSvg();
 
-  box.insertAdjacentHTML('beforeend', `
   // 상점 슬롯 렌더링
   const shopGrid = $('shopGrid');
   shopGrid.innerHTML = '';
   $('pityBadge').textContent = `천장 ${state.shopPity || 0}/4`;
   const selObjForShop = getSelectedObject();
   const ownedEntriesForShop = getAllOwnedEntries();
+
   state.shop.forEach((slot, idx) => {
     const def = ITEMS_BY_ID[slot.id];
     if (!def) return;
@@ -492,11 +512,9 @@ export function renderPrepScreen() {
   $('rerollBtn').disabled = state.freeRerolls <= 0 && state.gold < state.rerollCost;
   $('nextWaveBtn').textContent = `⚔️W${state.wave} 출격`;
 
-  // 제작 가능 조합 수 표시
   const readyCnt = RECIPES.filter(r => findRecipeMaterials(r, getAllOwnedEntries(), mythicCnt)).length;
   $('prepRecipeBtn').textContent = readyCnt > 0 ? `📜조합표 (${readyCnt}✨)` : '📜조합표';
 
-  // 선택 아이템 기반 액션 버튼 (연마 / 회전 / 판매)
   const selObj = getSelectedObject();
   const sellBtn = $('sellSelectedBtn');
   const forgeBtn = $('forgeWeaponBtn');
@@ -613,7 +631,7 @@ function openWaveClearModal() {
 function openMilestoneModal() {
   state.pendingMilestone = false;
   const choices = [
-    { title:'❤️ 강인한 생명력', desc:'최대 체력 +25 영구 증가 및 체력 100% 완전 회복', apply: () => { state.permDmgBonus += 0; state.player.maxHp += 25; state.player.hp = state.player.maxHp; } },
+    { title:'❤️ 강인한 생명력', desc:'최대 체력 +25 영구 증가 및 체력 100% 완전 회복', apply: () => { state.player.maxHp += 25; state.player.hp = state.player.maxHp; } },
     { title:'⚔️ 전투의 광기', desc:'모든 무기·동료 피해량 영구 +12% 증가', apply: () => { state.permDmgBonus += 0.12; } },
     { title:'💰 황금 보급품', desc:'즉시 +12G 획득 및 무료 상점 리롤 +2회', apply: () => { state.gold += 12; state.freeRerolls += 2; } }
   ];
@@ -842,7 +860,6 @@ function initEvents() {
     setPhase('TITLE');
   };
 
-  // 보드 빈 공간 클릭 시 선택 해제
   $('arenaBoard').addEventListener('pointerdown', (e) => {
     if (e.target === $('arenaBoard') || e.target === $('arenaTokens')) {
       state.selection = null;
@@ -856,7 +873,6 @@ function initEvents() {
     }
   });
 
-  // 전투 캔버스 가상 조이스틱
   const gameCanvas = $('gameCanvas');
   gameCanvas.addEventListener('pointerdown', (e) => {
     if (state.phase !== 'BATTLE' || state.paused) return;
@@ -913,6 +929,11 @@ function initEvents() {
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 }
+
+SpriteEngine.onCustomLoad = () => {
+  if (state.phase === 'TITLE') renderTitleScreen();
+  else if (state.phase === 'PREP') renderPrepScreen();
+};
 
 bindBagShopHooks({ showToast, triggerGoldFlash, sfx, renderPrepScreen });
 bindCombatHooks({ setPhase, showToast, sfx, endGame });
