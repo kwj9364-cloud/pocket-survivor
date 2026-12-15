@@ -255,8 +255,8 @@ function renderBoardTokens(containerEl, list, boardKind) {
       ((state.stats.slotBuffs.get(it.uid).dmgPct || 0) > 0 || (state.stats.slotBuffs.get(it.uid).cdrPct || 0) > 0 || (state.stats.slotBuffs.get(it.uid).bonusProj || 0) > 0);
 
     let canMerge = false, canEvo = false;
-    if (selItem && !selItem.isShop && selItem.uid !== it.uid) {
-      if (selItem.id === it.id && selItem.star === it.star && it.star < 3) canMerge = true;
+    if (selItem && selItem.uid !== it.uid) {
+      if (selItem.id === it.id && (selItem.star || 1) === (it.star || 1) && it.star < 3) canMerge = true;
       if (evaluateRecipeMatch(selItem, it, mythicCnt, ownedEntries)) canEvo = true;
     }
 
@@ -295,6 +295,14 @@ function renderBoardTokens(containerEl, list, boardKind) {
     body.insertAdjacentHTML('beforeend', `<span class="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[7.5px] text-center leading-tight px-0.5 ellipsis">${def.name}</span>`);
 
     tok.appendChild(body);
+
+    // 합성 / 진화 가능 대상 상단 강조 배지
+    if (canEvo) {
+      tok.insertAdjacentHTML('beforeend', `<span class="match-pill bg-[#7c3aed] text-white border border-black">✨진화</span>`);
+    } else if (canMerge) {
+      tok.insertAdjacentHTML('beforeend', `<span class="match-pill bg-[#d97706] text-white border border-black">★합성</span>`);
+    }
+
     tok.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       hideHoverTooltip();
@@ -397,36 +405,44 @@ export function renderPrepScreen() {
   recalcStats(true);
   const usedPop = getUsedPop();
   const mythicCnt = getOwnedMythicCount();
-  const wCount = getEquippedWeapons().length;
-  const allyCount = state.bagItems.filter(it => ITEMS_BY_ID[it.id]?.allyType).length;
+  const ownedEntries = getAllOwnedEntries();
+  let readyBanner = '';
+  for (const entry of ownedEntries) {
+    if (selObj.uid && entry.uid === selObj.uid) continue;
+    const evo = evaluateRecipeMatch(selObj, entry.item, mythicCnt, ownedEntries);
+    if (evo && ITEMS_BY_ID[evo.id]) {
+      readyBanner = `<div class="text-[9px] font-bold text-white bg-[#7c3aed] px-1.5 py-0.5 border border-black ellipsis">✨ 지금 [${ITEMS_BY_ID[entry.item.id]?.name}]와 겹쳐서 [${ITEMS_BY_ID[evo.id].name}] 진화 가능!</div>`;
+      break;
+    }
+    if (!readyBanner && entry.item.id === selObj.id && (entry.item.star || 1) === (selObj.star || 1) && (entry.item.star || 1) < 3) {
+      readyBanner = `<div class="text-[9px] font-bold text-white bg-[#d97706] px-1.5 py-0.5 border border-black ellipsis">★ 지금 같은 아이템과 겹쳐서 ★${(selObj.star || 1) + 1} 합성 가능!</div>`;
+    }
+  }
 
-  $('prepWaveBadge').textContent = `W${state.wave} 정비`;
-  $('prepHpBadge').textContent = `❤️${Math.round(state.player.hp)}/${state.player.maxHp}`;
-  $('prepPopBadge').textContent = `👥 ${usedPop}/${state.maxPop}`;
-  $('prepGold').textContent = state.gold;
-  $('bagTitleText').textContent = `⚔️ 전투 진형판 (👥 ${usedPop}/${state.maxPop} · 신화 ${mythicCnt}/${MAX_MYTHICS_PER_RUN})`;
-  $('storageHeaderLabel').textContent = `🎒 보류 창고 (${state.storageItems.length}개 보관)`;
-  $('statSummary').textContent = `무기 ${wCount} · 동료 ${allyCount} · 공+${Math.round((state.stats.dmgPct || 0) * 100)}% · 공속+${Math.round((state.stats.cdrPct || 0) * 100)}%`;
+  const relRec = RECIPES.find(r => r.mats.includes(selObj.id));
+  const evoLine = readyBanner || (relRec && ITEMS_BY_ID[relRec.res]
+    ? `<div class="text-[9px] font-bold text-purple-800 ellipsis">✨ 진화: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join(' + ')} → ${ITEMS_BY_ID[relRec.res].name}</div>`
+    : '');
 
-  const popCost = calcPopUpgradeCost(state.wave);
-  const expBtn = $('expandPopBtn');
-  expBtn.disabled = state.popUpgradedThisRound || state.gold < popCost;
-  expBtn.textContent = state.popUpgradedThisRound ? '👥 증설 완료' : `👥 인구수 +1 (${popCost}G)`;
-
-  renderBoardTokens($('arenaTokens'), state.bagItems, 'bag');
-  renderBoardTokens($('storageTokens'), state.storageItems, 'storage');
-  requestAnimationFrame(renderBuffLinesSvg);
-
+  box.insertAdjacentHTML('beforeend', `
   // 상점 슬롯 렌더링
   const shopGrid = $('shopGrid');
   shopGrid.innerHTML = '';
   $('pityBadge').textContent = `천장 ${state.shopPity || 0}/4`;
+  const selObjForShop = getSelectedObject();
+  const ownedEntriesForShop = getAllOwnedEntries();
   state.shop.forEach((slot, idx) => {
     const def = ITEMS_BY_ID[slot.id];
     if (!def) return;
     const isSel = state.selection && state.selection.kind === 'shop' && state.selection.idx === idx;
+    let shopCanMerge = false, shopCanEvo = false;
+    if (!slot.sold && selObjForShop && !selObjForShop.isShop) {
+      if (selObjForShop.id === slot.id && (selObjForShop.star || 1) === 1) shopCanMerge = true;
+      if (evaluateRecipeMatch(selObjForShop, { id: slot.id, star: 1 }, mythicCnt, ownedEntriesForShop)) shopCanEvo = true;
+    }
+    const ringCls = isSel ? 'ring-2 ring-sky-500' : (shopCanEvo ? 'ring-2 ring-purple-500' : (shopCanMerge ? 'ring-2 ring-amber-500' : ''));
     const card = document.createElement('div');
-    card.className = `p-1.5 border-2 relative flex flex-col items-center text-center cursor-pointer ${slot.sold ? 'bg-[#2a211c] border-[#594636] opacity-50' : `${TIERS[def.tier].cls} ${isSel ? 'ring-2 ring-sky-500' : ''}`}`;
+    card.className = `p-1.5 border-2 relative flex flex-col items-center text-center cursor-pointer ${slot.sold ? 'bg-[#2a211c] border-[#594636] opacity-50' : `${TIERS[def.tier].cls} ${ringCls}`}`;
 
     if (!slot.sold) {
       const lockBtn = document.createElement('button');
@@ -435,7 +451,13 @@ export function renderPrepScreen() {
       lockBtn.onclick = (e) => { e.stopPropagation(); toggleLockShop(idx); };
       card.appendChild(lockBtn);
 
-      card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-black/75 text-[#f5b942] font-bold">👥${def.popCost}</span>`);
+      if (shopCanEvo) {
+        card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-[#7c3aed] text-white font-bold border border-black">✨진화</span>`);
+      } else if (shopCanMerge) {
+        card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-[#d97706] text-white font-bold border border-black">★합성</span>`);
+      } else {
+        card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-black/75 text-[#f5b942] font-bold">👥${def.popCost}</span>`);
+      }
 
       const c = document.createElement('canvas');
       c.width = 26; c.height = 26; c.className = 'px w-7 h-7 mt-2';
