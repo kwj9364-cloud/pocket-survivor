@@ -1,3 +1,7 @@
+// ============================================================================
+// js/bag-shop.js - 자유배치 진형판 · 보류창고 · 상점 · 연마 · 합성/진화 · 생산
+// ============================================================================
+
 import {
   START_GOLD, START_POP, SAVE_KEY, MAX_MYTHICS_PER_RUN, calcPopUpgradeCost,
   getFreeItemDims, TIERS, SYNERGIES, CHARACTERS, WEAPONS_LIST, RELICS_LIST,
@@ -29,8 +33,8 @@ export const state = {
   lastWaveReport: null,
   pendingMilestone: false,
   pendingWaveClearModal: false,
-  bagItems: [],      // 전투 진형판 아이템: { uid, id, star, rot, evoTier, forgeLv, xPct, yPct }
-  storageItems: [],  // 보류 창고 아이템 (인구수 무제한): { uid, id, star, rot, evoTier, forgeLv, xPct, yPct }
+  bagItems: [],      // 전투 진형판: { uid, id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct }
+  storageItems: [],  // 보류 창고 (무제한): { uid, id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct }
   shop: [],
   selection: null,   // { kind:'bag'|'storage'|'shop', uid?, idx? }
   drag: null,
@@ -38,7 +42,7 @@ export const state = {
   waveDmgMap: new Map(),
   totalRunDmgMap: new Map(),
   stats: {},
-  player: { x:192, y:116, vx:0, vy:0, hp:105, maxHp:105, spd:106, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false },
+  player: { x:384, y:235, vx:0, vy:0, hp:105, maxHp:105, spd:106, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false },
   saveData: { archive: { bestWave:0, totalKills:0, clears:0, discovered:[], usedCounts:{} }, checkpoint: null }
 };
 
@@ -79,17 +83,22 @@ export function recordDiscovery(id, isUsed = false) {
   }
 }
 
-export function makeItem(id, star = 1, xPct = 50, yPct = 50, rot = 0, evoTier = 0, forgeLv = 0) {
-  recordDiscovery(id, true);
-  return { uid: state.nextUid++, id, star, rot, evoTier, forgeLv: Math.max(0, Math.min(MAX_FORGE_LV, forgeLv || 0)), xPct, yPct };
-}
-
 export function findFreeBoardSpot(boardKind = 'bag', itemId = 'iron_sword', rot = 0) {
   const list = boardKind === 'bag' ? state.bagItems : state.storageItems;
   const cols = [16, 30, 44, 58, 72, 85];
-  const rows = boardKind === 'bag' ? [22, 48, 76] : [30, 70];
+  const rows = boardKind === 'bag' ? [22, 49, 76] : [28, 72];
   for (const y of rows) {
     for (const x of cols) {
+      const occupied = list.some(it => Math.abs(it.xPct - x) < 11 && Math.abs(it.yPct - y) < 16);
+      if (!occupied) return { xPct: x, yPct: y };
+    }
+  }
+  return {
+    xPct: clamp(18 + ((list.length * 17) % 66), 14, 86),
+    yPct: clamp(24 + ((list.length * 23) % 54), 20, 80)
+  };
+}
+
 export function makeItem(id, star = 1, xPct = 50, yPct = 50, rot = 0, evoTier = 0, forgeLv = 0, savedGold = 0) {
   recordDiscovery(id, true);
   return {
@@ -134,7 +143,6 @@ export function buyPopUpgrade() {
   return true;
 }
 
-// 대장간 무기 연마 (+1당 공 +12%, 공속 +4%, 최대 +5)
 export function forgeSelectedWeapon() {
   if (state.phase !== 'PREP' || !state.selection) return false;
   const list = state.selection.kind === 'bag' ? state.bagItems : (state.selection.kind === 'storage' ? state.storageItems : null);
@@ -207,7 +215,6 @@ export function savePrepCheckpoint() {
   persistSave();
 }
 
-// 웨이브 종료 시 자가 생산 유물(나무/광맥/보석세공소/닭) + 배부른 돼지저금통 복리 이자 처리
 export function processWaveEndEconomyAndProducers() {
   const producedNames = [];
   let piggyInterestTotal = 0;
@@ -216,14 +223,12 @@ export function processWaveEndEconomyAndProducers() {
     const def = ITEMS_BY_ID[it.id];
     if (!def) return;
 
-    // 배부른 돼지저금통: 보유 골드의 25% 복리 이자 적립
     if (def.gimmick === 'fat_piggy') {
       const interest = Math.max(2, Math.round(state.gold * 0.25));
       it.savedGold = (it.savedGold || 0) + interest;
       piggyInterestTotal += interest;
     }
 
-    // 자가 생산 유물: 보류 창고(무제한)로 자동 생산 (최대 32개 안전 상한)
     if (Array.isArray(def.produces) && def.produces.length && state.storageItems.length < 32) {
       let pickId = def.produces[Math.floor(Math.random() * def.produces.length)];
       if (Array.isArray(def.prodWeights) && def.prodWeights.length === def.produces.length) {
@@ -246,9 +251,6 @@ export function processWaveEndEconomyAndProducers() {
   return { producedNames, piggyInterestTotal };
 }
 
-// ============================================================================
-// 자유 좌표 기반 방향성 석판 버프 링크 계산 (밀착 판정 + 최대 연결 개수 제한)
-// ============================================================================
 function matchesRelicDirectionPx(dirType, dx, dy, rDim, tDim) {
   if (dirType === 'rowR') return dx > 6 && Math.abs(dy) <= Math.max(rDim.h, tDim.h) * 0.65;
   if (dirType === 'rowL') return dx < -6 && Math.abs(dy) <= Math.max(rDim.h, tDim.h) * 0.65;
@@ -394,6 +396,7 @@ export function recalcStats(keepHpRatio = true) {
   const relicAmpMap = new Map();
   links.filter(l => l.kind === 'amp').forEach(l => {
     const rDef = ITEMS_BY_ID[l.from.id];
+    if (!rDef || !rDef.dirBuff || !rDef.dirBuff.ampRelic) return;
     const m = l.from.star === 1 ? 1.0 : (l.from.star === 2 ? 1.45 : 2.0);
     relicAmpMap.set(l.to.uid, (relicAmpMap.get(l.to.uid) || 1) + (rDef.dirBuff.ampRelic - 1) * m);
   });
@@ -421,7 +424,7 @@ export function recalcStats(keepHpRatio = true) {
 // 상점 시스템
 // ============================================================================
 export function getShopSlotCount() {
-  return state.wave <= 4 ? 3 : 4;
+  return 3;
 }
 
 function getTierWeights(wave, luck = 0) {
@@ -435,7 +438,6 @@ function getTierWeights(wave, luck = 0) {
 }
 
 function pickShopPoolItem(forceRarePlus = false) {
-  // 용병 계약서 보유 시 55% 확률로 동료 소환·전직 재료 풀에서 우선 등장
   const hasMerc = [...state.bagItems, ...state.storageItems].some(x => x.id === 'r_merc_contract');
   if (hasMerc && Math.random() < 0.55) {
     const mercPool = [...WEAPONS_LIST, ...RELICS_LIST].filter(x =>
@@ -444,7 +446,7 @@ function pickShopPoolItem(forceRarePlus = false) {
     if (mercPool.length) return mercPool[Math.floor(Math.random() * mercPool.length)];
   }
 
-  const w = getTierWeights(state.wave, state.stats.luck);
+  const w = getTierWeights(state.wave, state.stats.luck || 0);
   if (forceRarePlus) { w.rare += w.common; w.common = 0; }
   const r = Math.random();
   let tier = 'common';
@@ -453,7 +455,7 @@ function pickShopPoolItem(forceRarePlus = false) {
   else if (r < w.common + w.rare + w.unique) tier = 'unique';
   else tier = 'legendary';
 
-  const wantRelic = Math.random() < 0.38;
+  const wantRelic = Math.random() < 0.40;
   const shopFilter = x => x.tier === tier && x.shopPool !== false && !x.evoOnly;
   let pool = (wantRelic ? RELICS_LIST : WEAPONS_LIST).filter(shopFilter);
   if (!pool.length) pool = [...WEAPONS_LIST, ...RELICS_LIST].filter(shopFilter);
@@ -466,6 +468,57 @@ function pickShopPoolItem(forceRarePlus = false) {
   for (const entry of weighted) { pick -= entry.weight; if (pick <= 0) return entry.it; }
   return weighted[0].it;
 }
+
+export function rollShop(isFree = false) {
+  if (!isFree) {
+    if (state.freeRerolls > 0) {
+      state.freeRerolls--;
+    } else {
+      if (state.gold < state.rerollCost) {
+        hooks.showToast(`골드가 부족합니다! (리롤 ${state.rerollCost}G)`);
+        return false;
+      }
+      state.gold -= state.rerollCost;
+      state.rerollCost = Math.min(12, state.rerollCost + 1);
+    }
+    hooks.sfx.hit();
+  }
+
+  const cnt = getShopSlotCount();
+  const nextShop = [];
+  for (let i = 0; i < cnt; i++) {
+    const prev = state.shop[i];
+    if (prev && prev.locked && !prev.sold && ITEMS_BY_ID[prev.id]) {
+      nextShop.push({ ...prev });
+      continue;
+    }
+    state.shopPity = (state.shopPity || 0) + 1;
+    const forceRare = state.shopPity >= 4;
+    if (forceRare) state.shopPity = 0;
+    const picked = pickShopPoolItem(forceRare);
+    if (picked.tier !== 'common') state.shopPity = 0;
+    recordDiscovery(picked.id, false);
+    const baseCost = picked.type === 'weapon' ? TIERS[picked.tier].wCost : TIERS[picked.tier].rCost;
+    nextShop.push({ id: picked.id, cost: baseCost, sold: false, locked: false });
+  }
+  state.shop = nextShop;
+
+  if (!isFree) {
+    savePrepCheckpoint();
+    hooks.renderPrepScreen();
+  }
+  return true;
+}
+
+export function toggleLockShop(idx) {
+  const slot = state.shop[idx];
+  if (!slot || slot.sold) return;
+  slot.locked = !slot.locked;
+  hooks.sfx.hit();
+  savePrepCheckpoint();
+  hooks.renderPrepScreen();
+}
+
 function checkVendingFishRefund(cost) {
   const hasFish = state.bagItems.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'vending_fish');
   if (hasFish && Math.random() < 0.25) {
@@ -516,11 +569,6 @@ function resolveProbResult(evo) {
   return { id: evo.probRes[evo.probRes.length - 1].id, lucky: false };
 }
 
-// ============================================================================
-// 합성 & 진화 (성급 + 연마 레벨 계승 + 확률 부화 지원)
-// ============================================================================
-// 합성 & 진화 (성급 + 연마 레벨 계승)
-// ============================================================================
 export function executeMerge(sourceItem, targetItem) {
   const def = ITEMS_BY_ID[targetItem.id];
   targetItem.star += 1;

@@ -1,5 +1,5 @@
 // ============================================================================
-// js/data.js - 전체 게임 데이터 (49종 무기, 26종 석판, 32종 진화, 인구수·실루엣)
+// js/data.js - 전체 게임 데이터 (무기, 석판, 생산유물, 동료전직, 진화 레시피)
 // ============================================================================
 
 export const GRID_N = 6;
@@ -11,7 +11,7 @@ export const MAX_MYTHICS_PER_RUN = 2;
 export const CD_SCALE = 1.4;
 export const SAVE_KEY = 'pocket_survivor_save_v1';
 
-// 라운드당 1회 구매 가능한 초고가 인구수 증설 비용
+// 라운드당 1회 구매 가능한 인구수 증설 비용
 export function calcPopUpgradeCost(wave) {
   return 16 + wave * 4;
 }
@@ -39,7 +39,6 @@ export function calcItemPopCost(shapeKey, tier) {
   return tier === 'mythic' ? 3 : 2;
 }
 
-// 전투 무기 크기 계산용 셀 형태 정의
 export const SHAPES = {
   '1x1': [[0, 0]],
   '1x2': [[0, 0], [0, 1]],
@@ -117,7 +116,6 @@ export const CHARACTERS = [
   }
 ];
 
-// 49종 무기 실루엣 모양 (커스텀 PNG 도트 비율과 100% 일치)
 const WEAPON_SHAPES = {
   iron_sword:'1x3', w_hand_axe:'1x2', w_wood_bow:'1x2', w_apprentice_staff:'1x2', w_boomerang:'1x2',
   w_wood_club:'1x2', w_pebble:'1x1', w_slingshot:'1x2', w_flint_pistol:'1x2', w_shuriken:'1x1', w_cat_bell:'1x2',
@@ -196,7 +194,15 @@ const WEAPON_TUPLES = [
 
 export const WEAPONS_LIST = WEAPON_TUPLES.map(t => {
   const shape = WEAPON_SHAPES[t[0]] || '1x2';
+  const opts = t[11] || {};
   return {
+    id: t[0], name: t[1], tier: t[2], cls: t[3], elem: t[4], style: t[5],
+    dmg: t[6], cd: Number((t[7] * CD_SCALE).toFixed(2)), rng: t[8],
+    vfx: t[9], col: t[10], ...opts, desc: t[12],
+    shape, popCost: calcItemPopCost(shape, t[2]), type: 'weapon'
+  };
+});
+
 // 26종 방향성 석판 (Relic) + Phase 2 신규 재료·생산·기믹·소환 유물
 const RELIC_2X2_IDS = new Set([
   'r_anvil', 'r_earthshaker', 'r_dragon_scale',
@@ -332,7 +338,6 @@ export const ITEMS_BY_ID = {};
 [...WEAPONS_LIST, ...RELICS_LIST].forEach(it => { ITEMS_BY_ID[it.id] = it; });
 export const TOTAL_CODEX_ITEMS = Object.keys(ITEMS_BY_ID).length;
 
-// 32종 계단식 무기 진화 + Phase 2 창작 기믹·생산·동료 전직 조합표
 export const RECIPES = [
   // 1단계: 일반 → 희귀 (10종)
   { mats:['w_hand_axe', 'r_venom_vial'],           res:'w_battle_axe' },
@@ -359,12 +364,12 @@ export const RECIPES = [
   { mats:['w_fire_staff', 'w_lightning_ring'],     res:'w_ruby_staff' },
 
   // 3단계: 유니크/희귀 → 전설 (7종)
-  { mats:['iron_sword', 'w_steel_spear', 'r_chalice'],         res:'w_excalibur' },
-  { mats:['w_katana', 'w_skull_staff'],                        res:'w_abyss_blade' },
-  { mats:['w_steel_spear', 'w_lightning_ring'],                res:'w_thunder_halberd' },
-  { mats:['greatbow', 'w_storm_fan'],                          res:'w_sky_longbow' },
-  { mats:['w_pump_shotgun', 'w_clock_turret', 'r_gold_gear'],  res:'w_judge_gatling' },
-  { mats:['w_bronze_cannon', 'w_crossbow', 'r_powder_keg'],    res:'w_hwacha' },
+  { mats:['iron_sword', 'w_steel_spear', 'r_chalice'],           res:'w_excalibur' },
+  { mats:['w_katana', 'w_skull_staff'],                          res:'w_abyss_blade' },
+  { mats:['w_steel_spear', 'w_lightning_ring'],                  res:'w_thunder_halberd' },
+  { mats:['greatbow', 'w_storm_fan'],                            res:'w_sky_longbow' },
+  { mats:['w_pump_shotgun', 'w_clock_turret', 'r_gold_gear'],    res:'w_judge_gatling' },
+  { mats:['w_bronze_cannon', 'w_crossbow', 'r_powder_keg'],      res:'w_hwacha' },
   { mats:['w_open_grimoire', 'w_lightning_ring', 'r_observatory'], res:'w_astral_scepter' },
 
   // 4단계: 신화 3재료 대진화 전용 (5종)
@@ -417,7 +422,6 @@ export const ENEMY_TYPES = {
   boss:     { name:'심연의 대마법사', hp:520, spd:36, dmg:15, r:19, gold:15, ranged:true, isBoss:true, frames:['boss_mage'] }
 };
 
-// 두 아이템을 겹쳐 드롭했을 때 2재료/3재료 진화 매칭 검사
 export function evaluateRecipeMatch(itemA, itemB, ownedMythicCount = 0, ownedEntries = []) {
   if (!itemA || !itemB || !ITEMS_BY_ID[itemA.id] || !ITEMS_BY_ID[itemB.id]) return null;
 
@@ -457,7 +461,6 @@ export function evaluateRecipeMatch(itemA, itemB, ownedMythicCount = 0, ownedEnt
   return null;
 }
 
-// 조합표 모달에서 보유 재료 전체로 즉시 제작 가능 여부 탐색
 export function findRecipeMaterials(rec, ownedEntries = [], ownedMythicCount = 0) {
   if (!rec || !ITEMS_BY_ID[rec.res]) return null;
   const resDef = ITEMS_BY_ID[rec.res];

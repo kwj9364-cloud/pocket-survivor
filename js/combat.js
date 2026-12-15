@@ -1,3 +1,7 @@
+// ============================================================================
+// js/combat.js - 전투 엔진 (768x432 캔버스 · 보스 패턴 · 골드 피버 · 동료 AI)
+// ============================================================================
+
 import { MAX_WAVES, ITEMS_BY_ID, ENEMY_TYPES, BIOMES, CHARACTERS, getRotatedCells } from './data.js';
 import { SpriteEngine, VFX_SPRITES, drawSpriteFit } from './sprites.js';
 import {
@@ -38,6 +42,7 @@ export function bindCombatHooks(h) { hooks = { ...hooks, ...h }; }
 
 export function resizeBattleCanvas() {
   const c = $('gameCanvas');
+  if (!c) return;
   c.width = INT_W; c.height = INT_H;
   bCtx = c.getContext('2d');
   bCtx.imageSmoothingEnabled = false;
@@ -108,16 +113,33 @@ function buildWavePlan(wave) {
   };
 }
 
+function calcBoarWarningEnd(e) {
+  const dist = e.chargeDist || 195;
+  const dx = Math.cos(e.chargeAng), dy = Math.sin(e.chargeAng);
+  let maxT = dist;
+  const minX = ARENA_L + e.r, maxX = ARENA_R - e.r;
+  const minY = ARENA_T + e.r, maxY = ARENA_B - e.r;
+  if (dx > 0.001) maxT = Math.min(maxT, (maxX - e.x) / dx);
+  else if (dx < -0.001) maxT = Math.min(maxT, (minX - e.x) / dx);
+  if (dy > 0.001) maxT = Math.min(maxT, (maxY - e.y) / dy);
+  else if (dy < -0.001) maxT = Math.min(maxT, (minY - e.y) / dy);
+  maxT = Math.max(0, maxT);
+  return { x: e.x + dx * maxT, y: e.y + dy * maxT };
+}
+
 export function startWaveBattle() {
   const weapons = getEquippedWeapons();
   const summonItems = state.bagItems.filter(it => ITEMS_BY_ID[it.id]?.allyType);
   if (!weapons.length && !summonItems.length) {
-    hooks.showToast('⚠️ 가방에 무기나 동료를 1개 이상 배치해야 출격할 수 있습니다!');
+    hooks.showToast('⚠️ 진형판에 무기나 동료를 1개 이상 배치해야 출격할 수 있습니다!');
     return;
   }
 
   recalcStats(true);
   state.paused = false;
+  state.player.revived = false;
+  state.player.x = INT_W / 2;
+  state.player.y = (ARENA_T + ARENA_B) / 2;
   $('pauseOverlay').classList.add('hidden');
   state.waveDmgMap = new Map();
 
@@ -137,7 +159,7 @@ export function startWaveBattle() {
   if ($('hudHeroName')) $('hudHeroName').textContent = ch.name;
   if ($('hudHeroIcon')) drawSpriteFit($('hudHeroIcon'), SpriteEngine.getCharSprite(ch.spriteKey));
 
-  // 복사기(r_copier) 연결 대상 추출: 오른쪽에 연결된 무기/동료 1개 복제
+  // 복사기(r_copier) 연결 대상 복제
   const copiedUids = [];
   (state.stats.buffLinks || []).forEach(l => {
     if (ITEMS_BY_ID[l.from.id]?.gimmick === 'copier') copiedUids.push(l.to.uid);
@@ -212,27 +234,13 @@ export function startWaveBattle() {
     enemies: [], projectiles: [], slashes: [], hazards: [], drops: [], floats: [],
     spawnQueue: q, rushTimer: wCfg.rushAt || 0, shrineSpawned: false, shrine: null
   };
-    // 뿔멧돼지 전용 3단계 돌진 상태 (경고선 끝까지 정확히 도달하도록 거리 추적)
-    chargeState: 'chase', chargeCd: 2.0 + Math.random() * 1.5, chargeT: 0, chargeAng: 0, chargeDist: 195, chargeTraveled: 0,
-    // 보스 전용 3대 패턴 & 2페이즈 상태
-    phase2: false, bossPatternT: 1.8, patternIdx: 0, spiralOff: 0
-  });
-}
 
-// 뿔멧돼지 경고선 끝점을 투기장 벽 경계 안으로 정확히 계산
-function calcBoarWarningEnd(e) {
-  const dist = e.chargeDist || 195;
-  const dx = Math.cos(e.chargeAng), dy = Math.sin(e.chargeAng);
-  let maxT = dist;
-  const minX = ARENA_L + e.r, maxX = ARENA_R - e.r;
-  const minY = ARENA_T + e.r, maxY = ARENA_B - e.r;
-  if (dx > 0.001) maxT = Math.min(maxT, (maxX - e.x) / dx);
-  else if (dx < -0.001) maxT = Math.min(maxT, (minX - e.x) / dx);
-  if (dy > 0.001) maxT = Math.min(maxT, (maxY - e.y) / dy);
-  else if (dy < -0.001) maxT = Math.min(maxT, (minY - e.y) / dy);
-  maxT = Math.max(0, maxT);
-  return { x: e.x + dx * maxT, y: e.y + dy * maxT };
-}
+  if (wCfg.boss) {
+    waveState.bossSpawned = true;
+    spawnEnemy(wCfg.boss, { isBoss: true });
+    hooks.sfx.boss();
+    hooks.showToast('👹 보스 출현! 3대 패턴을 피하며 빠르게 처치하면 💰피버 타임 돌입!', 2400);
+  }
 
   hooks.setPhase('BATTLE');
   lastTs = performance.now();
@@ -250,7 +258,6 @@ function spawnFromWaveQueue() {
 function spawnEnemy(typeKey, opts = {}) {
   const { isBoss = false, isElite = false, isGolden = false } = opts;
   const et = ENEMY_TYPES[typeKey] || ENEMY_TYPES.slime;
-  // 지수형 난이도 곡선: 1~5W 완만 상승, 6W부터 1.16^(W-5) 가속
   const wScale = state.wave <= 5
     ? (1 + (state.wave - 1) * 0.26)
     : (2.04 * Math.pow(1.16, state.wave - 5));
@@ -278,9 +285,7 @@ function spawnEnemy(typeKey, opts = {}) {
     burnT: 0, burnDps: 0, burnWid: null,
     poisonT: 0, poisonDps: 0, poisonWid: null,
     chillT: 0, shootT: 1.4 + Math.random(),
-    // 뿔멧돼지 전용 3단계 돌진 상태
-    chargeState: 'chase', chargeCd: 2.0 + Math.random() * 1.5, chargeT: 0, chargeAng: 0,
-    // 보스 전용 3대 패턴 & 2페이즈 상태
+    chargeState: 'chase', chargeCd: 2.0 + Math.random() * 1.5, chargeT: 0, chargeAng: 0, chargeDist: 195, chargeTraveled: 0,
     phase2: false, bossPatternT: 1.8, patternIdx: 0, spiralOff: 0
   });
 }
@@ -294,6 +299,34 @@ function findNearestEnemy(x, y, maxRange = 999) {
   return best;
 }
 
+function onEnemyKilled(e) {
+  state.kills++;
+  waveState.waveKills++;
+  state.saveData.archive.totalKills++;
+
+  if (e.isBoss && !waveState.feverMode) {
+    waveState.feverMode = true;
+    waveState.timer = Math.max(waveState.timer, 7.5);
+    waveState.hazards = [];
+    const bonus = waveState.bossClearBonus || (8 + state.wave);
+    state.gold += bonus;
+    waveState.waveGold += bonus;
+    hooks.sfx.evolve();
+    addFloatText(e.x, e.y - 20, `보스 격파! +${bonus}G`, '#facc15');
+    hooks.showToast(`🎉 보스 토벌! 남은 시간 동안 💰 골드 피버 타임 돌입!`, 2600);
+  }
+
+  const dropCoinChance = (e.isElite || e.isGolden || e.isBoss) ? 1.0 : 0.16;
+  if (Math.random() < dropCoinChance) {
+    const val = Math.max(1, Math.round(e.gold * (1 + state.stats.goldBonus)));
+    waveState.drops.push({ kind: 'coin', x: e.x, y: e.y, val, life: 14 });
+  }
+  if (e.isBoss || Math.random() < 0.025) {
+    const healVal = Math.max(10, Math.round(state.player.maxHp * 0.12));
+    waveState.drops.push({ kind: 'meat', x: e.x + 8, y: e.y, val: healVal, life: 16 });
+  }
+}
+
 function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
   if (!e || e.hp <= 0) return;
   waveState.hitCounter++;
@@ -301,10 +334,9 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
   const hasApproved = hasReaper || state.stats.gimmicks.has('approved');
   const isStampHit = hasApproved && (waveState.hitCounter % 10 === 0);
 
-  let isCrit = isStampHit || Math.random() < critChance;
+  const isCrit = isStampHit || Math.random() < critChance;
   let dmg = Math.max(1, Math.round(rawDmg * (isStampHit ? 3.0 : (isCrit ? state.stats.critDmg : 1))));
 
-  // 저승사자의 손길: 10타 도장 시 HP 25% 이하 일반/엘리트 즉시 처형
   let executed = false;
   if (isStampHit && hasReaper && !e.isBoss && e.hp / e.maxHp <= 0.25) {
     dmg = Math.max(dmg, Math.ceil(e.hp));
@@ -366,7 +398,6 @@ function triggerBossPattern(boss, p) {
   const angToP = Math.atan2(p.y - boss.y, p.x - boss.x);
 
   if (pat === 0) {
-    // 패턴 1: 8방향(2페이즈 12방향) 나선 탄막
     const cnt = boss.phase2 ? 12 : 8;
     boss.spiralOff += 0.35;
     hooks.sfx.shoot();
@@ -381,7 +412,6 @@ function triggerBossPattern(boss, p) {
       });
     }
   } else if (pat === 1) {
-    // 패턴 2: 붉은 원형 저주 장판(메테오) 1.05초 예고 후 폭발
     const zones = boss.phase2 ? 5 : 3;
     hooks.sfx.rush();
     for (let z = 0; z < zones; z++) {
@@ -395,7 +425,6 @@ function triggerBossPattern(boss, p) {
       });
     }
   } else {
-    // 패턴 3: 플레이어 조준 3~5갈래 부채꼴 탄막 + (2페이즈 시 미니언 소환)
     const rays = boss.phase2 ? 5 : 3;
     const spread = boss.phase2 ? 0.65 : 0.42;
     hooks.sfx.shoot();
@@ -520,7 +549,6 @@ function hurtPlayer(rawDmg) {
   addFloatText(state.player.x, state.player.y - 10, `-${dmg}`, '#ef4444');
 
   if (state.player.hp <= 0) {
-    // 피닉스 부활 기믹 (전투당 1회)
     if (!state.player.revived && state.stats.gimmicks.has('phoenix_revive')) {
       state.player.revived = true;
       state.player.hp = Math.round(state.player.maxHp * 0.50);
@@ -543,13 +571,33 @@ function hurtPlayer(rawDmg) {
 
 function finishWave() {
   stopBattleLoop();
-  const clearGold = Math.round((4 + Math.floor(state.wave * 0.8)) * (1 + state.stats.goldBonus));
+  const clearedWave = state.wave;
+  const clearGold = Math.round((4 + Math.floor(clearedWave * 0.8)) * (1 + state.stats.goldBonus));
   state.gold += clearGold;
+
+  const healAmt = Math.round(state.player.maxHp * 0.05) + (state.stats.waveHeal || 0);
+  state.player.hp = Math.min(state.player.maxHp, state.player.hp + healAmt);
+
+  let topKillName = '없음', topKillVal = 0;
+  waveState.weaponKills.forEach((cnt, wid) => {
+    if (cnt > topKillVal && ITEMS_BY_ID[wid]) {
+      topKillVal = cnt;
+      topKillName = ITEMS_BY_ID[wid].name;
+    }
+  });
+
+  if (clearedWave >= MAX_WAVES) {
+    hooks.endGame(true);
+    return;
+  }
+
+  state.wave += 1;
   state.maxPop += 1;
   state.popUpgradedThisRound = false;
   state.rerollCost = Math.max(1, 2 - (state.stats.rerollDisc || 0));
+  const nextIsBoss = (state.wave % 5 === 0);
+  state.pendingMilestone = (clearedWave % 5 === 0);
 
-  // Phase 2: 자가 생산 유물(나무/광맥/닭) & 배부른 돼지저금통 복리 이자 처리
   const prodRes = processWaveEndEconomyAndProducers();
   rollShop(true);
   savePrepCheckpoint();
@@ -588,9 +636,37 @@ function updateBattle(dt) {
   waveState.timer -= dt;
   if (waveState.timer <= 0) { finishWave(); return; }
 
+  const p = state.player;
+  if (p.invuln > 0) p.invuln -= dt;
+  if (p.hasteT > 0) p.hasteT -= dt;
+
+  // 플레이어 이동 (키보드 WASD/방향키 + 모바일 가상 조이스틱)
+  let mx = 0, my = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+  if (joy.active) {
+    const jdx = joy.cx - joy.sx, jdy = joy.cy - joy.sy;
+    if (Math.hypot(jdx, jdy) > 6) {
+      mx = jdx; my = jdy;
+    }
+  }
+  const mLen = Math.hypot(mx, my);
+  if (mLen > 0.01) {
+    mx /= mLen; my /= mLen;
+    const moveSpd = p.spd * 1.35 * (p.hasteT > 0 ? 1.25 : 1.0);
+    p.x = clamp(p.x + mx * moveSpd * dt, ARENA_L + 12, ARENA_R - 12);
+    p.y = clamp(p.y + my * moveSpd * dt, ARENA_T + 12, ARENA_B - 12);
+    if (Math.abs(mx) > 0.1) p.facing = mx >= 0 ? 1 : -1;
+    p.moving = true;
+    p.walkT += dt * 11;
+  } else {
+    p.moving = false;
+  }
+
   const wCfg = buildWavePlan(state.wave);
   if (waveState.feverMode) {
-    // 💰 피버 타임: 황금 슬라임/고블린 고속 스폰
     waveState.feverSpawnAcc += dt;
     while (waveState.feverSpawnAcc >= 0.42 && waveState.enemies.length < 28) {
       waveState.feverSpawnAcc -= 0.42;
@@ -614,10 +690,7 @@ function updateBattle(dt) {
       waveState.shrine = {
         x: clamp(INT_W * (0.25 + Math.random() * 0.50), ARENA_L + 60, ARENA_R - 60),
         y: clamp((ARENA_T + ARENA_B) * 0.5 + (Math.random() - 0.5) * 140, ARENA_T + 50, ARENA_B - 50),
-        r: 36,
-        progress: 0,
-        reqTime: 2.5,
-        captured: false
+        r: 36, progress: 0, reqTime: 2.5, captured: false
       };
       hooks.showToast('🗿 투기장에 고대 성소가 출현! 원 안에서 2.5초 버티면 보상!');
     }
@@ -630,11 +703,33 @@ function updateBattle(dt) {
     }
   }
 
-  const p = state.player;
-  if (p.invuln > 0) p.invuln -= dt;
-  if (p.hasteT > 0) p.hasteT -= dt;
+  if (waveState.shrine && !waveState.shrine.captured) {
+    const sh = waveState.shrine;
+    if (Math.hypot(p.x - sh.x, p.y - sh.y) <= sh.r + 8) {
+      sh.progress += dt;
+      if (sh.progress >= sh.reqTime) completeShrineCapture(sh);
+    } else {
+      sh.progress = Math.max(0, sh.progress - dt * 0.35);
+    }
+  }
 
-  // 위장약 광기 버프: 매초 체력 -1 (최소 1 유지)
+  for (let i = waveState.hazards.length - 1; i >= 0; i--) {
+    const hz = waveState.hazards[i];
+    if (!hz.exploded) {
+      hz.delay -= dt;
+      if (hz.delay <= 0) {
+        hz.exploded = true;
+        hz.fadeT = 0.24;
+        shakeT = 0.18; shakeMag = 2.6;
+        hooks.sfx.hit();
+        if (Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.r) hurtPlayer(hz.dmg);
+      }
+    } else {
+      hz.fadeT -= dt;
+      if (hz.fadeT <= 0) waveState.hazards.splice(i, 1);
+    }
+  }
+
   if (state.stats.gimmicks.has('stomach_med')) {
     waveState.stomachDrainAcc += dt;
     if (waveState.stomachDrainAcc >= 1.0) {
@@ -642,7 +737,6 @@ function updateBattle(dt) {
       if (p.hp > 1) p.hp -= 1;
     }
   }
-  // 사형선고 / 저승사자의 손길: 잃은 체력 비율에 비례해 쿨타임 가속
   const hasDeathHaste = state.stats.gimmicks.has('death_sentence') || state.stats.gimmicks.has('reaper_touch');
   const lowHpMult = hasDeathHaste ? (1 + (1 - clamp(p.hp / p.maxHp, 0, 1)) * 0.65) : 1.0;
 
@@ -652,7 +746,6 @@ function updateBattle(dt) {
     if (rw.cdTimer <= 0) fireWeapon(rw);
   });
 
-  // Phase 2: 동료 소환수 AI 업데이트
   waveState.allies.forEach((al, idx) => {
     al.animT += dt * 7;
     al.cdTimer -= dt;
@@ -720,10 +813,9 @@ function updateBattle(dt) {
     }
   });
 
-  // 블랙홀 기믹: 주변 적을 플레이어 위성 궤도 쪽으로 서서히 끌어당김
   const hasBlackhole = state.stats.gimmicks.has('blackhole');
-
   let bossRef = null;
+
   for (let i = waveState.enemies.length - 1; i >= 0; i--) {
     const e = waveState.enemies[i];
     if (e.hp <= 0) { waveState.enemies.splice(i, 1); continue; }
@@ -731,8 +823,16 @@ function updateBattle(dt) {
     e.animT += dt * 6;
     if (e.hitFlash > 0) e.hitFlash -= dt;
     if (e.chillT > 0) e.chillT -= dt;
-    if (e.burnT > 0) { e.burnT -= dt; e.hp -= e.burnDps * dt; recordDamage(e.burnWid, e.burnDps * dt, e.hp <= 0); if (e.hp <= 0) { onEnemyKilled(e); waveState.enemies.splice(i, 1); continue; } }
-    if (e.poisonT > 0) { e.poisonT -= dt; e.hp -= e.poisonDps * dt; recordDamage(e.poisonWid, e.poisonDps * dt, e.hp <= 0); if (e.hp <= 0) { onEnemyKilled(e); waveState.enemies.splice(i, 1); continue; } }
+    if (e.burnT > 0) {
+      e.burnT -= dt; e.hp -= e.burnDps * dt;
+      recordDamage(e.burnWid, e.burnDps * dt, e.hp <= 0);
+      if (e.hp <= 0) { onEnemyKilled(e); waveState.enemies.splice(i, 1); continue; }
+    }
+    if (e.poisonT > 0) {
+      e.poisonT -= dt; e.hp -= e.poisonDps * dt;
+      recordDamage(e.poisonWid, e.poisonDps * dt, e.hp <= 0);
+      if (e.hp <= 0) { onEnemyKilled(e); waveState.enemies.splice(i, 1); continue; }
+    }
 
     const ang = Math.atan2(p.y - e.y, p.x - e.x);
     const spdMult = e.chillT > 0 ? 0.58 : 1.0;
@@ -744,7 +844,6 @@ function updateBattle(dt) {
     }
 
     if (e.isBoss) {
-      // 보스 2페이즈 각성 체크 (HP 50% 이하)
       if (!e.phase2 && e.hp <= e.maxHp * 0.5) {
         e.phase2 = true;
         e.spd *= 1.25;
@@ -756,7 +855,6 @@ function updateBattle(dt) {
           spawnEnemy(state.wave >= 10 ? 'goblin' : 'bat');
         }
       }
-      // 보스 이동 (적정 거리 유지하며 압박)
       const moveFactor = dist > 110 ? 1.0 : 0.45;
       e.x = clamp(e.x + Math.cos(ang) * e.spd * spdMult * moveFactor * dt, ARENA_L + e.r, ARENA_R - e.r);
       e.y = clamp(e.y + Math.sin(ang) * e.spd * spdMult * moveFactor * dt, ARENA_T + e.r, ARENA_B - e.r);
@@ -787,7 +885,6 @@ function updateBattle(dt) {
           hooks.sfx.rush();
         }
       } else if (e.chargeState === 'dash') {
-        // 경고선 길이(195px) 끝까지 또는 벽에 닿을 때까지 정확히 돌진
         const dashSpd = Math.max(360, e.spd * 5.2) * spdMult;
         const step = Math.min(dashSpd * dt, Math.max(0, (e.chargeDist || 195) - e.chargeTraveled));
         const nx = e.x + Math.cos(e.chargeAng) * step;
@@ -831,7 +928,6 @@ function updateBattle(dt) {
     if (pr.life <= 0) { waveState.projectiles.splice(i, 1); continue; }
 
     if (pr.orbit && !pr.enemyProj) {
-      // 고장난 나침반 / 블랙홀: 플레이어 주위를 빙빙 도는 위성 탄막
       pr.orbitAng += 5.0 * dt;
       pr.x = p.x + Math.cos(pr.orbitAng) * (pr.orbitR || 68);
       pr.y = p.y + Math.sin(pr.orbitAng) * (pr.orbitR || 68);
@@ -859,18 +955,6 @@ function updateBattle(dt) {
       if (pr.x < ARENA_L - 18 || pr.x > ARENA_R + 18 || pr.y < ARENA_T - 18 || pr.y > ARENA_B + 18) {
         if (!pr.boomerang) { waveState.projectiles.splice(i, 1); continue; }
       }
-    }
-    if (pr.boomerang) {
-      pr.returnT -= dt;
-      if (pr.returnT <= 0) {
-        const ang = Math.atan2(p.y - pr.y, p.x - pr.x);
-        pr.vx = Math.cos(ang) * 290; pr.vy = Math.sin(ang) * 290;
-        if (Math.hypot(p.x - pr.x, p.y - pr.y) < 16) { waveState.projectiles.splice(i, 1); continue; }
-      }
-    }
-    pr.x += pr.vx * dt; pr.y += pr.vy * dt;
-    if (pr.x < ARENA_L - 18 || pr.x > ARENA_R + 18 || pr.y < ARENA_T - 18 || pr.y > ARENA_B + 18) {
-      if (!pr.boomerang) { waveState.projectiles.splice(i, 1); continue; }
     }
 
     if (pr.enemyProj) {
@@ -971,7 +1055,6 @@ function renderBattle() {
     g.fillRect(ARENA_L, ARENA_T, ARENA_R - ARENA_L, ARENA_B - ARENA_T);
   }
 
-  // 보스 저주 장판(메테오) 렌더링
   waveState.hazards.forEach(hz => {
     g.save();
     if (!hz.exploded) {
@@ -1056,7 +1139,6 @@ function renderBattle() {
     if (e.hitFlash > 0) spr = SpriteEngine.getWhiteSilhouette(spr);
     const sz = e.isBoss ? 48 : (e.isElite ? 30 : 22);
 
-    // 엘리트/황금/보스 2페이즈 오라
     if (e.isElite || e.isGolden || (e.isBoss && e.phase2)) {
       g.save();
       g.beginPath();
@@ -1102,7 +1184,18 @@ function renderBattle() {
       g.fillText('!', Math.round(e.x) + 1, Math.round(e.y - sz / 2 - 7));
       g.fillStyle = '#fde047';
       g.fillText('!', Math.round(e.x), Math.round(e.y - sz / 2 - 8));
-  // Phase 2: 아군 동료 소환수 렌더링
+    }
+
+    if (!e.isBoss && (e.isElite || e.hp < e.maxHp)) {
+      const bw = e.isElite ? 28 : 20;
+      g.fillStyle = '#120d0b';
+      g.fillRect(Math.round(e.x - bw / 2), Math.round(e.y + sz / 2 + 2), bw, 3);
+      g.fillStyle = e.isElite ? '#f59e0b' : '#ef4444';
+      g.fillRect(Math.round(e.x - bw / 2), Math.round(e.y + sz / 2 + 2), Math.max(1, Math.round(bw * clamp(e.hp / e.maxHp, 0, 1))), 3);
+    }
+  });
+
+  // 아군 동료 소환수 렌더링
   waveState.allies.forEach(al => {
     const spr = SpriteEngine.getItemSprite(al.id);
     const bob = Math.sin(al.animT) * 1.8;
