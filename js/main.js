@@ -5,7 +5,8 @@ import {
 } from './data.js';
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
-  state, bindBagShopHooks, clamp, getEquippedWeapons, getUsedPop, getOwnedMythicCount,
+  state, MAX_FORGE_LV, calcForgeCost, forgeSelectedWeapon,
+  bindBagShopHooks, clamp, getEquippedWeapons, getUsedPop, getOwnedMythicCount,
   grantItemToBagOrStorage, getAllOwnedEntries, craftRecipeFromModal, buyPopUpgrade,
   findFreeBoardSpot, makeItem, loadSaveData, persistSave, savePrepCheckpoint,
   recalcStats, getShopSlotCount, rollShop, buyShopItem, cancelActiveDrag,
@@ -149,7 +150,7 @@ function openWaveClearModal() {
     <div>• ❤️ 체력 회복량: <b class="text-emerald-800">+${rep.healTotal} HP</b></div>
     <div>• 💀 처치 수: <b>${rep.kills}마리</b> (최다 처치: ${rep.topKillName} ${rep.topKillVal}킬)</div>
     <div>• 👥 최대 인구수 자동 증가: <b class="text-emerald-800">+1 (현재 최대 ${state.maxPop})</b></div>
-    <div class="pt-1 border-t border-[#a89476] font-bold text-[#7a4b1e]">👉 다음 웨이브(W${rep.clearedWave + 1}): ${rep.nextIsBoss ? '⚠️ 보스 출현 구간!' : '일반 투기장'}</div>
+    <div class="pt-1 border-t border-[#a89476] font-bold text-[#7a4b1e]">👉 다음 웨이브(W${rep.clearedWave + 1}): ${rep.nextIsBoss ? '⚠️ 보스 출현 구간! (패턴 주의)' : '일반 투기장'}</div>
   `;
   $('waveClearModal').classList.remove('hidden');
 }
@@ -170,7 +171,7 @@ function openMilestoneModal() {
     },
     {
       title: '🪙 보너스 골드 +8G',
-      desc: '즉시 상점에서 장비를 구매하거나 인구수 증설에 보탤 8G를 획득합니다.',
+      desc: '즉시 상점에서 장비를 구매하거나 대장간 연마에 보탤 8G를 획득합니다.',
       apply: () => { state.gold += 8; sfx.coin(); showToast('🪙 보너스 +8G 획득!'); }
     },
     {
@@ -243,13 +244,12 @@ function renderFreeBoardTokens(containerId, list, boardKind, selObj, mythicCnt, 
 
     token.appendChild(body);
 
-    // 좌상단 별급 & 걸작/명작 표기
+    const fTxt = it.forgeLv > 0 ? `+${it.forgeLv}` : '';
     const st = document.createElement('span');
     st.className = 'absolute -top-1.5 -left-1 text-[8px] font-bold text-[#b45309] bg-[#f5ecda] border border-[#1a1412] px-0.5 pointer-events-none';
-    st.textContent = `${'★'.repeat(it.star)}${it.evoTier === 2 ? '👑' : (it.evoTier === 1 ? '🔨' : '')}`;
+    st.textContent = `${'★'.repeat(it.star)}${it.evoTier === 2 ? '👑' : (it.evoTier === 1 ? '🔨' : '')}${fTxt}`;
     token.appendChild(st);
 
-    // 우하단 인구수 코스트 (석판은 방향 기호도 함께 표시)
     const costB = document.createElement('span');
     costB.className = `absolute -bottom-1.5 -right-1 text-[8px] font-bold px-0.5 border border-[#1a1412] pointer-events-none ${def.type === 'relic' ? 'bg-cyan-200 text-cyan-950' : 'bg-[#2a211c] text-[#f5b942]'}`;
     costB.textContent = def.type === 'relic' ? `${def.dirSym}${def.popCost}` : `👥${def.popCost}`;
@@ -288,7 +288,6 @@ function renderPrepScreen() {
   if ($('storageHeaderLabel')) $('storageHeaderLabel').textContent = `🎒 보류 창고 (${state.storageItems.length}개 보관)`;
   $('statSummary').textContent = `무기 ${getEquippedWeapons().length} · 공+${Math.round(state.stats.dmgPct*100)}% · 공속+${Math.round(state.stats.cdrPct*100)}%`;
 
-  // 라운드당 1회 초고가 인구수 증설 버튼
   const popBtn = $('expandPopBtn');
   if (popBtn) {
     const popCost = calcPopUpgradeCost(state.wave);
@@ -344,7 +343,6 @@ function renderPrepScreen() {
     });
   }
 
-  // 방향성 석판 SVG 버프선 렌더링
   const svg = $('buffLinesSvg');
   const buffedUids = new Set();
   if (svg) {
@@ -370,9 +368,27 @@ function renderPrepScreen() {
   renderFreeBoardTokens('arenaTokens', state.bagItems, 'bag', selObj, mythicCnt, ownedEntries, buffedUids);
   renderFreeBoardTokens('storageTokens', state.storageItems, 'storage', selObj, mythicCnt, ownedEntries, new Set());
 
-  const rotBtn = $('rotateBtn'), sellBtn = $('sellSelectedBtn');
+  const rotBtn = $('rotateBtn'), sellBtn = $('sellSelectedBtn'), forgeBtn = $('forgeWeaponBtn');
   const canRot = (state.drag && state.drag.active) || (state.selection && (state.selection.kind === 'bag' || state.selection.kind === 'storage') && selObj && ITEMS_BY_ID[selObj.id]?.shape !== '1x1');
   rotBtn.disabled = !canRot;
+
+  // 대장간 연마 버튼 상태 업데이트
+  if (forgeBtn) {
+    if (selObj && !selObj.isShop && ITEMS_BY_ID[selObj.id]?.type === 'weapon') {
+      const fLv = selObj.forgeLv || 0;
+      if (fLv >= MAX_FORGE_LV) {
+        forgeBtn.disabled = true;
+        forgeBtn.textContent = `🔨MAX(+${MAX_FORGE_LV})`;
+      } else {
+        const fCost = calcForgeCost(fLv);
+        forgeBtn.disabled = state.gold < fCost;
+        forgeBtn.textContent = `🔨연마 ${fCost}G`;
+      }
+    } else {
+      forgeBtn.disabled = true;
+      forgeBtn.textContent = '🔨연마';
+    }
+  }
 
   if (selObj && !selObj.isShop && ITEMS_BY_ID[selObj.id]) {
     const def = ITEMS_BY_ID[selObj.id];
@@ -476,15 +492,19 @@ function renderInspector(it) {
 
   const info = document.createElement('div'); info.className = 'flex-1 min-w-0';
   let statLine = '';
+  const fLv = it.forgeLv || 0;
   if (def.type === 'weapon') {
     const sb = it.uid ? state.stats.slotBuffs.get(it.uid) : null;
     const mult = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
     const evoMult = it.evoTier === 2 ? 1.30 : (it.evoTier === 1 ? 1.15 : 1.0);
-    const baseD = Math.round(def.dmg * mult * evoMult);
+    const forgeMult = 1 + fLv * 0.12;
+    const baseD = Math.round(def.dmg * mult * evoMult * forgeMult);
+    const effCd = Number(Math.max(0.16, def.cd * (1 - fLv * 0.04)).toFixed(2));
     const evoTag = it.evoTier === 2 ? ' <span class="text-rose-700">[👑명작+30%]</span>' : (it.evoTier === 1 ? ' <span class="text-purple-700">[🔨걸작+15%]</span>' : '');
+    const forgeTag = fLv > 0 ? ` <span class="text-amber-700">[🔥연마+${fLv}]</span>` : '';
     const buffTxt = sb && (sb.dmgPct || sb.cdrPct || sb.crit || sb.bonusProj)
       ? ` <span class="text-cyan-800">(+${Math.round(sb.dmgPct*100)}%공/+${Math.round(sb.cdrPct*100)}%속)</span>` : '';
-    statLine = `👥인구수 ${def.popCost} · 공 ${baseD} · 쿨 ${def.cd}s · ${def.cls}${def.elem ? '/' + def.elem : ''}${evoTag}${buffTxt}`;
+    statLine = `👥${def.popCost} · 공 ${baseD} · 쿨 ${effCd}s · ${def.cls}${def.elem ? '/' + def.elem : ''}${evoTag}${forgeTag}${buffTxt}`;
   } else {
     const rm = it.star === 1 ? '1.0x' : (it.star === 2 ? '1.65x' : '2.4x');
     const linked = (it.uid && state.stats.relicLinkCounts) ? (state.stats.relicLinkCounts.get(it.uid) || 0) : 0;
@@ -493,7 +513,7 @@ function renderInspector(it) {
   }
   info.innerHTML = `
     <div class="flex items-center gap-1">
-      <span class="text-[11px] font-bold ellipsis">${def.name} ${it.star ? '★'.repeat(it.star) : ''}</span>
+      <span class="text-[11px] font-bold ellipsis">${def.name} ${it.star ? '★'.repeat(it.star) : ''}${fLv > 0 ? ` +${fLv}` : ''}</span>
       <span class="text-[8.5px] font-bold px-1 shrink-0 ${tm.badge}">${tm.name}</span>
     </div>
     <div class="text-[9.5px] font-bold text-[#7a4b1e] ellipsis">${statLine}</div>
@@ -651,8 +671,8 @@ function continueRun() {
   state.maxPop = cp.maxPop ?? START_POP;
   state.popUpgradedThisRound = Boolean(cp.popUpgradedThisRound);
   state.permDmgBonus = cp.permDmgBonus ?? 0;
-  state.bagItems = (cp.bagItems || []).filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.xPct ?? 50, it.yPct ?? 50, it.rot || 0, it.evoTier || 0));
-  state.storageItems = (cp.storageItems || []).filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.xPct ?? 50, it.yPct ?? 50, it.rot || 0, it.evoTier || 0));
+  state.bagItems = (cp.bagItems || []).filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.xPct ?? 50, it.yPct ?? 50, it.rot || 0, it.evoTier || 0, it.forgeLv || 0));
+  state.storageItems = (cp.storageItems || []).filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.xPct ?? 50, it.yPct ?? 50, it.rot || 0, it.evoTier || 0, it.forgeLv || 0));
   state.shop = Array.isArray(cp.shop) && cp.shop.length ? cp.shop : [];
   if (!state.shop.length) rollShop(false);
   state.player = { x:192, y:116, vx:0, vy:0, hp:cp.hp ?? ch.hp, maxHp:ch.hp, spd:ch.spd, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false };
@@ -728,6 +748,7 @@ $('continueRunBtn').onclick = continueRun;
 $('restartBtn').onclick = () => { $('endOverlay').classList.add('hidden'); setPhase('TITLE'); };
 $('nextWaveBtn').onclick = startWaveBattle;
 $('rotateBtn').onclick = rotateSelectedItem;
+if ($('forgeWeaponBtn')) $('forgeWeaponBtn').onclick = forgeSelectedWeapon;
 if ($('expandPopBtn')) $('expandPopBtn').onclick = buyPopUpgrade;
 $('closeWaveClearBtn').onclick = () => {
   $('waveClearModal').classList.add('hidden');
@@ -757,7 +778,6 @@ $('rerollBtn').onclick = () => {
   if (state.wave < 4) { showToast('🔒 웨이브 4부터 리롤이 해금됩니다!'); return; }
   if (state.gold < state.rerollCost) { showToast(`골드 부족 (필요 ${state.rerollCost}G)`); return; }
   state.gold -= state.rerollCost;
-  // 리롤 비용 상한 해제: 한 웨이브 내 리롤할수록 계속 증가 (다음 웨이브 시작 시 2G로 초기화)
   state.rerollCost += (state.rerollCost < 4 ? 1 : 2);
   rollShop(true); sfx.hit(); savePrepCheckpoint(); renderPrepScreen();
 };

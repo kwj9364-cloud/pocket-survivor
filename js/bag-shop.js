@@ -7,6 +7,11 @@ import { SpriteEngine } from './sprites.js';
 
 const $ = id => document.getElementById(id);
 
+export const MAX_FORGE_LV = 5;
+export function calcForgeCost(forgeLv = 0) {
+  return 8 + forgeLv * 6;
+}
+
 export const state = {
   phase: 'TITLE',
   paused: false,
@@ -24,8 +29,8 @@ export const state = {
   lastWaveReport: null,
   pendingMilestone: false,
   pendingWaveClearModal: false,
-  bagItems: [],      // 전투 진형판 아이템: { uid, id, star, rot, evoTier, xPct, yPct }
-  storageItems: [],  // 보류 창고 아이템 (인구수 무제한): { uid, id, star, rot, evoTier, xPct, yPct }
+  bagItems: [],      // 전투 진형판 아이템: { uid, id, star, rot, evoTier, forgeLv, xPct, yPct }
+  storageItems: [],  // 보류 창고 아이템 (인구수 무제한): { uid, id, star, rot, evoTier, forgeLv, xPct, yPct }
   shop: [],
   selection: null,   // { kind:'bag'|'storage'|'shop', uid?, idx? }
   drag: null,
@@ -74,12 +79,11 @@ export function recordDiscovery(id, isUsed = false) {
   }
 }
 
-export function makeItem(id, star = 1, xPct = 50, yPct = 50, rot = 0, evoTier = 0) {
+export function makeItem(id, star = 1, xPct = 50, yPct = 50, rot = 0, evoTier = 0, forgeLv = 0) {
   recordDiscovery(id, true);
-  return { uid: state.nextUid++, id, star, rot, evoTier, xPct, yPct };
+  return { uid: state.nextUid++, id, star, rot, evoTier, forgeLv: Math.max(0, Math.min(MAX_FORGE_LV, forgeLv || 0)), xPct, yPct };
 }
 
-// 보드 위에서 기존 아이템들과 겹치지 않는 깨끗한 배치 좌표 탐색
 export function findFreeBoardSpot(boardKind = 'bag', itemId = 'iron_sword', rot = 0) {
   const list = boardKind === 'bag' ? state.bagItems : state.storageItems;
   const cols = [16, 30, 44, 58, 72, 85];
@@ -96,15 +100,15 @@ export function findFreeBoardSpot(boardKind = 'bag', itemId = 'iron_sword', rot 
   };
 }
 
-export function grantItemToBagOrStorage(itemId, star = 1, evoTier = 0) {
+export function grantItemToBagOrStorage(itemId, star = 1, evoTier = 0, forgeLv = 0) {
   const def = ITEMS_BY_ID[itemId];
   if (!def) return false;
   if (getUsedPop() + (def.popCost || 1) <= state.maxPop) {
     const spot = findFreeBoardSpot('bag', itemId, 0);
-    state.bagItems.push(makeItem(itemId, star, spot.xPct, spot.yPct, 0, evoTier));
+    state.bagItems.push(makeItem(itemId, star, spot.xPct, spot.yPct, 0, evoTier, forgeLv));
   } else {
     const spot = findFreeBoardSpot('storage', itemId, 0);
-    state.storageItems.push(makeItem(itemId, star, spot.xPct, spot.yPct, 0, evoTier));
+    state.storageItems.push(makeItem(itemId, star, spot.xPct, spot.yPct, 0, evoTier, forgeLv));
   }
   return true;
 }
@@ -130,6 +134,37 @@ export function buyPopUpgrade() {
   return true;
 }
 
+// 대장간 무기 연마 (+1당 공 +12%, 공속 +4%, 최대 +5)
+export function forgeSelectedWeapon() {
+  if (state.phase !== 'PREP' || !state.selection) return false;
+  const list = state.selection.kind === 'bag' ? state.bagItems : (state.selection.kind === 'storage' ? state.storageItems : null);
+  if (!list) return false;
+  const it = list.find(x => x.uid === state.selection.uid);
+  const def = it ? ITEMS_BY_ID[it.id] : null;
+  if (!it || !def || def.type !== 'weapon') {
+    hooks.showToast('🔨 무기만 대장간 연마가 가능합니다!');
+    return false;
+  }
+  const curLv = it.forgeLv || 0;
+  if (curLv >= MAX_FORGE_LV) {
+    hooks.showToast(`🔨 [${def.name}]은(는) 이미 최고 연마(+${MAX_FORGE_LV}) 상태입니다!`);
+    return false;
+  }
+  const cost = calcForgeCost(curLv);
+  if (state.gold < cost) {
+    hooks.showToast(`골드 부족! (연마 비용 ${cost}G)`);
+    return false;
+  }
+  state.gold -= cost;
+  it.forgeLv = curLv + 1;
+  hooks.sfx.evolve();
+  hooks.triggerGoldFlash(`🔨 [${def.name} +${it.forgeLv}] 연마 성공! (공 +12% · 공속 +4%)`);
+  recalcStats(true);
+  savePrepCheckpoint();
+  hooks.renderPrepScreen();
+  return true;
+}
+
 export function loadSaveData() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -144,7 +179,6 @@ export function loadSaveData() {
           usedCounts: p.archive.usedCounts || {}
         };
       }
-      // 자유배치 체크포인트만 호환 로드
       if (p.checkpoint && p.checkpoint.freeMode === true) {
         state.saveData.checkpoint = p.checkpoint;
       } else {
@@ -166,8 +200,8 @@ export function savePrepCheckpoint() {
     shopPity: state.shopPity, maxPop: state.maxPop,
     popUpgradedThisRound: state.popUpgradedThisRound,
     permDmgBonus: state.permDmgBonus, hp: state.player.hp,
-    bagItems: state.bagItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, xPct:it.xPct, yPct:it.yPct })),
-    storageItems: state.storageItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, xPct:it.xPct, yPct:it.yPct })),
+    bagItems: state.bagItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, forgeLv:it.forgeLv || 0, xPct:it.xPct, yPct:it.yPct })),
+    storageItems: state.storageItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, forgeLv:it.forgeLv || 0, xPct:it.xPct, yPct:it.yPct })),
     shop: state.shop.map(s => ({ ...s }))
   };
   persistSave();
@@ -177,11 +211,9 @@ export function savePrepCheckpoint() {
 // 자유 좌표 기반 방향성 석판 버프 링크 계산 (밀착 판정 + 최대 연결 개수 제한)
 // ============================================================================
 function matchesRelicDirectionPx(dirType, dx, dy, rDim, tDim) {
-  // → / ← 한 줄 석판은 같은 수평선상 거리 순으로 연결 (→ 1개, →→/←← 2개)
   if (dirType === 'rowR') return dx > 6 && Math.abs(dy) <= Math.max(rDim.h, tDim.h) * 0.65;
   if (dirType === 'rowL') return dx < -6 && Math.abs(dy) <= Math.max(rDim.h, tDim.h) * 0.65;
 
-  // 나머지 석판은 테두리가 서로 딱 붙었을 때(자석 밀착, 여백 14px 이내)만 적용
   const gapX = Math.max(0, Math.abs(dx) - (rDim.w + tDim.w) / 2);
   const gapY = Math.max(0, Math.abs(dy) - (rDim.h + tDim.h) / 2);
   const edgeDist = Math.hypot(gapX, gapY);
@@ -431,12 +463,13 @@ export function buyShopItem(idx) {
 }
 
 // ============================================================================
-// 합성 & 진화
+// 합성 & 진화 (성급 + 연마 레벨 계승)
 // ============================================================================
 export function executeMerge(sourceItem, targetItem) {
   const def = ITEMS_BY_ID[targetItem.id];
   targetItem.star += 1;
   targetItem.evoTier = Math.max(targetItem.evoTier || 0, sourceItem?.evoTier || 0);
+  targetItem.forgeLv = Math.max(targetItem.forgeLv || 0, sourceItem?.forgeLv || 0);
   hooks.sfx.merge();
   hooks.triggerGoldFlash(`⭐ ${def.name} ★${targetItem.star} 등급업!`);
 }
@@ -447,16 +480,22 @@ function consumeOwnedEntry(entry) {
   else if (entry.kind === 'storage') state.storageItems = state.storageItems.filter(x => x.uid !== entry.uid);
 }
 
-export function executeEvolutionOnBoard(targetBoardKind, targetItem, evo) {
+export function executeEvolutionOnBoard(targetBoardKind, targetItem, evo, sourceItem = null) {
   const resDef = ITEMS_BY_ID[evo.id];
   const oldX = targetItem.xPct, oldY = targetItem.yPct, oldRot = targetItem.rot || 0;
+  const inheritedForge = Math.max(
+    targetItem.forgeLv || 0,
+    sourceItem?.forgeLv || 0,
+    evo.thirdEntry?.item?.forgeLv || 0
+  );
+
   if (targetBoardKind === 'bag') state.bagItems = state.bagItems.filter(x => x.uid !== targetItem.uid);
   else state.storageItems = state.storageItems.filter(x => x.uid !== targetItem.uid);
   if (evo.thirdEntry) consumeOwnedEntry(evo.thirdEntry);
 
   const star = evo.inheritedStar || 1;
   const evoTier = evo.evoTier || 1;
-  const created = makeItem(evo.id, star, oldX, oldY, oldRot, evoTier);
+  const created = makeItem(evo.id, star, oldX, oldY, oldRot, evoTier, resDef.type === 'weapon' ? inheritedForge : 0);
 
   if (targetBoardKind === 'bag' && getUsedPop() + (resDef.popCost || 1) <= state.maxPop) {
     state.bagItems.push(created);
@@ -470,7 +509,7 @@ export function executeEvolutionOnBoard(targetBoardKind, targetItem, evo) {
 
   hooks.sfx.evolve();
   const prefix = resDef.tier === 'mythic' ? '👑 신화 명작!' : (evoTier >= 2 ? '👑 3재료 명작!' : '🔨 2재료 걸작!');
-  hooks.triggerGoldFlash(`${prefix} [${resDef.name} ★${star}] 완성!`);
+  hooks.triggerGoldFlash(`${prefix} [${resDef.name} ★${star}${created.forgeLv ? ` +${created.forgeLv}` : ''}] 완성!`);
 }
 
 export function craftRecipeFromModal(recipeIdx) {
@@ -482,27 +521,30 @@ export function craftRecipeFromModal(recipeIdx) {
     return false;
   }
   let anchor = null;
+  let inheritedForge = 0;
   match.used.forEach(u => {
     if (!anchor && u.kind === 'bag') anchor = { xPct: u.item.xPct, yPct: u.item.yPct, rot: u.item.rot || 0 };
+    inheritedForge = Math.max(inheritedForge, u.item.forgeLv || 0);
     consumeOwnedEntry(u);
   });
 
   const resDef = ITEMS_BY_ID[match.id];
+  const fLv = resDef.type === 'weapon' ? inheritedForge : 0;
   if (getUsedPop() + (resDef.popCost || 1) <= state.maxPop) {
     const pos = anchor || findFreeBoardSpot('bag', match.id, 0);
-    const created = makeItem(match.id, match.inheritedStar, pos.xPct, pos.yPct, pos.rot || 0, match.evoTier);
+    const created = makeItem(match.id, match.inheritedStar, pos.xPct, pos.yPct, pos.rot || 0, match.evoTier, fLv);
     state.bagItems.push(created);
     state.selection = { kind:'bag', uid:created.uid };
   } else {
     const pos = findFreeBoardSpot('storage', match.id, 0);
-    const created = makeItem(match.id, match.inheritedStar, pos.xPct, pos.yPct, 0, match.evoTier);
+    const created = makeItem(match.id, match.inheritedStar, pos.xPct, pos.yPct, 0, match.evoTier, fLv);
     state.storageItems.push(created);
     state.selection = { kind:'storage', uid:created.uid };
   }
 
   hooks.sfx.evolve();
   const prefix = match.isMythic ? '👑 신화 명작!' : (match.evoTier >= 2 ? '👑 3재료 명작!' : '🔨 2재료 걸작!');
-  hooks.triggerGoldFlash(`${prefix} [${resDef.name} ★${match.inheritedStar}] 완성!`);
+  hooks.triggerGoldFlash(`${prefix} [${resDef.name} ★${match.inheritedStar}${fLv ? ` +${fLv}` : ''}] 완성!`);
   recalcStats(true);
   savePrepCheckpoint();
   hooks.renderPrepScreen();
@@ -595,7 +637,6 @@ export function renderDragGhost() {
   ghost.appendChild(box);
 }
 
-// 보드 좌표 계산 + 자석 밀착 스냅(🧲) + 겹침 타겟(합성/진화) 판정
 function computeBoardSnap(boardEl, list, clientX, clientY, item, rot, ignoreUid) {
   const rect = boardEl.getBoundingClientRect();
   const def = ITEMS_BY_ID[item.id];
@@ -605,7 +646,6 @@ function computeBoardSnap(boardEl, list, clientX, clientY, item, rot, ignoreUid)
   let x = clamp(clientX - rect.left, halfW + 4, rect.width - halfW - 4);
   let y = clamp(clientY - rect.top, halfH + 4, rect.height - halfH - 4);
 
-  // 1) 아이템 본체 중심 위에 직접 겹쳤는지 검사 (합성/진화 우선)
   let overlapTarget = null;
   let bestOverlapDist = Infinity;
   for (const other of list) {
@@ -620,7 +660,6 @@ function computeBoardSnap(boardEl, list, clientX, clientY, item, rot, ignoreUid)
     }
   }
 
-  // 2) 겹침이 아니면 인접 아이템 테두리에 자석처럼 착! 밀착 스냅
   let snapped = false;
   if (!overlapTarget) {
     const SNAP_GAP = 2;
@@ -636,11 +675,10 @@ function computeBoardSnap(boardEl, list, clientX, clientY, item, rot, ignoreUid)
       const oDim = getFreeItemDims(oDef.shape, other.rot || 0);
 
       const candidates = [
-        { cx: ox + oDim.w / 2 + halfW + SNAP_GAP, cy: oy }, // 오른쪽 밀착
-        { cx: ox - oDim.w / 2 - halfW - SNAP_GAP, cy: oy }, // 왼쪽 밀착
-        { cx: ox, cy: oy + oDim.h / 2 + halfH + SNAP_GAP }, // 아래쪽 밀착
-        { cx: ox, cy: oy - oDim.h / 2 - halfH - SNAP_GAP }, // 위쪽 밀착
-        // 대각선(✕) 석판용 4방향 꼭짓점 밀착 스냅
+        { cx: ox + oDim.w / 2 + halfW + SNAP_GAP, cy: oy },
+        { cx: ox - oDim.w / 2 - halfW - SNAP_GAP, cy: oy },
+        { cx: ox, cy: oy + oDim.h / 2 + halfH + SNAP_GAP },
+        { cx: ox, cy: oy - oDim.h / 2 - halfH - SNAP_GAP },
         { cx: ox + oDim.w / 2 + halfW + SNAP_GAP, cy: oy + oDim.h / 2 + halfH + SNAP_GAP },
         { cx: ox - oDim.w / 2 - halfW - SNAP_GAP, cy: oy + oDim.h / 2 + halfH + SNAP_GAP },
         { cx: ox + oDim.w / 2 + halfW + SNAP_GAP, cy: oy - oDim.h / 2 - halfH - SNAP_GAP },
@@ -727,7 +765,6 @@ export function finishDragSession() {
   cancelActiveDrag();
   if (!d) return;
 
-  // 단순 클릭(선택 토글)
   if (!d.active) {
     if (d.sourceKind === 'bag') state.selection = (state.selection?.kind === 'bag' && state.selection.uid === d.uid) ? null : { kind:'bag', uid:d.uid };
     else if (d.sourceKind === 'storage') state.selection = (state.selection?.kind === 'storage' && state.selection.uid === d.uid) ? null : { kind:'storage', uid:d.uid };
@@ -746,7 +783,6 @@ export function finishDragSession() {
   const def = ITEMS_BY_ID[d.item.id];
   const mythicCnt = getOwnedMythicCount();
 
-  // 1) 아이템 위에 겹쳐 놓음 -> 진화 또는 별급 합성 검사
   if (res.overlapTarget) {
     const targetIt = res.overlapTarget;
     const evo = evaluateRecipeMatch(d.item, targetIt, mythicCnt, getAllOwnedEntries());
@@ -758,7 +794,7 @@ export function finishDragSession() {
       } else if (d.sourceKind === 'bag') state.bagItems = state.bagItems.filter(x => x.uid !== d.uid);
       else if (d.sourceKind === 'storage') state.storageItems = state.storageItems.filter(x => x.uid !== d.uid);
 
-      executeEvolutionOnBoard(targetBoard, targetIt, evo);
+      executeEvolutionOnBoard(targetBoard, targetIt, evo, d.item);
       recalcStats(true); savePrepCheckpoint(); hooks.renderPrepScreen();
       return;
     }
@@ -778,7 +814,6 @@ export function finishDragSession() {
     }
   }
 
-  // 2) 전투 진형판으로 새로 들어올 때 인구수 체크
   if (targetBoard === 'bag' && d.sourceKind !== 'bag') {
     const needPop = def?.popCost || 1;
     if (getUsedPop() + needPop > state.maxPop) {
@@ -788,7 +823,6 @@ export function finishDragSession() {
     }
   }
 
-  // 3) 보드 배치 / 이동 / 구매 확정
   if (d.sourceKind === 'shop') {
     const slot = state.shop[d.idx];
     if (state.gold < slot.cost) { hooks.showToast('골드 부족!'); hooks.renderPrepScreen(); return; }
