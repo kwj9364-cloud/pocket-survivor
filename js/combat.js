@@ -96,6 +96,13 @@ function getCombatOutlinedSprite(src) {
   return out;
 }
 
+function getSafeCutoutSprite(src) {
+  if (!src) return src;
+  return (SpriteEngine && typeof SpriteEngine.getPaperCutoutSprite === 'function')
+    ? SpriteEngine.getPaperCutoutSprite(src)
+    : src;
+}
+
 function buildWavePlan(wave) {
   const isBoss = wave % 5 === 0;
   const dur = isBoss ? 38 : Math.min(30, 18 + Math.floor(wave * 0.65));
@@ -1309,7 +1316,7 @@ function renderBattle() {
     const frameKey = e.et.frames[Math.floor(e.animT) % e.et.frames.length];
     let spr = SpriteEngine.getCharSprite(frameKey);
     if (e.hitFlash > 0) spr = SpriteEngine.getWhiteSilhouette(spr);
-    else spr = SpriteEngine.getPaperCutoutSprite(spr);
+    else spr = getSafeCutoutSprite(spr);
     const sz = e.isBoss ? 50 : (e.isElite ? 32 : 24);
 
     // 페이퍼 미니어처 바닥 그림자
@@ -1375,7 +1382,7 @@ function renderBattle() {
   });
 
   waveState.allies.forEach(al => {
-    const spr = SpriteEngine.getPaperCutoutSprite(SpriteEngine.getItemSprite(al.id));
+    const spr = getSafeCutoutSprite(SpriteEngine.getItemSprite(al.id));
     const bob = Math.sin(al.animT) * 1.8;
     const sz = al.allyType === 'mini_skel' ? 18 : 24;
     g.save();
@@ -1395,7 +1402,7 @@ function renderBattle() {
   const p = state.player;
   if (!(p.invuln > 0 && Math.floor(p.invuln * 20) % 2 === 0)) {
     const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
-    const spr = SpriteEngine.getPaperCutoutSprite(SpriteEngine.getCharSprite(ch.spriteKey));
+    const spr = getSafeCutoutSprite(SpriteEngine.getCharSprite(ch.spriteKey));
     const bob = p.moving ? Math.sin(p.walkT) * 2 : 0;
     g.fillStyle = 'rgba(0, 0, 0, 0.35)';
     g.beginPath();
