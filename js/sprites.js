@@ -538,10 +538,17 @@ function createVfxSprites() {
 
 export const VFX_SPRITES = createVfxSprites();
 
+// 커스텀 도트 이미지를 ./assets/sprites/ 폴더에 추가한 경우, 아래 목록에 키를 등록하세요.
+// (등록되지 않은 키는 불필요한 404 네트워크 요청을 보내지 않고 내장 도트를 즉시 사용합니다.)
+export const CUSTOM_SPRITE_MANIFEST = new Set([
+  // 예: 'adventurer_idle', 'knight', 'ranger', 'goblin_1'
+]);
+
 class SpriteManager {
   constructor() {
     this.cache = new Map();
     this.rotatedCache = new Map();
+    this.cutoutCache = new WeakMap();
     this.loadedCustom = new Set();
     this.onCustomLoad = null;
 
@@ -557,27 +564,23 @@ class SpriteManager {
 
   tryLoadCustom(key) {
     if (!key || this.loadedCustom.has(key)) return;
+    // 매니페스트에 등록된 커스텀 파일만 .png로 단일 요청해 F12 404 콘솔 도배 차단
+    if (!CUSTOM_SPRITE_MANIFEST.has(key)) return;
     this.loadedCustom.add(key);
 
-    const exts = ['png', 'webp', 'jpg'];
-    const tryExt = (idx) => {
-      if (idx >= exts.length) return;
-      const img = new Image();
-      img.onload = () => {
-        const trimmed = trimTransparentCanvas(img);
-        if (key.startsWith('vfx_')) {
-          const vk = key.slice(4);
-          VFX_SPRITES[vk] = trimmed;
-        } else {
-          this.cache.set(key, trimmed);
-        }
-        this.rotatedCache.clear();
-        if (typeof this.onCustomLoad === 'function') this.onCustomLoad(key);
-      };
-      img.onerror = () => tryExt(idx + 1);
-      img.src = `./assets/sprites/${key}.${exts[idx]}`;
+    const img = new Image();
+    img.onload = () => {
+      const trimmed = trimTransparentCanvas(img);
+      if (key.startsWith('vfx_')) {
+        const vk = key.slice(4);
+        VFX_SPRITES[vk] = trimmed;
+      } else {
+        this.cache.set(key, trimmed);
+      }
+      this.rotatedCache.clear();
+      if (typeof this.onCustomLoad === 'function') this.onCustomLoad(key);
     };
-    tryExt(0);
+    img.src = `./assets/sprites/${key}.png`;
   }
 
   getCharSprite(key) {
@@ -621,6 +624,32 @@ class SpriteManager {
     ctx.globalCompositeOperation = 'source-in';
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, out.width, out.height);
+    return out;
+  }
+
+  // 페이퍼 컷아웃 보드게임 스타일: 1px 순백색 스티커 외곽선 자동 생성 및 캐싱
+  getPaperCutoutSprite(srcCanvas) {
+    if (!srcCanvas) return srcCanvas;
+    if (this.cutoutCache.has(srcCanvas)) return this.cutoutCache.get(srcCanvas);
+    const w = srcCanvas.width || 16;
+    const h = srcCanvas.height || 16;
+    const pad = 1;
+    const out = document.createElement('canvas');
+    out.width = w + pad * 2;
+    out.height = h + pad * 2;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    const sil = this.getWhiteSilhouette(srcCanvas);
+    const offsets = [
+      [-1, 0], [1, 0], [0, -1], [0, 1],
+      [-1, -1], [1, -1], [-1, 1], [1, 1]
+    ];
+    offsets.forEach(([ox, oy]) => {
+      ctx.drawImage(sil, pad + ox, pad + oy);
+    });
+    ctx.drawImage(srcCanvas, pad, pad);
+    this.cutoutCache.set(srcCanvas, out);
     return out;
   }
 }
