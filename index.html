@@ -151,13 +151,13 @@
           <!-- 시너지/결산 서랍 -->
           <div id="prepInfoDrawer" class="px-parchment p-1.5 max-h-[105px] overflow-y-auto custom-scroll">
             <div id="drawerSyn"><div id="synergyList" class="flex flex-wrap gap-1"></div></div>
-            <div id="drawerDps" class="hidden space-y-1">
-              <div class="flex justify-between text-[10px] font-bold text-[#594636]">
-                <span>직전 웨이브 결산 &amp; 딜량</span>
-                <span id="dmgMeterTotal" class="text-[#9c650c]">전체 총 0</span>
-              </div>
-              <div id="dmgMeterList" class="space-y-0.5 text-[10px]"></div>
-            </div>
+        <div class="pointer-events-auto px-wood px-2.5 py-1 text-center text-[#f5ecda] shrink-0 min-w-[104px]">
+          <div id="hudWave" class="text-[11px] font-bold text-[#f5b942]">W1/20</div>
+          <div id="hudTimer" class="text-[9.5px] text-[#cfbe9e]">18s · 초원</div>
+          <div id="hudWaveBarWrap" class="w-full h-1.5 bg-[#120d0b] border border-[#594636] mt-0.5 relative overflow-visible">
+            <div id="hudWaveProgress" class="h-full bg-[#f5b942]" style="width:0%"></div>
+            <div id="hudShrineMarker" class="hidden absolute -top-0.5 w-1 h-2.5 bg-[#38bdf8] border border-black" style="left:35%" title="고대 성소 출현"></div>
+            <div id="hudRushMarker" class="hidden absolute -top-0.5 w-1 h-2.5 bg-[#ef4444] border border-black" style="left:55%" title="적 증원 러시"></div>
           </div>
         </div>
 
