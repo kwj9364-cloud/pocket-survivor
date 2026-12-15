@@ -54,6 +54,11 @@ let hooks = {
   renderBuffLinesSvg: () => {}
 };
 export function bindBagShopHooks(h) { hooks = { ...hooks, ...h }; }
+
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+export const getEquippedWeapons = () => state.bagItems.filter(it => ITEMS_BY_ID[it.id]?.type === 'weapon');
+export const getUsedPop = () => state.bagItems.reduce((sum, it) => sum + (ITEMS_BY_ID[it.id]?.popCost || 1), 0);
+
 export function computeRelicBuffLinksForList(itemsList) {
   const links = [];
   const arenaEl = $('arenaBoard');
@@ -317,56 +322,6 @@ function matchesRelicDirectionPx(dirType, dx, dy, rDim, tDim) {
   if (dirType === 'cross') return Math.abs(dx) <= halfSumW || Math.abs(dy) <= halfSumH;
   if (dirType === 'diag') return Math.abs(dx) > (rDim.w + tDim.w) * 0.25 && Math.abs(dy) > (rDim.h + tDim.h) * 0.25;
   return true;
-}
-
-export function getRelicBuffLinks() {
-  const links = [];
-  const arenaEl = $('arenaBoard');
-  const rect = arenaEl ? arenaEl.getBoundingClientRect() : null;
-  const bw = (rect && rect.width > 40) ? rect.width : 420;
-  const bh = (rect && rect.height > 40) ? rect.height : 310;
-
-  state.bagItems.forEach(relic => {
-    const rDef = ITEMS_BY_ID[relic.id];
-    if (!rDef || rDef.type !== 'relic' || !rDef.dirBuff) return;
-    const rx = (relic.xPct / 100) * bw;
-    const ry = (relic.yPct / 100) * bh;
-    const rDim = getFreeItemDims(rDef.shape, relic.rot || 0);
-    const maxCnt = rDef.maxTargets || 2;
-    const candidates = [];
-
-    state.bagItems.forEach(target => {
-      if (target.uid === relic.uid) return;
-      const tDef = ITEMS_BY_ID[target.id];
-      if (!tDef) return;
-
-      let kind = null;
-      if (rDef.dirBuff.copyRight && (tDef.type === 'weapon' || tDef.allyType)) {
-        kind = 'amp';
-      } else if (rDef.dirBuff.ampRelic && tDef.type === 'relic') {
-        kind = 'amp';
-      } else if (tDef.type === 'weapon') {
-        if (rDef.dirBuff.onlyRanged && tDef.style === 'melee') return;
-        if (rDef.dirBuff.onlyMelee && tDef.style !== 'melee') return;
-        kind = 'buff';
-      } else {
-        return;
-      }
-
-      const tx = (target.xPct / 100) * bw;
-      const ty = (target.yPct / 100) * bh;
-      const tDim = getFreeItemDims(tDef.shape, target.rot || 0);
-      const dx = tx - rx;
-      const dy = ty - ry;
-      if (!matchesRelicDirectionPx(rDef.dirType || 'cross', dx, dy, rDim, tDim)) return;
-
-      candidates.push({ from: relic, to: target, kind, dist: Math.hypot(dx, dy) });
-    });
-
-    candidates.sort((a, b) => a.dist - b.dist);
-    candidates.slice(0, maxCnt).forEach(c => links.push({ from: c.from, to: c.to, kind: c.kind }));
-  });
-  return links;
 }
 
 export function recalcStats(keepHpRatio = true) {
