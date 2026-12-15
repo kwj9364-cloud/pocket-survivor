@@ -35,7 +35,7 @@ let waveState = {
 let hooks = {
   setPhase: () => {},
   showToast: () => {},
-  sfx: { hit:()=>{}, shoot:()=>{}, slash:()=>{}, coin:()=>{}, buy:()=>{}, merge:()=>{}, evolve:()=>{}, hurt:()=>{}, rush:()=>{}, boss:()=>{} },
+  sfx: { hit:()=>{}, shoot:()=>{}, slash:()=>{}, coin:()=>{}, buy:()=>{}, merge:()=>{}, evolve:()=>{}, hurt:()=>{}, rush:()=>{}, boss:()=>{}, fever:()=>{}, boom:()=>{} },
   endGame: () => {}
 };
 export function bindCombatHooks(h) { hooks = { ...hooks, ...h }; }
@@ -311,7 +311,7 @@ function onEnemyKilled(e) {
     const bonus = waveState.bossClearBonus || (8 + state.wave);
     state.gold += bonus;
     waveState.waveGold += bonus;
-    hooks.sfx.evolve();
+    hooks.sfx.fever();
     addFloatText(e.x, e.y - 20, `보스 격파! +${bonus}G`, '#facc15');
     hooks.showToast(`🎉 보스 토벌! 남은 시간 동안 💰 골드 피버 타임 돌입!`, 2600);
   }
@@ -720,7 +720,7 @@ function updateBattle(dt) {
         hz.exploded = true;
         hz.fadeT = 0.24;
         shakeT = 0.18; shakeMag = 2.6;
-        hooks.sfx.hit();
+        hooks.sfx.boom();
         if (Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.r) hurtPlayer(hz.dmg);
       }
     } else {
@@ -1021,6 +1021,26 @@ function updateBattle(dt) {
   if ($('hudHpBar')) $('hudHpBar').style.width = `${clamp(p.hp / p.maxHp * 100, 0, 100)}%`;
   if ($('hudHpText')) $('hudHpText').textContent = `${Math.round(p.hp)}/${p.maxHp}`;
   if ($('hudBuffBadge')) $('hudBuffBadge').classList.toggle('hidden', p.hasteT <= 0);
+
+  // 웨이브 타임라인 게이지 및 성소/러시 마커 업데이트
+  const progPct = clamp((1 - waveState.timer / Math.max(1, waveState.maxTimer)) * 100, 0, 100);
+  if ($('hudWaveProgress')) {
+    $('hudWaveProgress').style.width = `${progPct}%`;
+    $('hudWaveProgress').className = `h-full ${waveState.feverMode ? 'bg-[#fde047]' : 'bg-[#f5b942]'}`;
+  }
+  const shrineMarker = $('hudShrineMarker');
+  if (shrineMarker) {
+    shrineMarker.classList.toggle('hidden', !wCfg.shrine || waveState.feverMode);
+  }
+  const rushMarker = $('hudRushMarker');
+  if (rushMarker) {
+    const showRush = wCfg.rushAt > 0 && !waveState.feverMode;
+    rushMarker.classList.toggle('hidden', !showRush);
+    if (showRush) {
+      const rushPos = clamp((wCfg.rushAt / Math.max(1, waveState.maxTimer)) * 100, 8, 92);
+      rushMarker.style.left = `${rushPos}%`;
+    }
+  }
 
   const bossBar = $('bossBarWrap');
   if (bossBar) {

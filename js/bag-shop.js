@@ -49,16 +49,63 @@ export const state = {
 let hooks = {
   showToast: () => {},
   triggerGoldFlash: () => {},
-  sfx: { hit:()=>{}, shoot:()=>{}, slash:()=>{}, coin:()=>{}, buy:()=>{}, merge:()=>{}, evolve:()=>{}, hurt:()=>{}, rush:()=>{}, boss:()=>{} },
-  renderPrepScreen: () => {}
+  sfx: { hit:()=>{}, shoot:()=>{}, slash:()=>{}, coin:()=>{}, buy:()=>{}, merge:()=>{}, evolve:()=>{}, hurt:()=>{}, rush:()=>{}, boss:()=>{}, snap:()=>{} },
+  renderPrepScreen: () => {},
+  renderBuffLinesSvg: () => {}
 };
 export function bindBagShopHooks(h) { hooks = { ...hooks, ...h }; }
+export function computeRelicBuffLinksForList(itemsList) {
+  const links = [];
+  const arenaEl = $('arenaBoard');
+  const rect = arenaEl ? arenaEl.getBoundingClientRect() : null;
+  const bw = (rect && rect.width > 40) ? rect.width : 420;
+  const bh = (rect && rect.height > 40) ? rect.height : 310;
 
-export const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-export const getEquippedWeapons = () => state.bagItems.filter(it => ITEMS_BY_ID[it.id]?.type === 'weapon');
+  itemsList.forEach(relic => {
+    const rDef = ITEMS_BY_ID[relic.id];
+    if (!rDef || rDef.type !== 'relic' || !rDef.dirBuff) return;
+    const rx = (relic.xPct / 100) * bw;
+    const ry = (relic.yPct / 100) * bh;
+    const rDim = getFreeItemDims(rDef.shape, relic.rot || 0);
+    const maxCnt = rDef.maxTargets || 2;
+    const candidates = [];
 
-export function getUsedPop() {
-  return state.bagItems.reduce((sum, it) => sum + (ITEMS_BY_ID[it.id]?.popCost || 1), 0);
+    itemsList.forEach(target => {
+      if (target.uid === relic.uid) return;
+      const tDef = ITEMS_BY_ID[target.id];
+      if (!tDef) return;
+
+      let kind = null;
+      if (rDef.dirBuff.copyRight && (tDef.type === 'weapon' || tDef.allyType)) {
+        kind = 'amp';
+      } else if (rDef.dirBuff.ampRelic && tDef.type === 'relic') {
+        kind = 'amp';
+      } else if (tDef.type === 'weapon') {
+        if (rDef.dirBuff.onlyRanged && tDef.style === 'melee') return;
+        if (rDef.dirBuff.onlyMelee && tDef.style !== 'melee') return;
+        kind = 'buff';
+      } else {
+        return;
+      }
+
+      const tx = (target.xPct / 100) * bw;
+      const ty = (target.yPct / 100) * bh;
+      const tDim = getFreeItemDims(tDef.shape, target.rot || 0);
+      const dx = tx - rx;
+      const dy = ty - ry;
+      if (!matchesRelicDirectionPx(rDef.dirType || 'cross', dx, dy, rDim, tDim)) return;
+
+      candidates.push({ from: relic, to: target, kind, dist: Math.hypot(dx, dy) });
+    });
+
+    candidates.sort((a, b) => a.dist - b.dist);
+    candidates.slice(0, maxCnt).forEach(c => links.push({ from: c.from, to: c.to, kind: c.kind }));
+  });
+  return links;
+}
+
+export function getRelicBuffLinks() {
+  return computeRelicBuffLinksForList(state.bagItems);
 }
 
 export const getOwnedMythicCount = () => {
@@ -665,6 +712,7 @@ export function cancelActiveDrag() {
   if ($('dragGhost')) $('dragGhost').classList.add('hidden');
   if ($('arenaSnapGuide')) $('arenaSnapGuide').classList.add('hidden');
   if ($('storageSnapGuide')) $('storageSnapGuide').classList.add('hidden');
+  hooks.renderBuffLinesSvg();
 }
 
 export function rotateSelectedItem() {
@@ -707,7 +755,7 @@ export function startDragSession(e, sourceKind, payload) {
     uid: payload.uid ?? null, idx: payload.idx ?? null,
     item: { ...payload.item }, rot: payload.item.rot || 0,
     startX: e.clientX, startY: e.clientY, curX: e.clientX, curY: e.clientY,
-    active: false, hoverBoard: null, snapResult: null
+    active: false, hoverBoard: null, snapResult: null, wasSnapped: false, previewLinks: null
   };
 }
 
@@ -822,6 +870,7 @@ export function updateDragPreview() {
 
   state.drag.hoverBoard = null;
   state.drag.snapResult = null;
+  state.drag.previewLinks = null;
 
   const arenaEl = $('arenaBoard');
   const storageEl = $('storageBoard');
@@ -833,12 +882,37 @@ export function updateDragPreview() {
   let boardKind = null, boardEl = null, guideEl = null, list = null;
   if (inside(aRect)) { boardKind = 'bag'; boardEl = arenaEl; guideEl = aGuide; list = state.bagItems; }
   else if (inside(sRect)) { boardKind = 'storage'; boardEl = storageEl; guideEl = sGuide; list = state.storageItems; }
-  if (!boardKind) return;
+  if (!boardKind) {
+    state.drag.wasSnapped = false;
+    hooks.renderBuffLinesSvg();
+    return;
+  }
 
   const ignoreUid = state.drag.sourceKind === boardKind ? state.drag.uid : -1;
   const res = computeBoardSnap(boardEl, list, state.drag.curX, state.drag.curY, state.drag.item, state.drag.rot, ignoreUid);
   state.drag.hoverBoard = boardKind;
   state.drag.snapResult = res;
+
+  // 자석 스냅 순간에만 경쾌한 찰칵 효과음 재생
+  if (res.snapped && !state.drag.wasSnapped) {
+    hooks.sfx.snap();
+  }
+  state.drag.wasSnapped = !!res.snapped;
+
+  // 진형판 위 드래그 중 실시간 버프선 미리보기 계산
+  if (boardKind === 'bag' && !res.overlapTarget) {
+    const virtualItem = {
+      ...state.drag.item,
+      uid: state.drag.uid ?? -999,
+      rot: state.drag.rot || 0,
+      xPct: res.xPct,
+      yPct: res.yPct
+    };
+    const virtualList = state.bagItems.filter(x => x.uid !== ignoreUid);
+    virtualList.push(virtualItem);
+    state.drag.previewLinks = computeRelicBuffLinksForList(virtualList);
+  }
+  hooks.renderBuffLinesSvg();
 
   if (guideEl) {
     guideEl.classList.remove('hidden');

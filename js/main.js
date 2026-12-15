@@ -66,7 +66,10 @@ const sfx = {
   evolve: () => { tone(523, 0.08, 'square', 0.08); tone(659, 0.08, 'square', 0.08, 0.07); tone(1046, 0.16, 'square', 0.09, 0.14); },
   hurt:   () => throttleSfx('hurt', 120, () => tone(120, 0.14, 'sawtooth', 0.09)),
   rush:   () => { tone(330, 0.09, 'sawtooth', 0.08); tone(440, 0.12, 'sawtooth', 0.08, 0.08); },
-  boss:   () => { tone(110, 0.18, 'sawtooth', 0.10); tone(82, 0.25, 'sawtooth', 0.10, 0.15); }
+  boss:   () => { tone(110, 0.18, 'sawtooth', 0.10); tone(82, 0.25, 'sawtooth', 0.10, 0.15); },
+  snap:   () => throttleSfx('snap', 55, () => { tone(680, 0.03, 'triangle', 0.06); tone(960, 0.035, 'sine', 0.05, 0.02); }),
+  fever:  () => { tone(587, 0.07, 'square', 0.08); tone(784, 0.07, 'square', 0.08, 0.06); tone(987, 0.08, 'square', 0.08, 0.12); tone(1174, 0.18, 'square', 0.09, 0.18); },
+  boom:   () => throttleSfx('boom', 70, () => { tone(95, 0.16, 'sawtooth', 0.10); tone(54, 0.22, 'triangle', 0.09, 0.05); })
 };
 
 // ============================================================================
@@ -331,7 +334,57 @@ function renderBuffLinesSvg() {
   const bw = rect.width || 420;
   const bh = rect.height || 310;
 
-  (state.stats.buffLinks || []).forEach(l => {
+  const isDraggingOnBag = !!(state.drag && state.drag.active && state.drag.hoverBoard === 'bag' && state.drag.snapResult && !state.drag.snapResult.overlapTarget);
+  const selObj = getSelectedObject();
+
+  // 선택되거나 드래그 중인 석판의 유효 방향/범위 가이드 표시
+  let guideRelic = null;
+  if (isDraggingOnBag && ITEMS_BY_ID[state.drag.item.id]?.dirBuff) {
+    guideRelic = { id: state.drag.item.id, rot: state.drag.rot || 0, xPct: state.drag.snapResult.xPct, yPct: state.drag.snapResult.yPct };
+  } else if (selObj && state.selection?.kind === 'bag' && ITEMS_BY_ID[selObj.id]?.dirBuff) {
+    guideRelic = selObj;
+  }
+
+  if (guideRelic) {
+    const rDef = ITEMS_BY_ID[guideRelic.id];
+    const rx = (guideRelic.xPct / 100) * bw;
+    const ry = (guideRelic.yPct / 100) * bh;
+    const rDim = getFreeItemDims(rDef.shape, guideRelic.rot || 0);
+    const ns = 'http://www.w3.org/2000/svg';
+
+    if (rDef.dirType === 'rowR' || rDef.dirType === 'rowL') {
+      const box = document.createElementNS(ns, 'rect');
+      const laneH = Math.max(44, rDim.h * 1.15);
+      box.setAttribute('x', rDef.dirType === 'rowR' ? rx : 0);
+      box.setAttribute('y', ry - laneH / 2);
+      box.setAttribute('width', rDef.dirType === 'rowR' ? Math.max(0, bw - rx) : rx);
+      box.setAttribute('height', laneH);
+      box.setAttribute('fill', rDef.dirBuff.copyRight ? 'rgba(245, 158, 11, 0.16)' : 'rgba(56, 189, 248, 0.15)');
+      box.setAttribute('stroke', rDef.dirBuff.copyRight ? '#f59e0b' : '#0284c7');
+      box.setAttribute('stroke-dasharray', '4 3');
+      box.setAttribute('stroke-width', '1.5');
+      svg.appendChild(box);
+    } else {
+      const aura = document.createElementNS(ns, 'rect');
+      const pad = 16;
+      aura.setAttribute('x', rx - rDim.w / 2 - pad);
+      aura.setAttribute('y', ry - rDim.h / 2 - pad);
+      aura.setAttribute('width', rDim.w + pad * 2);
+      aura.setAttribute('height', rDim.h + pad * 2);
+      aura.setAttribute('rx', '6');
+      aura.setAttribute('fill', rDef.dirBuff.ampRelic ? 'rgba(245, 158, 11, 0.14)' : 'rgba(56, 189, 248, 0.14)');
+      aura.setAttribute('stroke', rDef.dirBuff.ampRelic ? '#f59e0b' : '#0284c7');
+      aura.setAttribute('stroke-dasharray', '4 3');
+      aura.setAttribute('stroke-width', '1.5');
+      svg.appendChild(aura);
+    }
+  }
+
+  const linksToDraw = (isDraggingOnBag && state.drag.previewLinks)
+    ? state.drag.previewLinks
+    : (state.stats.buffLinks || []);
+
+  linksToDraw.forEach(l => {
     const x1 = (l.from.xPct / 100) * bw;
     const y1 = (l.from.yPct / 100) * bh;
     const x2 = (l.to.xPct / 100) * bw;
@@ -339,9 +392,10 @@ function renderBuffLinesSvg() {
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     line.setAttribute('x1', x1); line.setAttribute('y1', y1);
     line.setAttribute('x2', x2); line.setAttribute('y2', y2);
-    line.setAttribute('stroke', l.kind === 'amp' ? '#f59e0b' : '#0284c7');
-    line.setAttribute('stroke-width', '2.5');
-    if (l.kind === 'amp') line.setAttribute('stroke-dasharray', '4 3');
+    const isPreview = isDraggingOnBag && state.drag.previewLinks;
+    line.setAttribute('stroke', l.kind === 'amp' ? '#f59e0b' : (isPreview ? '#38bdf8' : '#0284c7'));
+    line.setAttribute('stroke-width', isPreview ? '3' : '2.5');
+    if (l.kind === 'amp' || isPreview) line.setAttribute('stroke-dasharray', '5 3');
     svg.appendChild(line);
   });
 }
@@ -935,7 +989,7 @@ SpriteEngine.onCustomLoad = () => {
   else if (state.phase === 'PREP') renderPrepScreen();
 };
 
-bindBagShopHooks({ showToast, triggerGoldFlash, sfx, renderPrepScreen });
+bindBagShopHooks({ showToast, triggerGoldFlash, sfx, renderPrepScreen, renderBuffLinesSvg });
 bindCombatHooks({ setPhase, showToast, sfx, endGame });
 
 loadSaveData();
