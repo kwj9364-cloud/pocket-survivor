@@ -197,17 +197,17 @@ const WEAPON_TUPLES = [
 export const WEAPONS_LIST = WEAPON_TUPLES.map(t => {
   const shape = WEAPON_SHAPES[t[0]] || '1x2';
   return {
-    id:t[0], name:t[1], tier:t[2], cls:t[3], elem:t[4], style:t[5],
-    dmg:t[6], cd:Number((t[7] * CD_SCALE).toFixed(2)), rng:t[8], vfx:t[9], col:t[10], ...t[11], desc:t[12],
-    shape, popCost: calcItemPopCost(shape, t[2]), type:'weapon'
-  };
-});
+// 26종 방향성 석판 (Relic) + Phase 2 신규 재료·생산·기믹·소환 유물
+const RELIC_2X2_IDS = new Set([
+  'r_anvil', 'r_earthshaker', 'r_dragon_scale',
+  'r_tree', 'r_vein', 'r_jeweler', 'r_fat_piggy', 's_phoenix'
+]);
+const RELIC_1X2_IDS = new Set([
+  'r_iron_shield', 'r_quiver', 'r_grimoire_relic', 'r_hourglass',
+  'r_pickaxe', 's_knight', 's_grand_archer', 's_archmage', 's_paladin'
+]);
 
-// 26종 방향성 석판 (Relic)
-const RELIC_2X2_IDS = new Set(['r_anvil', 'r_earthshaker', 'r_dragon_scale']);
-const RELIC_1X2_IDS = new Set(['r_iron_shield', 'r_quiver', 'r_grimoire_relic', 'r_hourglass']);
-
-// [id, name, tier, dirType, dirSym, stat, dirBuff, desc]
+// [id, name, tier, dirType, dirSym, stat, dirBuff, desc, extra]
 const RELIC_TUPLES = [
   // 일반 (8종)
   ['r_whetstone',    '연마석',           'common', 'up',    '↑', {},                     { dmgPct:0.22, crit:0.06 }, '위쪽 무기의 공격력 +22%, 치명타 +6%'],
@@ -241,8 +241,72 @@ const RELIC_TUPLES = [
   ['r_resonance',    '공명 증폭 코어',   'legendary', 'ring8', '★', { cdrPct:0.12 },     { ampRelic:1.65 },          '주변 밀착 석판의 방향 버프 효과를 1.65배 증폭!'],
   ['r_dragon_scale', '붉은 용비늘',      'legendary', 'ring8', '□', { maxHp:90, armor:4 }, { dmgPct:0.42, crit:0.12 }, '최대체력 +90, 방어 +4 · 주변 밀착 무기 공 +42%'],
   ['r_observatory',  '천체 관측기',      'legendary', 'rowR',  '→→', { rngPct:0.25, crit:0.12 }, { dmgPct:0.35, bonusProj:1 }, '오른쪽 무기 최대 2개 공 +35%, 투사체 +1!'],
-  ['r_lonely_crown', '고독한 왕관',      'legendary', 'ring8', '□', { goldPct:0.35, luck:0.18 }, { dmgPct:0.45, cdrPct:0.18 }, '골드 +35%, 행운 +18% · 주변 밀착 무기 공+45%/속+18%']
+  ['r_lonely_crown', '고독한 왕관',      'legendary', 'ring8', '□', { goldPct:0.35, luck:0.18 }, { dmgPct:0.45, cdrPct:0.18 }, '골드 +35%, 행운 +18% · 주변 밀착 무기 공+45%/속+18%'],
+
+  // === Phase 2: 기초 재료 & 생산 유물 ===
+  ['r_coin',          '황금 동전',        'common', 'cross', '+', { goldPct:0.12 }, null, '전투 골드 +12% · 용병 계약서/저금통 재료'],
+  ['r_paper_pen',     '펜과 종이',        'common', 'cross', '+', { cdrPct:0.06 }, null, '공속 +6% · 계약서/결제완료/복사기 재료'],
+  ['r_magnet',        '자석',             'rare',   'cross', '+', { elemDmgPct:0.12 }, null, '아이템 자석 범위 +45px · 원소공 +12%', { gimmick:'magnet' }],
+  ['r_skull',         '해골',             'rare',   'cross', '+', { crit:0.08 }, null, '치명타 +8% · 사형선고 재료'],
+  ['r_blood_vial',    '피가 담긴 병',     'rare',   'cross', '+', { vamp:0.04 }, null, '흡혈 +4% · 결제완료 재료'],
+  ['r_pickaxe',       '곡괭이',           'common', 'cross', '+', { dmgPct:0.08 }, null, '전체 공 +8% · 조약돌과 합치면 광맥!'],
+  ['r_chicken',       '꼬꼬닭',           'rare',   'cross', '+', { spdPct:0.06 }, null, '[생산] 매 웨이브 보류 창고에 달걀(판매 10G) 생산!', { produces:['r_egg'] }],
+  ['r_leather_armor', '가죽갑옷',         'common', 'cross', '+', { maxHp:25, armor:1 }, null, '체력 +25, 방어 +1 · 모험가/도적 소환 재료'],
+  ['r_dice',          '주사위',           'common', 'cross', '+', { crit:0.05, luck:0.06 }, null, '치명 +5%, 행운 +6% · 사기주사위 재료'],
+  ['r_ice_essence',   '얼음정수',         'common', 'cross', '+', { cdrPct:0.08 }, null, '공속 +8% · 원두 콩과 합치면 아아!'],
+  ['r_bean',          '원두 콩',          'common', 'cross', '+', { spdPct:0.08 }, null, '이속 +8% · 얼음정수와 합치면 아아!'],
+  ['r_fire_essence',  '화염의 정수',      'common', 'cross', '+', { dmgPct:0.10 }, null, '공격력 +10% · 불닭/불새/피닉스 핵심 재료'],
+
+  // === Phase 2: 생산 전용 산출물 (상점 미판매) ===
+  ['r_apple',         '황금빛 사과',      'common', 'cross', '+', { waveHeal:10 }, null, '[나무 생산품] 웨이브 회복 +10 · 신궁의 증표/아침식사 재료', { shopPool:false, sellPrice:4 }],
+  ['r_chili',         '청양고추',         'common', 'cross', '+', { elemDmgPct:0.12 }, null, '[나무 생산품] 원소공 +12% · 화염정수와 합치면 불닭!', { shopPool:false, sellPrice:4 }],
+  ['r_clover',        '네잎클로버',       'rare',   'cross', '+', { crit:0.12, luck:0.10 }, null, '[나무 생산품] 치명 +12%, 행운 +10%', { shopPool:false, sellPrice:6 }],
+  ['r_egg',           '따끈한 달걀',      'common', 'cross', '+', { waveHeal:8 }, null, '[닭 생산품] 판매 10G! 화염정수와 합치면 90% 프라이 / 10% 불새!', { shopPool:false, sellPrice:10 }],
+  ['r_fried_egg',     '달걀프라이',       'common', 'cross', '+', { maxHp:20, waveHeal:12 }, null, '[부화 산출물] 최대체력 +20, 회복 +12 · 사과와 합치면 아침식사!', { shopPool:false, sellPrice:5 }],
+  ['r_diamond',       '순수 다이아',      'unique', 'cross', '+', { goldPct:0.25 }, null, '[광맥 생산품] 골드 +25% · 판매 시 15G! 광맥과 합치면 보석세공소!', { shopPool:false, sellPrice:15 }],
+
+  // === Phase 2: 자가 생산 유물 (진화 전용) ===
+  ['r_tree',          '생명의 나무',      'unique', 'cross', '+', { maxHp:30 }, null, '[생산] 매 웨이브 보류 창고에 사과/청양고추/네잎클로버 1개 생산!', { evoOnly:true, produces:['r_apple','r_chili','r_clover'] }],
+  ['r_vein',          '노다지 광맥',      'unique', 'cross', '+', { goldPct:0.15 }, null, '[생산] 매 웨이브 동전/연마석/자석 또는 낮은 확률로 다이아 채굴!', { evoOnly:true, produces:['r_coin','r_whetstone','r_magnet','r_diamond'], prodWeights:[38,28,22,12] }],
+  ['r_jeweler',       '보석세공소',       'legendary', 'cross', '+', { goldPct:0.30 }, null, '[고급 생산] 매 웨이브 확정적으로 순수 다이아 또는 자석 채굴!', { evoOnly:true, produces:['r_diamond','r_magnet'], prodWeights:[70,30] }],
+
+  // === Phase 2: 규칙 비틀기 기믹 유물 (진화 전용) ===
+  ['r_fat_piggy',     '배부른 돼지저금통','unique', 'cross', '+', { goldPct:0.25 }, null, '[경제 기믹] 매 웨이브 보유 골드의 25% 복리 이자 적립! 판매 시 적립금 폭발!', { evoOnly:true, gimmick:'fat_piggy' }],
+  ['r_death_sentence','사형선고',         'unique', 'cross', '+', { crit:0.10 }, null, '[배수진 기믹] 체력이 낮을수록 모든 무기 쿨타임 최대 +65% 가속!', { evoOnly:true, gimmick:'death_sentence' }],
+  ['r_approved',      '결제완료',         'unique', 'cross', '+', { dmgPct:0.12 }, null, '[타격 기믹] 적을 10회 때릴 때마다 붉은 도장이 찍히며 300% 확정 치명타!', { evoOnly:true, gimmick:'approved' }],
+  ['r_reaper_touch',  '저승사자의 손길',  'legendary', 'cross', '+', { dmgPct:0.18, crit:0.12 }, null, '[연쇄 기믹] 사형선고+결제완료 통합! 10타 도장 시 HP 25% 이하 적 즉시 처형!', { evoOnly:true, gimmick:'reaper_touch' }],
+  ['r_broken_compass','고장난 나침반',    'unique', 'cross', '+', { bonusProj:1 }, null, '[규칙 변형] 내 투사체들이 나를 빙빙 도는 위성 탄막으로 변형 + 투사체 +1!', { evoOnly:true, gimmick:'broken_compass' }],
+  ['r_blackhole',     '블랙홀',           'legendary', 'cross', '+', { bonusProj:1, aoePct:0.20 }, null, '[중력 기믹] 위성 탄막 유지 + 주변 적들을 회전 궤도로 끌어당겨 분쇄!', { evoOnly:true, gimmick:'blackhole' }],
+  ['r_americano',     '아이스아메리카노', 'rare',   'cross', '+', { spdPct:0.22, cdrPct:0.18 }, null, '[버프] 얼죽아! 이속 +22%, 공속 +18%', { evoOnly:true }],
+  ['r_buldak',        '불닭',             'rare',   'cross', '+', { elemDmgPct:0.20 }, null, '[화염 기믹] 모든 원거리 투사체에 화염 추가 피해 +25% & 확정 화상!', { evoOnly:true, gimmick:'buldak' }],
+  ['r_stomach_med',   '위장약',           'unique', 'cross', '+', { spdPct:0.35, cdrPct:0.45 }, null, '[광기 버프] 매초 체력 -1(최소 1 유지), 대신 공속 +45% · 이속 +35% 폭주!', { evoOnly:true, gimmick:'stomach_med' }],
+  ['r_merc_contract', '용병 계약서',      'rare',   'cross', '+', { goldPct:0.10 }, null, '[상점 메타] 상점 리롤 시 동료 소환/전직 재료 등장 확률 50%+ & 동료 공 +20%!', { evoOnly:true, gimmick:'merc_contract' }],
+  ['r_copier',        '복사기',           'unique', 'rowR',  '→', {}, { copyRight:true }, '[규칙 변형] 진형판 바로 오른쪽의 무기 또는 동료 1개를 전투 중 똑같이 복제 출격!', { evoOnly:true, gimmick:'copier' }],
+  ['r_vending_fish',  '자판기 낚시',      'rare',   'cross', '+', { luck:0.08 }, null, '[상점 꼼수] 상점 구매 시 25% 확률로 골드가 공짜로 되돌아옴!', { evoOnly:true, gimmick:'vending_fish' }],
+  ['r_breakfast',     '모험가의 아침식사','rare',   'cross', '+', { maxHp:35, dmgPct:0.12, waveHeal:16 }, null, '[구제 레시피] 최대체력 +35, 공격력 +12%, 웨이브 회복 +16!', { evoOnly:true }],
+  ['r_archer_mark',   '신궁의 증표',      'legendary', 'cross', '+', { rngPct:0.25, crit:0.15 }, null, '[궁수 유물] 사거리 +25%, 치명 +15%, 관통 +2 · 모험가와 합치면 신궁 전직!', { evoOnly:true, gimmick:'archer_mark' }],
+
+  // === Phase 2: 동료 소환 & 다단계 전직 트리 (진화 전용) ===
+  ['s_adventurer',     '동료: 모험가',     'unique',    'cross', '🧑', { maxHp:20 }, null, '[소환] 적에게 돌진해 검을 휘두르는 모험가 동료! (강철검/신궁의 증표로 전직)', { evoOnly:true, allyType:'adventurer' }],
+  ['s_knight',         '전직: 기사',       'legendary', 'cross', '🛡️', { maxHp:45, armor:2 }, null, '[전직] 전방을 호위하며 광역 참격을 날리는 기사 동료!', { evoOnly:true, allyType:'knight' }],
+  ['s_grand_archer',   '전직: 신궁',       'mythic',    'cross', '🧝', { crit:0.12 }, null, '[전직·신화] 3발 관통 화살을 난사하는 전설의 신궁 동료!', { evoOnly:true, allyType:'grand_archer' }],
+  ['s_apprentice_mage','동료: 견습 마법사','unique',    'cross', '🧙', { elemDmgPct:0.12 }, null, '[소환] 유도 마력탄을 쏘는 마법사 동료! (고대 마도서/해골지팡이로 전직)', { evoOnly:true, allyType:'apprentice_mage' }],
+  ['s_archmage',       '전직: 대마법사',   'legendary', 'cross', '☄️', { elemDmgPct:0.25 }, null, '[전직] 광역 폭발 화염구를 쏟아붓는 대마법사 동료!', { evoOnly:true, allyType:'archmage' }],
+  ['s_necromancer',    '전직: 네크로멘서', 'legendary', 'cross', '💀', { elemDmgPct:0.20 }, null, '[전직] 공허탄 발사 & 적 처치 시 미니 해골 소환!', { evoOnly:true, allyType:'necromancer' }],
+  ['s_rogue',          '동료: 도적',       'unique',    'cross', '🥷', { spdPct:0.10 }, null, '[소환] 빠르게 기습해 독 단검을 찌르는 도적 동료! (쌍단검으로 전직)', { evoOnly:true, allyType:'rogue' }],
+  ['s_assassin',       '전직: 암살자',     'legendary', 'cross', '🗡️', { crit:0.15, spdPct:0.15 }, null, '[전직] 초고속 치명타 연타 & 보스 추가 피해 암살자 동료!', { evoOnly:true, allyType:'assassin' }],
+  ['s_cleric',         '동료: 성직자',     'unique',    'cross', '⛪', { waveHeal:10 }, null, '[소환] 전투 중 주기적으로 플레이어 체력을 회복시키는 성직자! (철제방패로 전직)', { evoOnly:true, allyType:'cleric' }],
+  ['s_paladin',        '전직: 팔라딘',     'legendary', 'cross', '☀️', { maxHp:35, armor:2 }, null, '[전직] 아군 치유 + 주변 적 넉백 신성 폭발 팔라딘 동료!', { evoOnly:true, allyType:'paladin' }],
+  ['s_firebird',       '펫: 불새',         'unique',    'cross', '🐦', { elemDmgPct:0.15 }, null, '[10% 확률 부화] 빠른 화염탄을 쏘는 불새 동료!', { evoOnly:true, shopPool:false, allyType:'firebird' }],
+  ['s_phoenix',        '신화: 피닉스',     'mythic',    'cross', '🔥', { maxHp:40, elemDmgPct:0.30 }, null, '[신화·확정 부화] 3발 불사조탄 난사 + 사망 시 1회 HP 50% 즉시 부활!', { evoOnly:true, allyType:'phoenix', gimmick:'phoenix_revive' }]
 ];
+
+export const MERC_MATERIAL_IDS = new Set([
+  'r_iron_helm', 'r_leather_armor', 'r_wood_shield', 'iron_sword',
+  'w_apprentice_staff', 'r_rune_slab', 'r_paper_pen', 'r_grimoire_relic', 'w_skull_staff',
+  'w_viper_dagger', 'r_venom_vial', 'w_twin_daggers',
+  'r_chalice', 'w_wood_club', 'r_iron_shield', 'r_chicken', 'r_fire_essence', 'w_wood_bow', 'r_lonely_crown'
+]);
 
 function calcRelicMaxTargets(dirType, dirSym, tier) {
   if (dirType === 'up' || dirType === 'down') return 1;
@@ -255,8 +319,10 @@ function calcRelicMaxTargets(dirType, dirSym, tier) {
 
 export const RELICS_LIST = RELIC_TUPLES.map(t => {
   const shape = RELIC_2X2_IDS.has(t[0]) ? '2x2' : (RELIC_1X2_IDS.has(t[0]) ? '1x2' : '1x1');
+  const extra = t[8] || {};
   return {
     id:t[0], name:t[1], tier:t[2], dirType:t[3], dirSym:t[4], stat:t[5], dirBuff:t[6], desc:t[7],
+    ...extra,
     maxTargets: calcRelicMaxTargets(t[3], t[4], t[2]),
     shape, popCost: calcItemPopCost(shape, t[2]), type:'relic'
   };
@@ -266,7 +332,7 @@ export const ITEMS_BY_ID = {};
 [...WEAPONS_LIST, ...RELICS_LIST].forEach(it => { ITEMS_BY_ID[it.id] = it; });
 export const TOTAL_CODEX_ITEMS = Object.keys(ITEMS_BY_ID).length;
 
-// 32종 계단식 진화 조합표 (2재료: 걸작 +15% / 3재료: 명작 +30% & 치명 +10%)
+// 32종 계단식 무기 진화 + Phase 2 창작 기믹·생산·동료 전직 조합표
 export const RECIPES = [
   // 1단계: 일반 → 희귀 (10종)
   { mats:['w_hand_axe', 'r_venom_vial'],           res:'w_battle_axe' },
@@ -306,7 +372,40 @@ export const RECIPES = [
   { mats:['w_abyss_blade', 'w_chakram', 'w_skull_staff'],      res:'w_void_scythe' },
   { mats:['w_excalibur', 'w_thunder_halberd', 'w_steel_spear'],res:'w_sun_lance' },
   { mats:['w_sky_longbow', 'w_ruby_staff', 'r_quiver'],        res:'w_phoenix_bow' },
-  { mats:['w_clock_turret', 'w_bronze_cannon', 'r_resonance'], res:'w_plasma_railgun' }
+  { mats:['w_clock_turret', 'w_bronze_cannon', 'r_resonance'], res:'w_plasma_railgun' },
+
+  // === Phase 2: 기믹 유물 & 생산 & 동료 전직 조합 ===
+  { mats:['r_life_seed', 'w_vine_staff'],                  res:'r_tree' },
+  { mats:['w_pebble', 'r_pickaxe'],                        res:'r_vein' },
+  { mats:['r_vein', 'r_diamond'],                          res:'r_jeweler' },
+  { mats:['r_egg', 'r_fire_essence'],                      res:'r_fried_egg', probRes:[{ id:'s_firebird', chance:0.10 }, { id:'r_fried_egg', chance:0.90 }] },
+  { mats:['r_chicken', 'r_fire_essence', 'r_buldak'],      res:'s_phoenix' },
+  { mats:['r_coin', 'r_coin', 'r_piggy_bank'],             res:'r_fat_piggy' },
+  { mats:['r_hourglass', 'r_skull'],                       res:'r_death_sentence' },
+  { mats:['r_paper_pen', 'r_blood_vial'],                  res:'r_approved' },
+  { mats:['r_death_sentence', 'r_approved'],               res:'r_reaper_touch' },
+  { mats:['r_magnet', 'r_gold_compass'],                   res:'r_broken_compass' },
+  { mats:['r_broken_compass', 'r_magnet'],                 res:'r_blackhole' },
+  { mats:['r_ice_essence', 'r_bean'],                      res:'r_americano' },
+  { mats:['r_chili', 'r_fire_essence'],                    res:'r_buldak' },
+  { mats:['r_americano', 'r_buldak'],                      res:'r_stomach_med' },
+  { mats:['r_paper_pen', 'r_coin'],                        res:'r_merc_contract' },
+  { mats:['r_paper_pen', 'r_paper_pen'],                   res:'r_copier' },
+  { mats:['r_coin', 'r_magnet'],                           res:'r_vending_fish' },
+  { mats:['r_fried_egg', 'r_apple'],                       res:'r_breakfast' },
+  { mats:['r_apple', 'w_wood_bow', 'r_lonely_crown'],      res:'r_archer_mark' },
+
+  // 동료 소환 & 다단계 전직 트리
+  { mats:['r_iron_helm', 'r_leather_armor', 'r_wood_shield'], res:'s_adventurer' },
+  { mats:['s_adventurer', 'iron_sword'],                   res:'s_knight' },
+  { mats:['s_adventurer', 'r_archer_mark'],                res:'s_grand_archer' },
+  { mats:['w_apprentice_staff', 'r_rune_slab', 'r_paper_pen'], res:'s_apprentice_mage' },
+  { mats:['s_apprentice_mage', 'r_grimoire_relic'],        res:'s_archmage' },
+  { mats:['s_apprentice_mage', 'w_skull_staff'],           res:'s_necromancer' },
+  { mats:['w_viper_dagger', 'r_leather_armor', 'r_venom_vial'], res:'s_rogue' },
+  { mats:['s_rogue', 'w_twin_daggers'],                    res:'s_assassin' },
+  { mats:['r_chalice', 'w_wood_club', 'r_wood_shield'],    res:'s_cleric' },
+  { mats:['s_cleric', 'r_iron_shield'],                    res:'s_paladin' }
 ];
 
 export const ENEMY_TYPES = {
@@ -332,7 +431,7 @@ export function evaluateRecipeMatch(itemA, itemB, ownedMythicCount = 0, ownedEnt
       const [m0, m1] = rec.mats;
       if ((itemA.id === m0 && itemB.id === m1) || (itemA.id === m1 && itemB.id === m0)) {
         const star = Math.min(isMythic ? 2 : 3, Math.max(itemA.star || 1, itemB.star || 1));
-        return { id: rec.res, inheritedStar: star, evoTier: 1, thirdEntry: null, isMythic };
+        return { id: rec.res, inheritedStar: star, evoTier: 1, thirdEntry: null, isMythic, probRes: rec.probRes || null };
       }
     } else if (rec.mats.length === 3) {
       const rem = [...rec.mats];
@@ -351,7 +450,7 @@ export function evaluateRecipeMatch(itemA, itemB, ownedMythicCount = 0, ownedEnt
       );
       if (third) {
         const star = Math.min(isMythic ? 2 : 3, Math.max(itemA.star || 1, itemB.star || 1, third.item.star || 1));
-        return { id: rec.res, inheritedStar: star, evoTier: 2, thirdEntry: third, isMythic };
+        return { id: rec.res, inheritedStar: star, evoTier: 2, thirdEntry: third, isMythic, probRes: rec.probRes || null };
       }
     }
   }
@@ -381,6 +480,7 @@ export function findRecipeMaterials(rec, ownedEntries = [], ownedMythicCount = 0
     used,
     inheritedStar,
     evoTier: rec.mats.length >= 3 ? 2 : 1,
-    isMythic
+    isMythic,
+    probRes: rec.probRes || null
   };
 }

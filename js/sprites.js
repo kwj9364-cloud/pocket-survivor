@@ -463,9 +463,24 @@ function buildFallbackItemCanvas(id) {
   for (let i = 0; i < id.length; i++) hash = ((hash << 5) - hash) + id.charCodeAt(i);
   const hues = ['#f59e0b', '#38bdf8', '#ef4444', '#22c55e', '#a855f7', '#ec4899', '#eab308', '#14b8a6'];
   const mainCol = hues[Math.abs(hash) % hues.length];
+  const isSummon = id.startsWith('s_') || id.startsWith('ally_');
   const isRelic = id.startsWith('r_');
 
-  if (isRelic) {
+  if (isSummon) {
+    ctx.fillStyle = '#1a1412';
+    ctx.fillRect(4, 2, 8, 12);
+    ctx.fillStyle = mainCol;
+    ctx.fillRect(5, 3, 6, 4);
+    ctx.fillStyle = '#f4c7a1';
+    ctx.fillRect(5, 5, 6, 3);
+    ctx.fillStyle = '#1a1412';
+    ctx.fillRect(6, 6, 1, 1);
+    ctx.fillRect(9, 6, 1, 1);
+    ctx.fillStyle = mainCol;
+    ctx.fillRect(4, 8, 8, 5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(7, 9, 2, 2);
+  } else if (isRelic) {
     ctx.fillStyle = '#57534e';
     ctx.fillRect(3, 2, 10, 12);
     ctx.fillStyle = '#a8a29e';

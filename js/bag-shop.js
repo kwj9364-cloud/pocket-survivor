@@ -1,7 +1,7 @@
 import {
   START_GOLD, START_POP, SAVE_KEY, MAX_MYTHICS_PER_RUN, calcPopUpgradeCost,
   getFreeItemDims, TIERS, SYNERGIES, CHARACTERS, WEAPONS_LIST, RELICS_LIST,
-  ITEMS_BY_ID, RECIPES, evaluateRecipeMatch, findRecipeMaterials
+  ITEMS_BY_ID, RECIPES, MERC_MATERIAL_IDS, evaluateRecipeMatch, findRecipeMaterials
 } from './data.js';
 import { SpriteEngine } from './sprites.js';
 
@@ -90,13 +90,13 @@ export function findFreeBoardSpot(boardKind = 'bag', itemId = 'iron_sword', rot 
   const rows = boardKind === 'bag' ? [22, 48, 76] : [30, 70];
   for (const y of rows) {
     for (const x of cols) {
-      const clash = list.some(it => Math.hypot(it.xPct - x, it.yPct - y) < 13);
-      if (!clash) return { xPct: x, yPct: y };
-    }
-  }
+export function makeItem(id, star = 1, xPct = 50, yPct = 50, rot = 0, evoTier = 0, forgeLv = 0, savedGold = 0) {
+  recordDiscovery(id, true);
   return {
-    xPct: clamp(16 + Math.random() * 68, 12, 88),
-    yPct: clamp(22 + Math.random() * 56, 18, 82)
+    uid: state.nextUid++, id, star, rot, evoTier,
+    forgeLv: Math.max(0, Math.min(MAX_FORGE_LV, forgeLv || 0)),
+    savedGold: Math.max(0, savedGold || 0),
+    xPct, yPct
   };
 }
 
@@ -200,11 +200,50 @@ export function savePrepCheckpoint() {
     shopPity: state.shopPity, maxPop: state.maxPop,
     popUpgradedThisRound: state.popUpgradedThisRound,
     permDmgBonus: state.permDmgBonus, hp: state.player.hp,
-    bagItems: state.bagItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, forgeLv:it.forgeLv || 0, xPct:it.xPct, yPct:it.yPct })),
-    storageItems: state.storageItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, forgeLv:it.forgeLv || 0, xPct:it.xPct, yPct:it.yPct })),
+    bagItems: state.bagItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, forgeLv:it.forgeLv || 0, savedGold:it.savedGold || 0, xPct:it.xPct, yPct:it.yPct })),
+    storageItems: state.storageItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, forgeLv:it.forgeLv || 0, savedGold:it.savedGold || 0, xPct:it.xPct, yPct:it.yPct })),
     shop: state.shop.map(s => ({ ...s }))
   };
   persistSave();
+}
+
+// 웨이브 종료 시 자가 생산 유물(나무/광맥/보석세공소/닭) + 배부른 돼지저금통 복리 이자 처리
+export function processWaveEndEconomyAndProducers() {
+  const producedNames = [];
+  let piggyInterestTotal = 0;
+
+  state.bagItems.forEach(it => {
+    const def = ITEMS_BY_ID[it.id];
+    if (!def) return;
+
+    // 배부른 돼지저금통: 보유 골드의 25% 복리 이자 적립
+    if (def.gimmick === 'fat_piggy') {
+      const interest = Math.max(2, Math.round(state.gold * 0.25));
+      it.savedGold = (it.savedGold || 0) + interest;
+      piggyInterestTotal += interest;
+    }
+
+    // 자가 생산 유물: 보류 창고(무제한)로 자동 생산 (최대 32개 안전 상한)
+    if (Array.isArray(def.produces) && def.produces.length && state.storageItems.length < 32) {
+      let pickId = def.produces[Math.floor(Math.random() * def.produces.length)];
+      if (Array.isArray(def.prodWeights) && def.prodWeights.length === def.produces.length) {
+        const sum = def.prodWeights.reduce((a, b) => a + b, 0);
+        let r = Math.random() * sum;
+        for (let i = 0; i < def.produces.length; i++) {
+          r -= def.prodWeights[i];
+          if (r <= 0) { pickId = def.produces[i]; break; }
+        }
+      }
+      const pDef = ITEMS_BY_ID[pickId];
+      if (pDef) {
+        const spot = findFreeBoardSpot('storage', pickId, 0);
+        state.storageItems.push(makeItem(pickId, 1, spot.xPct, spot.yPct, 0));
+        producedNames.push(pDef.name);
+      }
+    }
+  });
+
+  return { producedNames, piggyInterestTotal };
 }
 
 // ============================================================================
@@ -253,7 +292,9 @@ export function getRelicBuffLinks() {
       if (!tDef) return;
 
       let kind = null;
-      if (rDef.dirBuff.ampRelic && tDef.type === 'relic') {
+      if (rDef.dirBuff.copyRight && (tDef.type === 'weapon' || tDef.allyType)) {
+        kind = 'amp';
+      } else if (rDef.dirBuff.ampRelic && tDef.type === 'relic') {
         kind = 'amp';
       } else if (tDef.type === 'weapon') {
         if (rDef.dirBuff.onlyRanged && tDef.style === 'melee') return;
@@ -288,6 +329,7 @@ export function recalcStats(keepHpRatio = true) {
     crit: 0.05 + (ch.critBonus || 0), critDmg: 1.75, lifesteal: 0, goldBonus: (ch.goldMult || 1) - 1, luck: 0, rerollDisc: 0,
     rngPct: 0, aoePct: 0, elemDmgPct: 0, spdPct: 0, buffDur: 0,
     bonusProj: 0, pierce: 0, knockback: 1.0,
+    gimmicks: new Set(),
     synCounts: {}, synLevels: {}, slotBuffs: new Map(), buffLinks: [], relicLinkCounts: new Map()
   };
   Object.keys(SYNERGIES).forEach(k => { st.synCounts[k] = 0; st.synLevels[k] = 0; });
@@ -296,6 +338,8 @@ export function recalcStats(keepHpRatio = true) {
   state.bagItems.forEach(it => {
     const def = ITEMS_BY_ID[it.id];
     if (!def) return;
+    if (def.gimmick) st.gimmicks.add(def.gimmick);
+    if (def.gimmick === 'archer_mark') { st.pierce += 2; st.critDmg += 0.45; }
     st.slotBuffs.set(it.uid, { dmgPct:0, cdrPct:0, crit:0, bonusProj:0, vamp:0 });
     const tags = def.type === 'weapon' ? [def.cls, def.elem].filter(Boolean) : [];
     tags.forEach(t => {
@@ -391,6 +435,15 @@ function getTierWeights(wave, luck = 0) {
 }
 
 function pickShopPoolItem(forceRarePlus = false) {
+  // 용병 계약서 보유 시 55% 확률로 동료 소환·전직 재료 풀에서 우선 등장
+  const hasMerc = [...state.bagItems, ...state.storageItems].some(x => x.id === 'r_merc_contract');
+  if (hasMerc && Math.random() < 0.55) {
+    const mercPool = [...WEAPONS_LIST, ...RELICS_LIST].filter(x =>
+      MERC_MATERIAL_IDS.has(x.id) && x.shopPool !== false && !x.evoOnly && (state.wave >= 8 || x.tier !== 'legendary')
+    );
+    if (mercPool.length) return mercPool[Math.floor(Math.random() * mercPool.length)];
+  }
+
   const w = getTierWeights(state.wave, state.stats.luck);
   if (forceRarePlus) { w.rare += w.common; w.common = 0; }
   const r = Math.random();
@@ -400,9 +453,10 @@ function pickShopPoolItem(forceRarePlus = false) {
   else if (r < w.common + w.rare + w.unique) tier = 'unique';
   else tier = 'legendary';
 
-  const wantRelic = Math.random() < 0.34;
-  let pool = (wantRelic ? RELICS_LIST : WEAPONS_LIST).filter(x => x.tier === tier);
-  if (!pool.length) pool = [...WEAPONS_LIST, ...RELICS_LIST].filter(x => x.tier === tier);
+  const wantRelic = Math.random() < 0.38;
+  const shopFilter = x => x.tier === tier && x.shopPool !== false && !x.evoOnly;
+  let pool = (wantRelic ? RELICS_LIST : WEAPONS_LIST).filter(shopFilter);
+  if (!pool.length) pool = [...WEAPONS_LIST, ...RELICS_LIST].filter(shopFilter);
   if (!pool.length) pool = WEAPONS_LIST.filter(x => x.tier === 'common');
 
   const ownedIds = new Set([...state.bagItems, ...state.storageItems].map(x => x.id));
@@ -412,24 +466,13 @@ function pickShopPoolItem(forceRarePlus = false) {
   for (const entry of weighted) { pick -= entry.weight; if (pick <= 0) return entry.it; }
   return weighted[0].it;
 }
-
-export function rollShop(countPity = true) {
-  const slotCnt = getShopSlotCount();
-  if (countPity) state.shopPity++;
-  const forcePity = state.shopPity >= 4;
-  if (forcePity) state.shopPity = 0;
-
-  const next = [];
-  for (let i = 0; i < slotCnt; i++) {
-    if (state.shop[i] && state.shop[i].locked && !state.shop[i].sold) {
-      next.push({ ...state.shop[i] });
-    } else {
-      const picked = pickShopPoolItem(forcePity && i === 0);
-      const baseCost = picked.type === 'weapon' ? TIERS[picked.tier].wCost : TIERS[picked.tier].rCost;
-      next.push({ id: picked.id, cost: baseCost, locked: false, sold: false });
-    }
+function checkVendingFishRefund(cost) {
+  const hasFish = state.bagItems.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'vending_fish');
+  if (hasFish && Math.random() < 0.25) {
+    state.gold += cost;
+    hooks.sfx.coin();
+    hooks.showToast(`🧲 자판기 낚시 성공! +${cost}G 전액 환급!`);
   }
-  state.shop = next;
 }
 
 export function buyShopItem(idx) {
@@ -456,12 +499,25 @@ export function buyShopItem(idx) {
   }
 
   hooks.sfx.buy();
+  checkVendingFishRefund(slot.cost);
   recalcStats(true);
   savePrepCheckpoint();
   hooks.renderPrepScreen();
   return true;
 }
 
+function resolveProbResult(evo) {
+  if (!Array.isArray(evo.probRes) || !evo.probRes.length) return { id: evo.id, lucky: false };
+  let r = Math.random();
+  for (const entry of evo.probRes) {
+    r -= entry.chance;
+    if (r <= 0) return { id: entry.id, lucky: entry.chance <= 0.20 };
+  }
+  return { id: evo.probRes[evo.probRes.length - 1].id, lucky: false };
+}
+
+// ============================================================================
+// 합성 & 진화 (성급 + 연마 레벨 계승 + 확률 부화 지원)
 // ============================================================================
 // 합성 & 진화 (성급 + 연마 레벨 계승)
 // ============================================================================
@@ -481,7 +537,8 @@ function consumeOwnedEntry(entry) {
 }
 
 export function executeEvolutionOnBoard(targetBoardKind, targetItem, evo, sourceItem = null) {
-  const resDef = ITEMS_BY_ID[evo.id];
+  const resolved = resolveProbResult(evo);
+  const resDef = ITEMS_BY_ID[resolved.id];
   const oldX = targetItem.xPct, oldY = targetItem.yPct, oldRot = targetItem.rot || 0;
   const inheritedForge = Math.max(
     targetItem.forgeLv || 0,
@@ -495,20 +552,20 @@ export function executeEvolutionOnBoard(targetBoardKind, targetItem, evo, source
 
   const star = evo.inheritedStar || 1;
   const evoTier = evo.evoTier || 1;
-  const created = makeItem(evo.id, star, oldX, oldY, oldRot, evoTier, resDef.type === 'weapon' ? inheritedForge : 0);
+  const created = makeItem(resolved.id, star, oldX, oldY, oldRot, evoTier, resDef.type === 'weapon' ? inheritedForge : 0);
 
   if (targetBoardKind === 'bag' && getUsedPop() + (resDef.popCost || 1) <= state.maxPop) {
     state.bagItems.push(created);
     state.selection = { kind:'bag', uid:created.uid };
   } else {
-    const spot = findFreeBoardSpot('storage', evo.id, oldRot);
+    const spot = findFreeBoardSpot('storage', resolved.id, oldRot);
     created.xPct = spot.xPct; created.yPct = spot.yPct;
     state.storageItems.push(created);
     state.selection = { kind:'storage', uid:created.uid };
   }
 
   hooks.sfx.evolve();
-  const prefix = resDef.tier === 'mythic' ? '👑 신화 명작!' : (evoTier >= 2 ? '👑 3재료 명작!' : '🔨 2재료 걸작!');
+  const prefix = resolved.lucky ? '🔥 10% 대박 부화!' : (resDef.tier === 'mythic' ? '👑 신화 명작!' : (evoTier >= 2 ? '👑 3재료 명작!' : '🔨 2재료 걸작!'));
   hooks.triggerGoldFlash(`${prefix} [${resDef.name} ★${star}${created.forgeLv ? ` +${created.forgeLv}` : ''}] 완성!`);
 }
 
@@ -528,22 +585,23 @@ export function craftRecipeFromModal(recipeIdx) {
     consumeOwnedEntry(u);
   });
 
-  const resDef = ITEMS_BY_ID[match.id];
+  const resolved = resolveProbResult(match);
+  const resDef = ITEMS_BY_ID[resolved.id];
   const fLv = resDef.type === 'weapon' ? inheritedForge : 0;
   if (getUsedPop() + (resDef.popCost || 1) <= state.maxPop) {
-    const pos = anchor || findFreeBoardSpot('bag', match.id, 0);
-    const created = makeItem(match.id, match.inheritedStar, pos.xPct, pos.yPct, pos.rot || 0, match.evoTier, fLv);
+    const pos = anchor || findFreeBoardSpot('bag', resolved.id, 0);
+    const created = makeItem(resolved.id, match.inheritedStar, pos.xPct, pos.yPct, pos.rot || 0, match.evoTier, fLv);
     state.bagItems.push(created);
     state.selection = { kind:'bag', uid:created.uid };
   } else {
-    const pos = findFreeBoardSpot('storage', match.id, 0);
-    const created = makeItem(match.id, match.inheritedStar, pos.xPct, pos.yPct, 0, match.evoTier, fLv);
+    const pos = findFreeBoardSpot('storage', resolved.id, 0);
+    const created = makeItem(resolved.id, match.inheritedStar, pos.xPct, pos.yPct, 0, match.evoTier, fLv);
     state.storageItems.push(created);
     state.selection = { kind:'storage', uid:created.uid };
   }
 
   hooks.sfx.evolve();
-  const prefix = match.isMythic ? '👑 신화 명작!' : (match.evoTier >= 2 ? '👑 3재료 명작!' : '🔨 2재료 걸작!');
+  const prefix = resolved.lucky ? '🔥 10% 대박 부화!' : (match.isMythic ? '👑 신화 명작!' : (match.evoTier >= 2 ? '👑 3재료 명작!' : '🔨 2재료 걸작!'));
   hooks.triggerGoldFlash(`${prefix} [${resDef.name} ★${match.inheritedStar}${fLv ? ` +${fLv}` : ''}] 완성!`);
   recalcStats(true);
   savePrepCheckpoint();
@@ -832,6 +890,7 @@ export function finishDragSession() {
     else state.storageItems.push(created);
     state.selection = { kind: targetBoard, uid: created.uid };
     hooks.sfx.buy();
+    checkVendingFishRefund(slot.cost);
   } else if (d.sourceKind === targetBoard) {
     const list = targetBoard === 'bag' ? state.bagItems : state.storageItems;
     const orig = list.find(x => x.uid === d.uid);
