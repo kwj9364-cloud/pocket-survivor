@@ -8,7 +8,7 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="./css/style.css">
 </head>
-<body class="w-screen h-[100dvh] overflow-hidden relative bg-[#181310]">
+<body class="w-screen h-[100dvh] overflow-hidden relative bg-[#181310] overscroll-none">
 
   <!-- 1. TITLE SCREEN -->
   <section id="screenTitle" class="absolute inset-0 z-30 flex items-center justify-center p-2.5 overflow-y-auto custom-scroll bg-[#181310]">
@@ -25,7 +25,7 @@
         <button id="titleCodexBtn" class="px-btn px-3.5 py-2.5 text-xs">📖 도감</button>
       </div>
       <div class="text-[10px] text-[#594636] leading-relaxed border-t-2 border-[#cbb896] pt-2">
-        <b>자유 배치 &amp; 자석 스냅 · 인구수(코스트) 전략</b> · <b>합성(★1→★3) &amp; 진화</b> · <b>768×432 와이드 전투</b>
+        <b>자유 배치 &amp; 자석 스냅 · 인구수(코스트) 전략</b> · <b>합성(★1→★3) &amp; 연마(+5)</b> · <b>보스 패턴 &amp; 골드 피버</b>
       </div>
     </div>
   </section>
@@ -141,7 +141,10 @@
 
             <div class="flex items-center justify-between gap-1.5 pt-1 border-t-2 border-[#cbb896]">
               <span id="bagGuideHint" class="text-[9.5px] font-bold text-[#7a4b1e] ellipsis">🧲 근처=자석밀착 · 석판은 딱 붙여야 버프 적용 · 겹침=합성/제작</span>
-              <button id="rotateBtn" class="px-btn px-btn-blue px-2.5 py-1 text-[10px] shrink-0" disabled>↻회전 (R)</button>
+              <div class="flex items-center gap-1 shrink-0">
+                <button id="forgeWeaponBtn" class="px-btn px-btn-gold px-2 py-1 text-[10px]" disabled>🔨연마</button>
+                <button id="rotateBtn" class="px-btn px-btn-blue px-2.5 py-1 text-[10px]" disabled>↻회전 (R)</button>
+              </div>
             </div>
           </div>
 
@@ -189,7 +192,7 @@
 
           <!-- 우측 하단 장비 상세 분석 패널 -->
           <div id="inspectorBox" class="px-parchment p-2 min-h-[68px] flex items-center gap-2.5">
-            <div class="text-[10px] text-[#594636] mx-auto text-center">아이템을 클릭하거나 드래그하세요 · 근처 이동 시 <b>🧲자석 밀착</b>, 겹치면 <b>★합성/✨진화</b>!</div>
+            <div class="text-[10px] text-[#594636] mx-auto text-center">아이템을 클릭하거나 드래그하세요 · 무기 선택 시 <b>🔨연마</b>로 영구 강화 가능!</div>
           </div>
         </div>
 
@@ -230,7 +233,7 @@
       <div class="px-3 py-2 border-b-2 border-[#1a1412] flex items-center justify-between bg-[#cfbe9e]">
         <div>
           <h2 class="text-sm font-bold">📜 계단식 무기 진화 조합표 (2재료 걸작 +15% · 3재료 명작 +30%/치명+10%)</h2>
-          <p class="text-[10px] text-[#594636]">최고 성급(★)이 계승됩니다! 재료가 모이면 겹쳐 드래그하거나 아래 [✨즉시 제작] 버튼을 누르세요.</p>
+          <p class="text-[10px] text-[#594636]">최고 성급(★)과 연마(+N)가 계승됩니다! 재료가 모이면 겹쳐 드래그하거나 [✨즉시 제작]을 누르세요.</p>
         </div>
         <button id="closeRecipeBtn" class="px-btn px-2 py-1 text-xs">✕</button>
       </div>
