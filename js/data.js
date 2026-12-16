@@ -552,7 +552,7 @@ export const ENEMY_TYPES = {
   // 초원 & 기본 몬스터
   slime:         { name:'초원 슬라임',       hp:34,  spd:34, dmg:6,  r:9,  gold:2, ranged:false, isBoss:false, frames:['slime_1', 'slime_2'], eliteFrame:'elite_slime' },
   bat:           { name:'동굴 박쥐',         hp:24,  spd:54, dmg:5,  r:8,  gold:2, ranged:false, isBoss:false, frames:['bat_open', 'bat_closed'], eliteFrame:'elite_bat' },
-  boar:          { name:'뿔멧돼지',          hp:56,  spd:42, dmg:10, r:11, gold:3, ranged:false, isBoss:false, frames:['boar_1', 'boar_2'], eliteFrame:'elite_boar' },
+  boar:          { name:'뿔멧돼지',          hp:56,  spd:42, dmg:10, r:11, gold:3, ranged:false, isBoss:false, frames:['boar_1'], eliteFrame:'elite_boar' },
   skeleton:      { name:'해골 전사',         hp:42,  spd:34, dmg:8,  r:10, gold:3, ranged:true,  isBoss:false, frames:['skeleton_1', 'skeleton_2'], eliteFrame:'elite_skeleton' },
   goblin:        { name:'고블린 약탈자',     hp:46,  spd:48, dmg:9,  r:10, gold:3, ranged:false, isBoss:false, frames:['goblin_1', 'goblin_2'], eliteFrame:'elite_goblin' },
   goblin_archer: { name:'고블린 궁수',       hp:36,  spd:40, dmg:8,  r:9,  gold:3, ranged:true,  isBoss:false, frames:['goblin_archer'], eliteFrame:'elite_goblin' },

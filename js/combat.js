@@ -104,6 +104,25 @@ function getSafeCutoutSprite(src) {
     : src;
 }
 
+// 원본 가로/세로 비율을 유지하면서 커스텀 고해상도 PNG는 깨짐 없이 선명하게 렌더링
+function drawAspectSprite(g, spr, cx, cy, maxDim, sx = 1, sy = 1) {
+  if (!spr) return;
+  const sw = spr.width || 16;
+  const sh = spr.height || 16;
+  const scale = maxDim / Math.max(sw, sh);
+  const dw = Math.max(1, Math.round(sw * scale));
+  const dh = Math.max(1, Math.round(sh * scale));
+  const isHiRes = !!spr._isCustom && (sw > 48 || sh > 48);
+
+  g.save();
+  g.translate(Math.round(cx), Math.round(cy));
+  if (sx !== 1 || sy !== 1) g.scale(sx, sy);
+  g.imageSmoothingEnabled = isHiRes;
+  if (isHiRes) g.imageSmoothingQuality = 'high';
+  g.drawImage(spr, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
+  g.restore();
+}
+
 function buildWavePlan(wave) {
   const isBoss = wave % 5 === 0;
   const dur = isBoss ? 38 : Math.min(30, 18 + Math.floor(wave * 0.65));
@@ -364,6 +383,7 @@ function spawnEnemy(typeKey, opts = {}) {
 
   waveState.enemies.push({
     typeKey, et, isBoss, isElite, isGolden: isGolden || typeKey === 'gold_goblin', x, y, vx:0, vy:0,
+    skinKey: et.frames[Math.floor(Math.random() * et.frames.length)],
     hp: maxHp, maxHp,
     spd: et.spd * 1.45 * spdMult * (1 + Math.min(0.38, (state.wave - 1) * 0.018)),
     dmg: Math.max(3, Math.round(et.dmg * (1 + (state.wave - 1) * 0.16) * dmgMult)),
@@ -1645,26 +1665,57 @@ function renderBattle() {
   waveState.enemies.forEach(e => {
     const frameKey = (e.isElite && e.et.eliteFrame)
       ? e.et.eliteFrame
-      : e.et.frames[Math.floor(e.animT) % e.et.frames.length];
+      : (e.skinKey || e.et.frames[0]);
     let spr = SpriteEngine.getCharSprite(frameKey);
     if (e.hitFlash > 0) spr = SpriteEngine.getWhiteSilhouette(spr);
     else spr = getSafeCutoutSprite(spr);
-    const sz = e.isBoss ? 54 : (e.isElite ? 34 : 26);
+    const sz = e.isBoss ? 64 : (e.isElite ? 42 : 32);
 
     g.fillStyle = 'rgba(0, 0, 0, 0.32)';
     g.beginPath();
-    g.ellipse(e.x, e.y + sz * 0.42, sz * 0.38, sz * 0.16, 0, 0, Math.PI * 2);
+    g.ellipse(e.x, e.y + sz * 0.40, sz * 0.36, sz * 0.14, 0, 0, Math.PI * 2);
     g.fill();
 
-    if (e.isElite || e.isGolden || (e.isBoss && e.phase2)) {
+    // 엘리트 빨간 원 제거 (황금 고블린 금색 원과 보스 2페이즈 각성 오라만 유지)
+    if (e.isGolden || (e.isBoss && e.phase2)) {
       g.save();
       g.beginPath();
-      g.arc(e.x, e.y, sz * 0.58, 0, Math.PI * 2);
+      g.arc(e.x, e.y, sz * 0.56, 0, Math.PI * 2);
       g.strokeStyle = e.isGolden ? '#facc15' : '#ef4444';
       g.lineWidth = e.isBoss ? 3 : 2;
       g.stroke();
       g.restore();
     }
+
+    if (e.typeKey === 'boar' && e.chargeState === 'windup') {
+      const endPt = calcBoarWarningEnd(e);
+      g.save();
+      g.strokeStyle = 'rgba(239, 68, 68, 0.78)';
+      g.lineWidth = 4;
+      g.setLineDash([8, 5]);
+      g.beginPath();
+      g.moveTo(e.x, e.y);
+      g.lineTo(endPt.x, endPt.y);
+      g.stroke();
+      g.fillStyle = '#ef4444';
+      g.beginPath();
+      g.arc(endPt.x, endPt.y, 4, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    } else if (e.typeKey === 'boar' && e.chargeState === 'dash') {
+      for (let t = 1; t <= 2; t++) {
+        g.save();
+        g.globalAlpha = 0.35 / t;
+        drawAspectSprite(g, spr, e.x - Math.cos(e.chargeAng) * t * 14, e.y - Math.sin(e.chargeAng) * t * 14, sz);
+        g.restore();
+      }
+    }
+
+    const sq = Math.sin(e.animT) * 0.06;
+    const bob = Math.abs(Math.sin(e.animT)) * 2.2;
+    const jx = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.sin(performance.now() * 0.08) * 2.2) : 0;
+    const jy = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.cos(performance.now() * 0.09) * 1.5) : 0;
+    drawAspectSprite(g, spr, e.x + jx, e.y + jy - bob, sz, 1 + sq, 1 - sq);
 
     if (e.typeKey === 'boar' && e.chargeState === 'windup') {
       const endPt = calcBoarWarningEnd(e);
@@ -1715,18 +1766,18 @@ function renderBattle() {
   waveState.allies.forEach(al => {
     const spr = getSafeCutoutSprite(SpriteEngine.getItemSprite(al.id));
     const bob = Math.sin(al.animT) * 1.8;
-    const sz = al.allyType === 'mini_skel' ? 18 : 24;
+    const sz = al.allyType === 'mini_skel' ? 22 : 30;
     g.save();
     g.fillStyle = 'rgba(0, 0, 0, 0.30)';
     g.beginPath();
-    g.ellipse(al.x, al.y + sz * 0.40, sz * 0.36, sz * 0.14, 0, 0, Math.PI * 2);
+    g.ellipse(al.x, al.y + sz * 0.38, sz * 0.34, sz * 0.13, 0, 0, Math.PI * 2);
     g.fill();
     g.beginPath();
-    g.arc(al.x, al.y + sz * 0.35, sz * 0.45, 0, Math.PI * 2);
+    g.arc(al.x, al.y + sz * 0.34, sz * 0.42, 0, Math.PI * 2);
     g.strokeStyle = al.col || '#38bdf8';
     g.lineWidth = 2;
     g.stroke();
-    g.drawImage(spr, Math.round(al.x - sz / 2), Math.round(al.y + bob - sz / 2), sz, sz);
+    drawAspectSprite(g, spr, al.x, al.y + bob, sz);
     g.restore();
   });
 
@@ -1737,13 +1788,9 @@ function renderBattle() {
     const bob = p.moving ? Math.sin(p.walkT) * 2 : 0;
     g.fillStyle = 'rgba(0, 0, 0, 0.35)';
     g.beginPath();
-    g.ellipse(p.x, p.y + 11, 10, 4, 0, 0, Math.PI * 2);
+    g.ellipse(p.x, p.y + 13, 11, 4.5, 0, 0, Math.PI * 2);
     g.fill();
-    g.save();
-    g.translate(Math.round(p.x), Math.round(p.y + bob));
-    if (p.facing < 0) g.scale(-1, 1);
-    g.drawImage(spr, -13, -13, 26, 26);
-    g.restore();
+    drawAspectSprite(g, spr, p.x, p.y + bob, 32, p.facing < 0 ? -1 : 1, 1);
   }
 
   waveState.runtimeWeapons.slice(0, 6).forEach((rw, idx) => {

@@ -539,10 +539,11 @@ function createVfxSprites() {
 export const VFX_SPRITES = createVfxSprites();
 
 // 커스텀 개별 도트 이미지를 ./assets/sprites/{key}.png 에 추가한 경우, 아래 목록에 키를 등록하세요.
-// 방금 분할기로 쪼갠 42종 스프라이트 키가 미리 등록되어 있어 PNG만 폴더에 넣으면 즉시 적용됩니다!
+// 방금 분할기로 쪼갠 42종 + 직접 만드신 동료 모험가/기사 스프라이트 키가 등록되어 있습니다!
 export const CUSTOM_SPRITE_MANIFEST = new Set([
-  // 아군 플레이어블 & 동료 (11종)
+  // 아군 플레이어블 & 동료 (13종)
   'adventurer_idle', 'knight', 'ranger',
+  's_adventurer', 's_knight',
   's_apprentice_mage', 's_cleric', 's_gunslinger',
   's_grand_archer', 's_necromancer', 's_assassin', 's_paladin', 's_berserker',
   // 기본 & 바이옴 몬스터 (19종)
@@ -556,6 +557,16 @@ export const CUSTOM_SPRITE_MANIFEST = new Set([
   // 4대 바이옴 보스 (4종)
   'boss_slime', 'boss_anubis', 'boss_ifrit', 'boss_mage'
 ]);
+
+// 개별 PNG가 아직 없는 전직/동료용 폴백 별칭 (본인 PNG가 로드되면 자동으로 본인 이미지 우선 사용)
+const SPRITE_FALLBACK_ALIAS = {
+  s_adventurer: 'adventurer_idle',
+  s_knight: 'knight',
+  s_archmage: 's_apprentice_mage',
+  s_rogue: 's_assassin',
+  s_berserker_lord: 's_berserker',
+  s_sheriff: 's_gunslinger'
+};
 
 // Phase 3: 커스텀 스프라이트 시트 매니페스트
 // 시트 이미지 파일을 ./assets/sprites/ 폴더에 배치한 뒤 enabled: true로 켜면 자동으로 격자 분할·여백 트림 후 등록됩니다.
@@ -636,6 +647,7 @@ class SpriteManager {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(img, col * cellW, row * cellH, cellW, cellH, 0, 0, cellW, cellH);
         const trimmed = trimTransparentCanvas(cellCanvas);
+        trimmed._isCustom = true;
         this.cache.set(key, trimmed);
       });
       this.rotatedCache.clear();
@@ -656,6 +668,7 @@ class SpriteManager {
     const img = new Image();
     img.onload = () => {
       const trimmed = trimTransparentCanvas(img);
+      trimmed._isCustom = true;
       if (key.startsWith('vfx_')) {
         const vk = key.slice(4);
         VFX_SPRITES[vk] = trimmed;
@@ -671,6 +684,8 @@ class SpriteManager {
   getCharSprite(key) {
     this.tryLoadCustom(key);
     if (this.cache.has(key)) return this.cache.get(key);
+    const alias = SPRITE_FALLBACK_ALIAS[key];
+    if (alias) return this.getCharSprite(alias);
     const fb = buildFallbackItemCanvas(key || 'char');
     this.cache.set(key, fb);
     return fb;
@@ -679,6 +694,8 @@ class SpriteManager {
   getItemSprite(id) {
     this.tryLoadCustom(id);
     if (this.cache.has(id)) return this.cache.get(id);
+    const alias = SPRITE_FALLBACK_ALIAS[id];
+    if (alias) return this.getCharSprite(alias);
     const fb = buildFallbackItemCanvas(id || 'item');
     this.cache.set(id, fb);
     return fb;
@@ -713,8 +730,9 @@ class SpriteManager {
   }
 
   // 페이퍼 컷아웃 보드게임 스타일: 1px 순백색 스티커 외곽선 자동 생성 및 캐싱
+  // (이미 흰색 스티커 외곽선이 포함된 커스텀 PNG에는 이중 테두리를 씌우지 않음)
   getPaperCutoutSprite(srcCanvas) {
-    if (!srcCanvas) return srcCanvas;
+    if (!srcCanvas || srcCanvas._isCustom) return srcCanvas;
     if (this.cutoutCache.has(srcCanvas)) return this.cutoutCache.get(srcCanvas);
     const w = srcCanvas.width || 16;
     const h = srcCanvas.height || 16;
@@ -744,7 +762,9 @@ export const SpriteEngine = new SpriteManager();
 export function drawSpriteFit(canvas, src) {
   if (!canvas || !src) return;
   const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
+  const isHiRes = !!src._isCustom && (src.width > 48 || src.height > 48);
+  ctx.imageSmoothingEnabled = isHiRes;
+  if (isHiRes) ctx.imageSmoothingQuality = 'high';
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const sw = src.width || 16;
   const sh = src.height || 16;
