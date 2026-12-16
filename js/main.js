@@ -1,9 +1,10 @@
 // ============================================================================
-// js/main.js - 진입점, Web Audio 효과음, UI 렌더링, 모달 및 이벤트 바인딩
+// js/main.js - 진입점, Web Audio 효과음, v10 UI 렌더링, 모달 및 이벤트 바인딩
 // ============================================================================
 
 import {
   MAX_WAVES, START_GOLD, START_POP, MAX_MYTHICS_PER_RUN,
+  MAX_MYTHIC_WEAPONS, MAX_MYTHIC_ALLIES, ELEMENT_TAGS,
   calcPopUpgradeCost, getFreeItemDims, TIERS, SYNERGIES, CHARACTERS,
   WEAPONS_LIST, RELICS_LIST, ITEMS_BY_ID, TOTAL_CODEX_ITEMS,
   RECIPES, ENEMY_TYPES, evaluateRecipeMatch, findRecipeMaterials
@@ -11,7 +12,8 @@ import {
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
   MAX_FORGE_LV, calcForgeCost, state, bindBagShopHooks, clamp,
-  getEquippedWeapons, getUsedPop, getOwnedMythicCount, getAllOwnedEntries,
+  getEquippedWeapons, getUsedPop, getEffectivePopMap,
+  getOwnedMythicCount, getOwnedMythicInfo, getShopSlotEffectiveCost, getAllOwnedEntries,
   makeItem, buyPopUpgrade, forgeSelectedWeapon, loadSaveData, persistSave, savePrepCheckpoint,
   recalcStats, rollShop, toggleLockShop, buyShopItem,
   craftRecipeFromModal, rotateSelectedItem,
@@ -67,9 +69,9 @@ const sfx = {
   hurt:   () => throttleSfx('hurt', 120, () => tone(120, 0.14, 'sawtooth', 0.09)),
   rush:   () => { tone(330, 0.09, 'sawtooth', 0.08); tone(440, 0.12, 'sawtooth', 0.08, 0.08); },
   boss:   () => { tone(110, 0.18, 'sawtooth', 0.10); tone(82, 0.25, 'sawtooth', 0.10, 0.15); },
-  snap:   () => throttleSfx('snap', 55, () => { tone(680, 0.03, 'triangle', 0.06); tone(960, 0.035, 'sine', 0.05, 0.02); }),
-  fever:  () => { tone(587, 0.07, 'square', 0.08); tone(784, 0.07, 'square', 0.08, 0.06); tone(987, 0.08, 'square', 0.08, 0.12); tone(1174, 0.18, 'square', 0.09, 0.18); },
-  boom:   () => throttleSfx('boom', 70, () => { tone(95, 0.16, 'sawtooth', 0.10); tone(54, 0.22, 'triangle', 0.09, 0.05); })
+  snap:   () => throttleSfx('snap', 60, () => tone(740, 0.04, 'triangle', 0.06)),
+  boom:   () => throttleSfx('boom', 90, () => { tone(95, 0.18, 'sawtooth', 0.11); tone(60, 0.22, 'square', 0.09, 0.05); }),
+  fever:  () => { tone(587, 0.08, 'square', 0.08); tone(784, 0.08, 'square', 0.08, 0.07); tone(1175, 0.18, 'square', 0.09, 0.14); }
 };
 
 // ============================================================================
@@ -104,10 +106,13 @@ function showHoverTooltip(clientX, clientY, id) {
   const evoHint = relRec && ITEMS_BY_ID[relRec.res]
     ? `<div class="text-[#fde047] mt-0.5">✨ 조합: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join('+')} → ${ITEMS_BY_ID[relRec.res].name}</div>`
     : '';
-  tip.innerHTML = `<div class="font-bold text-[#f5b942]">${def.name} <span class="text-[8.5px] text-white">[${TIERS[def.tier].name} · 👥${def.popCost}]</span></div><div class="mt-0.5 leading-tight">${def.desc}</div>${evoHint}`;
+  const synInfo = def.cls && SYNERGIES[def.cls] ? `${SYNERGIES[def.cls].icon}${def.cls}` : '';
+  const elemInfo = def.elem && ELEMENT_TAGS[def.elem] ? ` · ${ELEMENT_TAGS[def.elem].icon}${def.elem}` : '';
+  const tagLine = (synInfo || elemInfo) ? `<div class="text-[8.5px] text-sky-300 mt-0.5">${synInfo}${elemInfo}</div>` : '';
+  tip.innerHTML = `<div class="font-bold text-[#f5b942]">${def.name} <span class="text-[8.5px] text-white">[${TIERS[def.tier].name} · 👥${def.popCost}]</span></div>${tagLine}<div class="mt-0.5 leading-tight">${def.desc}</div>${evoHint}`;
   tip.classList.remove('hidden');
   tip.style.left = `${Math.min(window.innerWidth - 230, clientX + 12)}px`;
-  tip.style.top = `${Math.min(window.innerHeight - 90, clientY + 12)}px`;
+  tip.style.top = `${Math.min(window.innerHeight - 96, clientY + 12)}px`;
 }
 
 function hideHoverTooltip() {
@@ -189,7 +194,7 @@ function startNewRun() {
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
   state.wave = 1;
   state.gold = START_GOLD;
-  state.rerollCost = 2;
+  state.rerollCost = 3;
   state.freeRerolls = 0;
   state.kills = 0;
   state.shopPity = 0;
@@ -221,7 +226,7 @@ function continueSavedRun() {
   state.selectedCharId = cp.charId || 'adventurer';
   state.wave = cp.wave || 1;
   state.gold = cp.gold ?? START_GOLD;
-  state.rerollCost = cp.rerollCost || 2;
+  state.rerollCost = cp.rerollCost || 3;
   state.freeRerolls = cp.freeRerolls || 0;
   state.kills = cp.kills || 0;
   state.shopPity = cp.shopPity || 0;
@@ -256,9 +261,10 @@ function getSelectedObject() {
 function renderBoardTokens(containerEl, list, boardKind) {
   if (!containerEl) return;
   containerEl.innerHTML = '';
-  const mythicCnt = getOwnedMythicCount();
+  const mythicInfo = getOwnedMythicInfo();
   const ownedEntries = getAllOwnedEntries();
   const selItem = getSelectedObject();
+  const popMap = boardKind === 'bag' ? getEffectivePopMap(list) : null;
 
   list.forEach(it => {
     const def = ITEMS_BY_ID[it.id];
@@ -266,12 +272,12 @@ function renderBoardTokens(containerEl, list, boardKind) {
     const dim = getFreeItemDims(def.shape, it.rot || 0);
     const isSel = state.selection && state.selection.kind === boardKind && state.selection.uid === it.uid;
     const isBuffed = boardKind === 'bag' && state.stats.slotBuffs && state.stats.slotBuffs.has(it.uid) &&
-      ((state.stats.slotBuffs.get(it.uid).dmgPct || 0) > 0 || (state.stats.slotBuffs.get(it.uid).cdrPct || 0) > 0 || (state.stats.slotBuffs.get(it.uid).bonusProj || 0) > 0);
+      ((state.stats.slotBuffs.get(it.uid).dmgPct || 0) > 0 || (state.stats.slotBuffs.get(it.uid).cdrPct || 0) > 0 || (state.stats.slotBuffs.get(it.uid).bonusProj || 0) > 0 || state.stats.slotBuffs.get(it.uid).philoAmp);
 
     let canMerge = false, canEvo = false;
     if (selItem && selItem.uid !== it.uid) {
       if (selItem.id === it.id && (selItem.star || 1) === (it.star || 1) && it.star < 3) canMerge = true;
-      if (evaluateRecipeMatch(selItem, it, mythicCnt, ownedEntries)) canEvo = true;
+      if (evaluateRecipeMatch(selItem, it, mythicInfo, ownedEntries)) canEvo = true;
     }
 
     const tok = document.createElement('div');
@@ -293,10 +299,13 @@ function renderBoardTokens(containerEl, list, boardKind) {
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(rotSpr, 0, 0);
     body.appendChild(c);
 
+    const effPop = popMap ? popMap.get(it.uid) : def.popCost;
     if ((it.forgeLv || 0) > 0) {
       body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 left-0 bg-amber-600 text-white text-[8px] px-0.5 leading-tight font-bold border-r border-b border-black">+${it.forgeLv}</span>`);
     } else if ((it.savedGold || 0) > 0) {
       body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 left-0 bg-yellow-500 text-black text-[8px] px-0.5 leading-tight font-bold border-r border-b border-black">${it.savedGold}G</span>`);
+    } else if (boardKind === 'bag' && effPop < def.popCost) {
+      body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 left-0 bg-emerald-600 text-white text-[8px] px-0.5 leading-tight font-bold border-r border-b border-black">👥${effPop}</span>`);
     }
 
     if (it.star > 1) {
@@ -334,57 +343,30 @@ function renderBuffLinesSvg() {
   const bw = rect.width || 420;
   const bh = rect.height || 310;
 
-  const isDraggingOnBag = !!(state.drag && state.drag.active && state.drag.hoverBoard === 'bag' && state.drag.snapResult && !state.drag.snapResult.overlapTarget);
-  const selObj = getSelectedObject();
+  const isPreview = !!(state.drag && state.drag.active && state.drag.hoverBoard === 'bag' && Array.isArray(state.drag.previewLinks));
+  const links = isPreview ? state.drag.previewLinks : (state.stats.buffLinks || []);
 
-  // 선택되거나 드래그 중인 석판의 유효 방향/범위 가이드 표시
-  let guideRelic = null;
-  if (isDraggingOnBag && ITEMS_BY_ID[state.drag.item.id]?.dirBuff) {
-    guideRelic = { id: state.drag.item.id, rot: state.drag.rot || 0, xPct: state.drag.snapResult.xPct, yPct: state.drag.snapResult.yPct };
-  } else if (selObj && state.selection?.kind === 'bag' && ITEMS_BY_ID[selObj.id]?.dirBuff) {
-    guideRelic = selObj;
+  // 석판 선택 또는 드래그 시 유효 버프 범위 가이드 원 표시
+  const activeRelic = isPreview
+    ? (ITEMS_BY_ID[state.drag.item.id]?.dirBuff ? { ...state.drag.item, xPct: state.drag.snapResult.xPct, yPct: state.drag.snapResult.yPct } : null)
+    : (state.selection?.kind === 'bag' ? state.bagItems.find(x => x.uid === state.selection.uid && ITEMS_BY_ID[x.id]?.dirBuff) : null);
+
+  if (activeRelic) {
+    const rx = (activeRelic.xPct / 100) * bw;
+    const ry = (activeRelic.yPct / 100) * bh;
+    const rDef = ITEMS_BY_ID[activeRelic.id];
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', rx);
+    circle.setAttribute('cy', ry);
+    circle.setAttribute('r', (rDef.dirType === 'rowR' || rDef.dirType === 'rowL') ? 76 : 56);
+    circle.setAttribute('fill', 'rgba(2, 132, 199, 0.08)');
+    circle.setAttribute('stroke', '#0284c7');
+    circle.setAttribute('stroke-width', '1.5');
+    circle.setAttribute('stroke-dasharray', '4 3');
+    svg.appendChild(circle);
   }
 
-  if (guideRelic) {
-    const rDef = ITEMS_BY_ID[guideRelic.id];
-    const rx = (guideRelic.xPct / 100) * bw;
-    const ry = (guideRelic.yPct / 100) * bh;
-    const rDim = getFreeItemDims(rDef.shape, guideRelic.rot || 0);
-    const ns = 'http://www.w3.org/2000/svg';
-
-    if (rDef.dirType === 'rowR' || rDef.dirType === 'rowL') {
-      const box = document.createElementNS(ns, 'rect');
-      const laneH = Math.max(44, rDim.h * 1.15);
-      box.setAttribute('x', rDef.dirType === 'rowR' ? rx : 0);
-      box.setAttribute('y', ry - laneH / 2);
-      box.setAttribute('width', rDef.dirType === 'rowR' ? Math.max(0, bw - rx) : rx);
-      box.setAttribute('height', laneH);
-      box.setAttribute('fill', rDef.dirBuff.copyRight ? 'rgba(245, 158, 11, 0.16)' : 'rgba(56, 189, 248, 0.15)');
-      box.setAttribute('stroke', rDef.dirBuff.copyRight ? '#f59e0b' : '#0284c7');
-      box.setAttribute('stroke-dasharray', '4 3');
-      box.setAttribute('stroke-width', '1.5');
-      svg.appendChild(box);
-    } else {
-      const aura = document.createElementNS(ns, 'rect');
-      const pad = 16;
-      aura.setAttribute('x', rx - rDim.w / 2 - pad);
-      aura.setAttribute('y', ry - rDim.h / 2 - pad);
-      aura.setAttribute('width', rDim.w + pad * 2);
-      aura.setAttribute('height', rDim.h + pad * 2);
-      aura.setAttribute('rx', '6');
-      aura.setAttribute('fill', rDef.dirBuff.ampRelic ? 'rgba(245, 158, 11, 0.14)' : 'rgba(56, 189, 248, 0.14)');
-      aura.setAttribute('stroke', rDef.dirBuff.ampRelic ? '#f59e0b' : '#0284c7');
-      aura.setAttribute('stroke-dasharray', '4 3');
-      aura.setAttribute('stroke-width', '1.5');
-      svg.appendChild(aura);
-    }
-  }
-
-  const linksToDraw = (isDraggingOnBag && state.drag.previewLinks)
-    ? state.drag.previewLinks
-    : (state.stats.buffLinks || []);
-
-  linksToDraw.forEach(l => {
+  links.forEach(l => {
     const x1 = (l.from.xPct / 100) * bw;
     const y1 = (l.from.yPct / 100) * bh;
     const x2 = (l.to.xPct / 100) * bw;
@@ -392,8 +374,7 @@ function renderBuffLinesSvg() {
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     line.setAttribute('x1', x1); line.setAttribute('y1', y1);
     line.setAttribute('x2', x2); line.setAttribute('y2', y2);
-    const isPreview = isDraggingOnBag && state.drag.previewLinks;
-    line.setAttribute('stroke', l.kind === 'amp' ? '#f59e0b' : (isPreview ? '#38bdf8' : '#0284c7'));
+    line.setAttribute('stroke', l.kind === 'amp' ? '#f59e0b' : '#0284c7');
     line.setAttribute('stroke-width', isPreview ? '3' : '2.5');
     if (l.kind === 'amp' || isPreview) line.setAttribute('stroke-dasharray', '5 3');
     svg.appendChild(line);
@@ -406,8 +387,11 @@ function renderInspector(selObj) {
   const def = ITEMS_BY_ID[selObj.id];
   if (!def) return;
 
-  const mythicCnt = getOwnedMythicCount();
+  const mythicInfo = getOwnedMythicInfo();
   const ownedEntries = getAllOwnedEntries();
+  const popMap = state.selection?.kind === 'bag' ? getEffectivePopMap(state.bagItems) : null;
+  const effPop = (popMap && selObj.uid && popMap.has(selObj.uid)) ? popMap.get(selObj.uid) : def.popCost;
+  const popTxt = effPop < def.popCost ? `${effPop}(할인)` : `${def.popCost}`;
 
   box.innerHTML = '';
   const iconWrap = document.createElement('div');
@@ -425,20 +409,20 @@ function renderInspector(selObj) {
     const sb = (selObj.uid && state.stats.slotBuffs) ? (state.stats.slotBuffs.get(selObj.uid) || { dmgPct:0, cdrPct:0 }) : { dmgPct:0, cdrPct:0 };
     const finalDmg = Math.round(def.dmg * starM * (1 + fLv * 0.12) * (1 + (state.stats.dmgPct || 0) + (sb.dmgPct || 0)));
     const finalCd = Math.max(0.14, def.cd * (1 - clamp((state.stats.cdrPct || 0) + (sb.cdrPct || 0) + fLv * 0.04, 0, 0.78))).toFixed(2);
-    statLine = `👥인구수 ${def.popCost} · ⚔️최종공 ${finalDmg} · ⏱️쿨 ${finalCd}s · ★${selObj.star}${fLv ? ` (+${fLv}연마)` : ''}`;
+    statLine = `👥${popTxt} · ⚔️최종공 ${finalDmg} · ⏱️쿨 ${finalCd}s · ★${selObj.star}${fLv ? ` (+${fLv}연마)` : ''}`;
   } else {
     const rm = selObj.star === 1 ? '1.0x' : (selObj.star === 2 ? '1.65x' : '2.4x');
     const linked = (selObj.uid && state.stats.relicLinkCounts) ? (state.stats.relicLinkCounts.get(selObj.uid) || 0) : 0;
     const capTxt = def.dirBuff ? ` · 연결 ${linked}/${def.maxTargets || 1}개` : '';
     const piggyTxt = selObj.savedGold > 0 ? ` · 🐷적립 ${selObj.savedGold}G` : '';
-    const roleTxt = def.allyType ? '동료 소환' : (def.produces ? '자가 생산' : `석판 ${def.dirSym}${capTxt}`);
-    statLine = `👥인구수 ${def.popCost} · ${roleTxt}${piggyTxt} · ★배율 ${rm}`;
+    const roleTxt = def.allyType ? '동료 소환' : (def.produces ? '자가 생산' : (def.dirBuff ? `석판 ${def.dirSym}${capTxt}` : (def.gimmick ? '기믹 유물' : '패시브')));
+    statLine = `👥${popTxt} · ${roleTxt}${piggyTxt} · ★배율 ${rm}`;
   }
 
   let readyBanner = '';
   for (const entry of ownedEntries) {
     if (selObj.uid && entry.uid === selObj.uid) continue;
-    const evo = evaluateRecipeMatch(selObj, entry.item, mythicCnt, ownedEntries);
+    const evo = evaluateRecipeMatch(selObj, entry.item, mythicInfo, ownedEntries);
     if (evo && ITEMS_BY_ID[evo.id]) {
       readyBanner = `<div class="text-[9px] font-bold text-white bg-[#7c3aed] px-1.5 py-0.5 border border-black ellipsis">✨ 지금 [${ITEMS_BY_ID[entry.item.id]?.name}]와 겹쳐서 [${ITEMS_BY_ID[evo.id].name}] 진화 가능!</div>`;
       break;
@@ -453,11 +437,17 @@ function renderInspector(selObj) {
     ? `<div class="text-[9px] font-bold text-purple-800 ellipsis">✨ 진화: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join(' + ')} → ${ITEMS_BY_ID[relRec.res].name}</div>`
     : '');
 
+  const synBadge = def.cls && SYNERGIES[def.cls]
+    ? `<span class="text-[8.5px] px-1 border border-black bg-[#3b2f27] text-[#f5ecda] shrink-0">${SYNERGIES[def.cls].icon}${def.cls}</span>` : '';
+  const elemBadge = def.elem && ELEMENT_TAGS[def.elem]
+    ? `<span class="text-[8.5px] px-1 border border-black bg-[#1e293b] text-sky-200 shrink-0">${ELEMENT_TAGS[def.elem].icon}${def.elem}</span>` : '';
+
   box.insertAdjacentHTML('beforeend', `
     <div class="min-w-0 flex-1 space-y-0.5">
-      <div class="flex items-center gap-1.5">
+      <div class="flex items-center gap-1 flex-wrap">
         <span class="font-bold text-xs ellipsis">${def.name}</span>
         <span class="text-[8.5px] px-1 border border-black ${TIERS[def.tier].badge} shrink-0">${TIERS[def.tier].name}</span>
+        ${synBadge}${elemBadge}
       </div>
       <div class="text-[9.5px] font-bold text-[#7a4b1e] ellipsis">${statLine}</div>
       <div class="text-[9.5px] text-[#3b2f27] ellipsis">${def.desc}</div>
@@ -469,9 +459,8 @@ function renderInspector(selObj) {
 export function renderPrepScreen() {
   recalcStats(true);
   const usedPop = getUsedPop();
-  const mythicCnt = getOwnedMythicCount();
+  const mythicInfo = getOwnedMythicInfo();
 
-  // 상단 헤더 & 요약 업데이트
   if ($('prepWaveBadge')) $('prepWaveBadge').textContent = `W${state.wave} 정비`;
   if ($('prepHpBadge')) $('prepHpBadge').textContent = `❤️${Math.round(state.player.hp)}/${state.player.maxHp}`;
   if ($('prepPopBadge')) $('prepPopBadge').textContent = `👥 ${usedPop}/${state.maxPop}`;
@@ -483,8 +472,8 @@ export function renderPrepScreen() {
   const cdrPctTxt = Math.round((state.stats.cdrPct || 0) * 100);
   if ($('statSummary')) $('statSummary').textContent = `무기 ${wCnt} · 동료 ${aCnt} · 공+${dmgPctTxt}% · 공속+${cdrPctTxt}%`;
 
-  // 진형판 & 보류 창고 헤더 업데이트
-  if ($('bagTitleText')) $('bagTitleText').textContent = `⚔️ 전투 진형판 (👥 ${usedPop}/${state.maxPop} · 신화 ${mythicCnt}/${MAX_MYTHICS_PER_RUN})`;
+  if ($('bagTitleText')) $('bagTitleText').textContent = `⚔️ 진형판 (👥${usedPop}/${state.maxPop} · 신화 ⚔️${mythicInfo.weapons}/${MAX_MYTHIC_WEAPONS} 🤝${mythicInfo.allies}/${MAX_MYTHIC_ALLIES})`;
+  if ($('shopHeaderRule')) $('shopHeaderRule').textContent = `🛒 6칸 스마트 상점 (무기3 · 석판2 · 스페셜1)`;
   const popCost = calcPopUpgradeCost(state.wave);
   const expBtn = $('expandPopBtn');
   if (expBtn) {
@@ -493,26 +482,27 @@ export function renderPrepScreen() {
   }
   if ($('storageHeaderLabel')) $('storageHeaderLabel').textContent = `🎒 보류 창고 (${state.storageItems.length}개 보관)`;
 
-  // 진형판 · 보류 창고 토큰 & 버프선 렌더링
   renderBoardTokens($('arenaTokens'), state.bagItems, 'bag');
   renderBoardTokens($('storageTokens'), state.storageItems, 'storage');
   renderBuffLinesSvg();
 
-  // 상점 슬롯 렌더링
+  // v10 상점 6칸(2×3) 스마트 슬롯 렌더링
   const shopGrid = $('shopGrid');
   shopGrid.innerHTML = '';
   $('pityBadge').textContent = `천장 ${state.shopPity || 0}/4`;
   const selObjForShop = getSelectedObject();
   const ownedEntriesForShop = getAllOwnedEntries();
+  const catLabels = { weapon: '⚔️무기', slab: '🪨석판', special: '✨스페셜' };
 
   state.shop.forEach((slot, idx) => {
     const def = ITEMS_BY_ID[slot.id];
     if (!def) return;
+    const effCost = getShopSlotEffectiveCost(slot);
     const isSel = state.selection && state.selection.kind === 'shop' && state.selection.idx === idx;
     let shopCanMerge = false, shopCanEvo = false;
     if (!slot.sold && selObjForShop && !selObjForShop.isShop) {
       if (selObjForShop.id === slot.id && (selObjForShop.star || 1) === 1) shopCanMerge = true;
-      if (evaluateRecipeMatch(selObjForShop, { id: slot.id, star: 1 }, mythicCnt, ownedEntriesForShop)) shopCanEvo = true;
+      if (evaluateRecipeMatch(selObjForShop, { id: slot.id, star: 1 }, mythicInfo, ownedEntriesForShop)) shopCanEvo = true;
     }
     const ringCls = isSel ? 'ring-2 ring-sky-500' : (shopCanEvo ? 'ring-2 ring-purple-500' : (shopCanMerge ? 'ring-2 ring-amber-500' : ''));
     const card = document.createElement('div');
@@ -530,20 +520,22 @@ export function renderPrepScreen() {
       } else if (shopCanMerge) {
         card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-[#d97706] text-white font-bold border border-black">★합성</span>`);
       } else {
-        card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-black/75 text-[#f5b942] font-bold">👥${def.popCost}</span>`);
+        const catTag = catLabels[slot.slotCat] || (idx < 3 ? '⚔️무기' : (idx < 5 ? '🪨석판' : '✨스페셜'));
+        card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[7.5px] px-1 bg-black/75 text-[#f5b942] font-bold">${catTag}·👥${def.popCost}</span>`);
       }
 
       const c = document.createElement('canvas');
-      c.width = 26; c.height = 26; c.className = 'px w-7 h-7 mt-2';
+      c.width = 24; c.height = 24; c.className = 'px w-6 h-6 mt-2.5';
       drawSpriteFit(c, SpriteEngine.getItemSprite(slot.id));
       card.appendChild(c);
 
-      card.insertAdjacentHTML('beforeend', `<div class="text-[10px] font-bold w-full ellipsis mt-0.5">${def.name}</div>`);
+      card.insertAdjacentHTML('beforeend', `<div class="text-[9.5px] font-bold w-full ellipsis mt-0.5">${def.name}</div>`);
 
       const buyBtn = document.createElement('button');
-      buyBtn.className = 'px-btn px-btn-gold w-full py-0.5 text-[10px] mt-1';
-      buyBtn.textContent = `🪙 ${slot.cost}G`;
-      buyBtn.disabled = state.gold < slot.cost;
+      const priceColor = effCost < slot.cost ? 'text-emerald-900' : (effCost > slot.cost ? 'text-rose-900' : '');
+      buyBtn.className = `px-btn px-btn-gold w-full py-0.5 text-[9.5px] mt-1 ${priceColor}`;
+      buyBtn.textContent = effCost !== slot.cost ? `🪙 ${effCost}G (${slot.cost})` : `🪙 ${effCost}G`;
+      buyBtn.disabled = state.gold < effCost;
       buyBtn.onclick = (e) => { e.stopPropagation(); buyShopItem(idx); };
       card.appendChild(buyBtn);
 
@@ -557,7 +549,7 @@ export function renderPrepScreen() {
       });
       card.addEventListener('pointerleave', hideHoverTooltip);
     } else {
-      card.innerHTML = `<div class="h-[78px] flex items-center justify-center text-[10px] font-bold text-[#a89476]">SOLD OUT</div>`;
+      card.innerHTML = `<div class="h-[74px] flex items-center justify-center text-[10px] font-bold text-[#a89476]">SOLD OUT</div>`;
     }
     shopGrid.appendChild(card);
   });
@@ -566,7 +558,7 @@ export function renderPrepScreen() {
   $('rerollBtn').disabled = state.freeRerolls <= 0 && state.gold < state.rerollCost;
   $('nextWaveBtn').textContent = `⚔️W${state.wave} 출격`;
 
-  const readyCnt = RECIPES.filter(r => findRecipeMaterials(r, getAllOwnedEntries(), mythicCnt)).length;
+  const readyCnt = RECIPES.filter(r => findRecipeMaterials(r, getAllOwnedEntries(), mythicInfo)).length;
   $('prepRecipeBtn').textContent = readyCnt > 0 ? `📜조합표 (${readyCnt}✨)` : '📜조합표';
 
   const selObj = getSelectedObject();
@@ -629,13 +621,15 @@ function renderSynergyAndDpsDrawer() {
   synList.innerHTML = '';
   const entries = Object.entries(state.stats.synCounts || {}).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
   if (!entries.length) {
-    synList.innerHTML = `<span class="text-[10px] text-[#594636]">진형판에 무기를 배치하면 직업·원소 시너지가 활성화됩니다.</span>`;
+    synList.innerHTML = `<span class="text-[10px] text-[#594636]">진형판에 무기·석판·동료를 배치하면 9대 직업 시너지가 활성화됩니다.</span>`;
   } else {
     entries.forEach(([k, cnt]) => {
       const lv = state.stats.synLevels[k] || 0;
       const info = SYNERGIES[k];
+      if (!info) return;
       const cls = lv >= 2 ? 'bg-amber-500 text-black font-bold' : (lv === 1 ? 'bg-emerald-700 text-white font-bold' : 'bg-[#cfbe9e] text-[#3b2f27]');
-      synList.insertAdjacentHTML('beforeend', `<span class="px-1.5 py-0.5 border border-black text-[9.5px] ${cls}" title="${info.bonus[Math.max(0, lv - 1)]}">${info.icon}${k} ${cnt}/4</span>`);
+      const tipTxt = `(2) ${info.bonus[0]} | (4) ${info.bonus[1]}`;
+      synList.insertAdjacentHTML('beforeend', `<span class="px-1.5 py-0.5 border border-black text-[9.5px] ${cls}" title="${tipTxt}">${info.icon}${k} ${cnt}/4</span>`);
     });
   }
 
@@ -671,7 +665,7 @@ function openWaveClearModal() {
   $('waveClearTitle').textContent = `🎉 W${rep.clearedWave} 웨이브 클리어!`;
   $('waveClearBody').innerHTML = `
     <div>• 🪙 클리어 보상 골드: <b class="text-[#9c650c]">+${rep.clearGold}G</b></div>
-    <div>• 💰 전투 중 줍기 골드: <b>+${rep.lootGold}G</b></div>
+    <div>• 💰 전투 중 줍기/보너스 골드: <b>+${rep.lootGold}G</b></div>
     ${piggyLine}
     ${prodLine}
     <div>• ❤️ 체력 회복량: <b class="text-emerald-800">+${rep.healTotal} HP</b></div>
@@ -714,12 +708,12 @@ function openRecipeModal() {
   body.innerHTML = '';
   const ownedEntries = getAllOwnedEntries();
   const ownedIds = ownedEntries.map(e => e.item.id);
-  const mythicCnt = getOwnedMythicCount();
+  const mythicInfo = getOwnedMythicInfo();
 
   RECIPES.forEach((rec, idx) => {
     const dR = ITEMS_BY_ID[rec.res];
     if (!dR) return;
-    const match = findRecipeMaterials(rec, ownedEntries, mythicCnt);
+    const match = findRecipeMaterials(rec, ownedEntries, mythicInfo);
     const ready = !!match;
     const is3Mat = rec.mats.length >= 3;
     const knownRes = state.saveData.archive.discovered.includes(rec.res);
@@ -755,7 +749,7 @@ function openRecipeModal() {
     });
 
     topLine.appendChild(matsWrap);
-    topLine.insertAdjacentHTML('beforeend', `<span class="text-[8.5px] font-bold ${is3Mat ? 'text-rose-700' : 'text-purple-700'} text-center shrink-0">→<br>${rec.probRes ? '🎲90%/10%' : (is3Mat ? '👑명작+30%' : '🔨걸작+15%')}</span>`);
+    topLine.insertAdjacentHTML('beforeend', `<span class="text-[8.5px] font-bold ${is3Mat ? 'text-rose-700' : 'text-purple-700'} text-center shrink-0">→<br>${rec.probRes ? '🎲20%/80%' : (is3Mat ? '👑명작+30%' : '🔨걸작+15%')}</span>`);
     topLine.appendChild(mkBox(dR, false, !knownRes && !ready));
     row.appendChild(topLine);
 

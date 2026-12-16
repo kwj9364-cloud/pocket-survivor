@@ -1,5 +1,5 @@
 // ============================================================================
-// js/sprites.js - 내장 도트 스프라이트 + 커스텀 이미지 자동 로드 및 페이퍼 컷아웃 엔진
+// js/sprites.js - 내장 도트 스프라이트 + 커스텀 개별 PNG 및 시트 자동 슬라이싱 + 페이퍼 컷아웃 엔진
 // ============================================================================
 
 const CHAR_PAL = {
@@ -538,11 +538,50 @@ function createVfxSprites() {
 
 export const VFX_SPRITES = createVfxSprites();
 
-// 커스텀 도트 이미지를 ./assets/sprites/ 폴더에 추가한 경우, 아래 목록에 키를 등록하세요.
-// (등록되지 않은 키는 불필요한 404 네트워크 요청을 보내지 않고 내장 도트를 즉시 사용합니다.)
+// 커스텀 개별 도트 이미지를 ./assets/sprites/{key}.png 에 추가한 경우, 아래 목록에 키를 등록하세요.
+// (등록되지 않은 키는 404 네트워크 요청을 보내지 않고 내장 도트를 즉시 사용합니다.)
 export const CUSTOM_SPRITE_MANIFEST = new Set([
   // 예: 'adventurer_idle', 'knight', 'ranger', 'goblin_1'
 ]);
+
+// Phase 3: 커스텀 스프라이트 시트 매니페스트
+// 시트 이미지 파일을 ./assets/sprites/ 폴더에 배치한 뒤 enabled: true로 켜면 자동으로 격자 분할·여백 트림 후 등록됩니다.
+export const SHEET_MANIFEST = [
+  {
+    enabled: false,
+    src: './assets/sprites/sheet_allies.png',
+    cols: 4,
+    rows: 4,
+    keys: [
+      'adventurer_idle', 'knight', 'ranger', 's_adventurer',
+      's_knight', 's_grand_archer', 's_apprentice_mage', 's_archmage',
+      's_necromancer', 's_rogue', 's_assassin', 's_cleric',
+      's_paladin', 's_berserker', 's_gunslinger', 's_phoenix'
+    ]
+  },
+  {
+    enabled: false,
+    src: './assets/sprites/sheet_enemies.png',
+    cols: 4,
+    rows: 4,
+    keys: [
+      'slime_1', 'slime_2', 'slime_3', 'bat_open',
+      'bat_closed', 'boar_1', 'boar_2', 'skeleton_1',
+      'skeleton_2', 'goblin_1', 'goblin_2', 'boss_mage'
+    ]
+  },
+  {
+    enabled: false,
+    src: './assets/sprites/sheet_creative_items.png',
+    cols: 4,
+    rows: 3,
+    keys: [
+      'w_peacemaker', 'w_blood_kiss', 'w_raikiri', 'w_arcana_ring',
+      'r_fat_piggy', 'r_approved', 'r_broken_compass', 'r_buldak',
+      'r_americano', 'r_yggdrasil', 'r_fafnir_scale', 'r_copier'
+    ]
+  }
+];
 
 class SpriteManager {
   constructor() {
@@ -556,6 +595,40 @@ class SpriteManager {
       this.cache.set(k, renderGridToCanvas(grid, CHAR_PAL, 16, 16));
     });
     Object.keys(VFX_SPRITES).forEach(vk => this.tryLoadCustom(`vfx_${vk}`));
+    SHEET_MANIFEST.forEach(cfg => {
+      if (cfg.enabled) this.loadSpriteSheet(cfg);
+    });
+  }
+
+  // 격자형 스프라이트 시트 PNG를 자동 슬라이싱하여 각 키에 캐싱
+  loadSpriteSheet(cfg) {
+    if (!cfg || !cfg.src || !cfg.cols || !cfg.rows || !Array.isArray(cfg.keys)) return;
+    const img = new Image();
+    img.onload = () => {
+      const iw = img.naturalWidth || img.width;
+      const ih = img.naturalHeight || img.height;
+      const cellW = Math.floor(iw / cfg.cols);
+      const cellH = Math.floor(ih / cfg.rows);
+      if (cellW <= 0 || cellH <= 0) return;
+
+      cfg.keys.forEach((key, idx) => {
+        if (!key) return;
+        const col = idx % cfg.cols;
+        const row = Math.floor(idx / cfg.cols);
+        if (row >= cfg.rows) return;
+        const cellCanvas = document.createElement('canvas');
+        cellCanvas.width = cellW;
+        cellCanvas.height = cellH;
+        const ctx = cellCanvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, col * cellW, row * cellH, cellW, cellH, 0, 0, cellW, cellH);
+        const trimmed = trimTransparentCanvas(cellCanvas);
+        this.cache.set(key, trimmed);
+      });
+      this.rotatedCache.clear();
+      if (typeof this.onCustomLoad === 'function') this.onCustomLoad(cfg.src);
+    };
+    img.src = cfg.src;
   }
 
   preloadKeys(keys) {
@@ -564,7 +637,6 @@ class SpriteManager {
 
   tryLoadCustom(key) {
     if (!key || this.loadedCustom.has(key)) return;
-    // 매니페스트에 등록된 커스텀 파일만 .png로 단일 요청해 F12 404 콘솔 도배 차단
     if (!CUSTOM_SPRITE_MANIFEST.has(key)) return;
     this.loadedCustom.add(key);
 
