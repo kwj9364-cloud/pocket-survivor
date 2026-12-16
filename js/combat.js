@@ -108,16 +108,53 @@ function buildWavePlan(wave) {
   const isBoss = wave % 5 === 0;
   const dur = isBoss ? 38 : Math.min(30, 18 + Math.floor(wave * 0.65));
   const total = 18 + wave * 6;
-  const mix = [['slime', 0.36]];
-  if (wave >= 2) mix.push(['bat', 0.25]);
-  if (wave >= 3) mix.push(['boar', 0.22]);
-  if (wave >= 4) mix.push(['skeleton', 0.22]);
-  if (wave >= 6) mix.push(['goblin', 0.22]);
+  const biomeIdx = Math.min(BIOMES.length - 1, Math.floor((wave - 1) / 5));
+
+  let mix = [];
+  if (biomeIdx === 0) {
+    // 1~5W 초원 투기장
+    mix.push(['slime', 0.34]);
+    if (wave >= 2) mix.push(['bat', 0.24]);
+    if (wave >= 3) mix.push(['boar', 0.18], ['goblin', 0.16]);
+    if (wave >= 4) mix.push(['skeleton', 0.16], ['goblin_archer', 0.14]);
+    if (wave >= 5) mix.push(['goblin_shaman', 0.12]);
+  } else if (biomeIdx === 1) {
+    // 6~10W 사막 유적
+    mix = [
+      ['scorpion', 0.28], ['mummy', 0.24],
+      ['goblin_archer', 0.18], ['goblin_shaman', 0.14],
+      ['boar', 0.10], ['skeleton', 0.12]
+    ];
+  } else if (biomeIdx === 2) {
+    // 11~15W 화산 분지
+    mix = [
+      ['fire_bat', 0.28], ['lava_golem', 0.22],
+      ['skeleton_lich', 0.18], ['boar', 0.16],
+      ['goblin_shaman', 0.16]
+    ];
+  } else {
+    // 16~20W 심연 성채
+    mix = [
+      ['abyss_eye', 0.26], ['dark_knight', 0.26],
+      ['skeleton_lich', 0.20], ['lava_golem', 0.14],
+      ['fire_bat', 0.14]
+    ];
+  }
+
+  // 3웨이브 이후 낮은 확률로 황금 보물 고블린 깜짝 등장
+  if (wave >= 3) mix.push(['gold_goblin', 0.04]);
+
+  const bossKey = !isBoss ? null : (
+    wave === 5 ? 'boss_slime' :
+    wave === 10 ? 'boss_anubis' :
+    wave === 15 ? 'boss_ifrit' : 'boss_mage'
+  );
+
   return {
     dur,
     total,
     mix,
-    boss: isBoss ? 'boss' : null,
+    boss: bossKey,
     rushAt: wave >= 3 ? dur * 0.45 : 0,
     shrine: wave >= 2
   };
@@ -326,7 +363,7 @@ function spawnEnemy(typeKey, opts = {}) {
   const maxHp = Math.max(12, Math.round(et.hp * wScale * hpMult));
 
   waveState.enemies.push({
-    typeKey, et, isBoss, isElite, isGolden, x, y, vx:0, vy:0,
+    typeKey, et, isBoss, isElite, isGolden: isGolden || typeKey === 'gold_goblin', x, y, vx:0, vy:0,
     hp: maxHp, maxHp,
     spd: et.spd * 1.45 * spdMult * (1 + Math.min(0.38, (state.wave - 1) * 0.018)),
     dmg: Math.max(3, Math.round(et.dmg * (1 + (state.wave - 1) * 0.16) * dmgMult)),
@@ -560,8 +597,12 @@ function triggerBossPattern(boss, p) {
       });
     }
     if (boss.phase2 && waveState.enemies.length < 28) {
-      spawnEnemy(state.wave >= 10 ? 'goblin' : 'bat');
-      spawnEnemy(state.wave >= 10 ? 'skeleton' : 'slime');
+      const mPool = boss.typeKey === 'boss_slime' ? ['slime', 'goblin']
+        : boss.typeKey === 'boss_anubis' ? ['scorpion', 'mummy']
+        : boss.typeKey === 'boss_ifrit' ? ['fire_bat', 'lava_golem']
+        : ['abyss_eye', 'dark_knight'];
+      spawnEnemy(mPool[0]);
+      spawnEnemy(mPool[1]);
     }
   }
 }
@@ -896,7 +937,7 @@ function updateBattle(dt) {
     waveState.feverSpawnAcc += dt;
     while (waveState.feverSpawnAcc >= 0.42 && waveState.enemies.length < 28) {
       waveState.feverSpawnAcc -= 0.42;
-      spawnEnemy(Math.random() < 0.55 ? 'goblin' : 'slime', { isGolden: true });
+      spawnEnemy(Math.random() < 0.72 ? 'gold_goblin' : 'slime', { isGolden: true });
     }
   } else {
     if (waveState.rushTimer > 0) {
@@ -1211,8 +1252,12 @@ function updateBattle(dt) {
         shakeT = 0.25; shakeMag = 3.5;
         hooks.sfx.boss();
         hooks.showToast('🔥 보스 2페이즈 각성! 패턴이 빨라지고 증원이 출현합니다!', 2200);
+        const p2Pool = e.typeKey === 'boss_slime' ? ['slime', 'bat', 'goblin']
+          : e.typeKey === 'boss_anubis' ? ['scorpion', 'mummy', 'goblin_archer']
+          : e.typeKey === 'boss_ifrit' ? ['fire_bat', 'lava_golem', 'skeleton_lich']
+          : ['abyss_eye', 'dark_knight', 'skeleton_lich'];
         for (let m = 0; m < 3 && waveState.enemies.length < 30; m++) {
-          spawnEnemy(state.wave >= 10 ? 'goblin' : 'bat');
+          spawnEnemy(p2Pool[m % p2Pool.length]);
         }
       }
       const moveFactor = dist > 110 ? 1.0 : 0.45;
@@ -1598,11 +1643,13 @@ function renderBattle() {
   });
 
   waveState.enemies.forEach(e => {
-    const frameKey = e.et.frames[Math.floor(e.animT) % e.et.frames.length];
+    const frameKey = (e.isElite && e.et.eliteFrame)
+      ? e.et.eliteFrame
+      : e.et.frames[Math.floor(e.animT) % e.et.frames.length];
     let spr = SpriteEngine.getCharSprite(frameKey);
     if (e.hitFlash > 0) spr = SpriteEngine.getWhiteSilhouette(spr);
     else spr = getSafeCutoutSprite(spr);
-    const sz = e.isBoss ? 50 : (e.isElite ? 32 : 24);
+    const sz = e.isBoss ? 54 : (e.isElite ? 34 : 26);
 
     g.fillStyle = 'rgba(0, 0, 0, 0.32)';
     g.beginPath();

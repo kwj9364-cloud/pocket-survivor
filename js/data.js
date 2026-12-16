@@ -549,12 +549,31 @@ export const RECIPES = [
 ];
 
 export const ENEMY_TYPES = {
-  slime:    { name:'초원 슬라임',     hp:34,  spd:34, dmg:6,  r:9,  gold:2, ranged:false, isBoss:false, frames:['slime_1', 'slime_2', 'slime_3'] },
-  bat:      { name:'동굴 박쥐',       hp:24,  spd:54, dmg:5,  r:8,  gold:2, ranged:false, isBoss:false, frames:['bat_open', 'bat_closed'] },
-  boar:     { name:'뿔멧돼지',        hp:56,  spd:42, dmg:10, r:11, gold:3, ranged:false, isBoss:false, frames:['boar_1', 'boar_2'] },
-  skeleton: { name:'해골 궁수',       hp:40,  spd:32, dmg:8,  r:10, gold:3, ranged:true,  isBoss:false, frames:['skeleton_1', 'skeleton_2'] },
-  goblin:   { name:'고블린 약탈자',   hp:48,  spd:48, dmg:9,  r:10, gold:4, ranged:false, isBoss:false, frames:['goblin_1', 'goblin_2'] },
-  boss:     { name:'심연의 대마법사', hp:520, spd:36, dmg:15, r:19, gold:15, ranged:true, isBoss:true,  frames:['boss_mage'] }
+  // 초원 & 기본 몬스터
+  slime:         { name:'초원 슬라임',       hp:34,  spd:34, dmg:6,  r:9,  gold:2, ranged:false, isBoss:false, frames:['slime_1', 'slime_2'], eliteFrame:'elite_slime' },
+  bat:           { name:'동굴 박쥐',         hp:24,  spd:54, dmg:5,  r:8,  gold:2, ranged:false, isBoss:false, frames:['bat_open', 'bat_closed'], eliteFrame:'elite_bat' },
+  boar:          { name:'뿔멧돼지',          hp:56,  spd:42, dmg:10, r:11, gold:3, ranged:false, isBoss:false, frames:['boar_1', 'boar_2'], eliteFrame:'elite_boar' },
+  skeleton:      { name:'해골 전사',         hp:42,  spd:34, dmg:8,  r:10, gold:3, ranged:true,  isBoss:false, frames:['skeleton_1', 'skeleton_2'], eliteFrame:'elite_skeleton' },
+  goblin:        { name:'고블린 약탈자',     hp:46,  spd:48, dmg:9,  r:10, gold:3, ranged:false, isBoss:false, frames:['goblin_1', 'goblin_2'], eliteFrame:'elite_goblin' },
+  goblin_archer: { name:'고블린 궁수',       hp:36,  spd:40, dmg:8,  r:9,  gold:3, ranged:true,  isBoss:false, frames:['goblin_archer'], eliteFrame:'elite_goblin' },
+  goblin_shaman: { name:'고블린 주술사',     hp:44,  spd:36, dmg:10, r:10, gold:4, ranged:true,  isBoss:false, frames:['goblin_shaman'], eliteFrame:'elite_goblin' },
+  skeleton_lich: { name:'해골 리치',         hp:58,  spd:32, dmg:12, r:11, gold:5, ranged:true,  isBoss:false, frames:['skeleton_lich'], eliteFrame:'elite_skeleton' },
+  // 사막 바이옴 (6~10W)
+  scorpion:      { name:'사막 전갈',         hp:48,  spd:56, dmg:10, r:10, gold:4, ranged:false, isBoss:false, frames:['scorpion'], eliteFrame:'elite_mummy' },
+  mummy:         { name:'선인장 미라',       hp:68,  spd:30, dmg:11, r:11, gold:4, ranged:false, isBoss:false, frames:['mummy'], eliteFrame:'elite_mummy' },
+  // 화산 바이옴 (11~15W)
+  fire_bat:      { name:'화염 박쥐',         hp:46,  spd:62, dmg:12, r:9,  gold:4, ranged:false, isBoss:false, frames:['fire_bat'], eliteFrame:'elite_bat' },
+  lava_golem:    { name:'용암 골렘',         hp:92,  spd:28, dmg:15, r:13, gold:6, ranged:false, isBoss:false, frames:['lava_golem'], eliteFrame:'elite_golem' },
+  // 심연 바이옴 (16~20W)
+  abyss_eye:     { name:'심연의 눈알',       hp:58,  spd:44, dmg:14, r:10, gold:5, ranged:true,  isBoss:false, frames:['abyss_eye'], eliteFrame:'elite_demon' },
+  dark_knight:   { name:'암흑 기사',         hp:98,  spd:44, dmg:16, r:12, gold:6, ranged:false, isBoss:false, frames:['dark_knight'], eliteFrame:'elite_demon' },
+  // 특수 보물 몬스터 (골드 피버 & 깜짝 출현)
+  gold_goblin:   { name:'황금 보물 고블린',  hp:38,  spd:64, dmg:4,  r:9,  gold:8, ranged:false, isBoss:false, frames:['gold_goblin'], eliteFrame:'gold_goblin' },
+  // 4대 바이옴 보스 (5W / 10W / 15W / 20W)
+  boss_slime:    { name:'킹 슬라임',         hp:420, spd:32, dmg:12, r:19, gold:12, ranged:true, isBoss:true,  frames:['boss_slime'] },
+  boss_anubis:   { name:'사막의 신 아누비스',hp:500, spd:36, dmg:14, r:19, gold:15, ranged:true, isBoss:true,  frames:['boss_anubis'] },
+  boss_ifrit:    { name:'화염 군주 이프리트',hp:560, spd:40, dmg:16, r:20, gold:18, ranged:true, isBoss:true,  frames:['boss_ifrit'] },
+  boss_mage:     { name:'심연의 대마법사',   hp:640, spd:38, dmg:18, r:20, gold:22, ranged:true, isBoss:true,  frames:['boss_mage'] }
 };
 
 // 신화 상한 검사 헬퍼 (무기 최대 2개 / 동료·성물 최대 2개 분리 지원 + 기존 숫자 호출 하위 호환)

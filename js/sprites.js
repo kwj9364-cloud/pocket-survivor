@@ -539,9 +539,22 @@ function createVfxSprites() {
 export const VFX_SPRITES = createVfxSprites();
 
 // 커스텀 개별 도트 이미지를 ./assets/sprites/{key}.png 에 추가한 경우, 아래 목록에 키를 등록하세요.
-// (등록되지 않은 키는 404 네트워크 요청을 보내지 않고 내장 도트를 즉시 사용합니다.)
+// 방금 분할기로 쪼갠 42종 스프라이트 키가 미리 등록되어 있어 PNG만 폴더에 넣으면 즉시 적용됩니다!
 export const CUSTOM_SPRITE_MANIFEST = new Set([
-  // 예: 'adventurer_idle', 'knight', 'ranger', 'goblin_1'
+  // 아군 플레이어블 & 동료 (11종)
+  'adventurer_idle', 'knight', 'ranger',
+  's_apprentice_mage', 's_cleric', 's_gunslinger',
+  's_grand_archer', 's_necromancer', 's_assassin', 's_paladin', 's_berserker',
+  // 기본 & 바이옴 몬스터 (19종)
+  'slime_1', 'slime_2', 'bat_open', 'bat_closed', 'boar_1',
+  'skeleton_1', 'skeleton_2', 'skeleton_lich',
+  'goblin_1', 'goblin_2', 'goblin_archer', 'goblin_shaman',
+  'gold_goblin', 'scorpion', 'mummy', 'fire_bat', 'lava_golem', 'abyss_eye', 'dark_knight',
+  // 엘리트 8종
+  'elite_slime', 'elite_goblin', 'elite_skeleton', 'elite_boar',
+  'elite_bat', 'elite_mummy', 'elite_golem', 'elite_demon',
+  // 4대 바이옴 보스 (4종)
+  'boss_slime', 'boss_anubis', 'boss_ifrit', 'boss_mage'
 ]);
 
 // Phase 3: 커스텀 스프라이트 시트 매니페스트
