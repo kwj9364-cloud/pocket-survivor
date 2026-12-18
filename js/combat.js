@@ -125,7 +125,7 @@ function recordDamage(wid, dmg, killed = false) {
 
 const outlinedWeaponCache = new WeakMap();
 function getCombatOutlinedSprite(src) {
-  if (!src) return src;
+  if (!src || src._isCustom) return src;
   if (outlinedWeaponCache.has(src)) return outlinedWeaponCache.get(src);
   const w = src.width || 16, h = src.height || 16;
   const out = document.createElement('canvas');
@@ -619,7 +619,7 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + 1);
       addFloatText(e.x, e.y - 16, `🤝+1G`, '#4ade80');
     }
-    if (opts.necro && waveState.allies.filter(a => a.allyType === 'mini_skel').length < 4) {
+    if (opts.necro) {
       waveState.allies.push({
         uid: 99000 + Math.random(), id: 's_necromancer', allyType: 'mini_skel',
         x: e.x, y: e.y, cdTimer: 0.4, animT: 0,
@@ -1761,9 +1761,14 @@ function renderBattle() {
   });
 
   waveState.enemies.forEach(e => {
-    const frameKey = (e.isElite && e.et.eliteFrame)
-      ? e.et.eliteFrame
-      : (e.skinKey || e.et.frames[0]);
+    let frameKey;
+    if (e.isElite && e.et.eliteFrame) {
+      frameKey = e.et.eliteFrame;
+    } else if (e.typeKey === 'bat') {
+      frameKey = (Math.floor(e.animT * 1.35) % 2 === 0) ? 'bat_open' : 'bat_closed';
+    } else {
+      frameKey = e.skinKey || e.et.frames[0];
+    }
     let spr = SpriteEngine.getCharSprite(frameKey);
     if (e.hitFlash > 0) spr = SpriteEngine.getWhiteSilhouette(spr);
     else spr = getSafeCutoutSprite(spr);
@@ -1865,8 +1870,8 @@ function renderBattle() {
 
   waveState.runtimeWeapons.slice(0, 6).forEach((rw, idx) => {
     const a = (Math.PI * 2 / Math.max(1, Math.min(6, waveState.runtimeWeapons.length))) * idx;
-    const wx = p.x + Math.cos(a) * 20;
-    const wy = p.y + Math.sin(a) * 20;
+    const wx = p.x + Math.cos(a) * 24;
+    const wy = p.y + Math.sin(a) * 24;
     const rawW = SpriteEngine.getItemSprite(rw.id);
     const wSpr = getCombatOutlinedSprite(rawW);
 
@@ -1875,14 +1880,19 @@ function renderBattle() {
       Math.max(...cells.map(c => c[0])) + 1,
       Math.max(...cells.map(c => c[1])) + 1
     );
-    const longSide = maxCells >= 3 ? 42 : (maxCells === 2 ? 34 : 24);
-    const aspect = (wSpr.width || 16) / Math.max(1, wSpr.height || 16);
-    const dw = aspect >= 1 ? longSide : Math.max(14, Math.round(longSide * aspect));
-    const dh = aspect >= 1 ? Math.max(14, Math.round(longSide / aspect)) : longSide;
+    const longSide = maxCells >= 3 ? 28 : (maxCells === 2 ? 22 : 16);
+    const sw = wSpr.width || 16;
+    const sh = wSpr.height || 16;
+    const aspect = sw / Math.max(1, sh);
+    const dw = aspect >= 1 ? longSide : Math.max(10, Math.round(longSide * aspect));
+    const dh = aspect >= 1 ? Math.max(10, Math.round(longSide / aspect)) : longSide;
+    const isHiRes = !!wSpr._isCustom && (sw > 48 || sh > 48);
 
     g.save();
     g.translate(Math.round(wx), Math.round(wy));
     if (rw.swingT > 0) g.rotate(rw.swingAngle + Math.PI / 4);
+    g.imageSmoothingEnabled = isHiRes;
+    if (isHiRes) g.imageSmoothingQuality = 'high';
     g.drawImage(wSpr, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
     g.restore();
   });

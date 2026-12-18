@@ -805,12 +805,13 @@ export const SpriteEngine = new SpriteManager();
 export function drawSpriteFit(canvas, src) {
   if (!canvas || !src) return;
   const ctx = canvas.getContext('2d');
-  const isHiRes = !!src._isCustom && (src.width > 48 || src.height > 48);
+  const sw = src.width || 16;
+  const sh = src.height || 16;
+  const isHiRes = !!src._isCustom && (sw > 48 || sh > 48);
+  canvas.style.imageRendering = isHiRes ? 'auto' : 'pixelated';
   ctx.imageSmoothingEnabled = isHiRes;
   if (isHiRes) ctx.imageSmoothingQuality = 'high';
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const sw = src.width || 16;
-  const sh = src.height || 16;
   const scale = Math.min((canvas.width - 2) / sw, (canvas.height - 2) / sh);
   const dw = Math.max(1, Math.round(sw * scale));
   const dh = Math.max(1, Math.round(sh * scale));

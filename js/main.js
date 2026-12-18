@@ -292,11 +292,17 @@ function renderBoardTokens(containerEl, list, boardKind) {
 
     const rawSpr = SpriteEngine.getItemSprite(it.id);
     const rotSpr = SpriteEngine.getRotatedSprite(rawSpr, it.rot || 0);
+    const isHiRes = !!rawSpr._isCustom && (rawSpr.width > 48 || rawSpr.height > 48);
     const c = document.createElement('canvas');
-    c.className = 'px pointer-events-none';
-    c.width = rotSpr.width; c.height = rotSpr.height;
+    c.className = `${isHiRes ? '' : 'px '}pointer-events-none`;
+    c.style.imageRendering = isHiRes ? 'auto' : 'pixelated';
+    c.width = isHiRes ? Math.min(96, rotSpr.width) : rotSpr.width;
+    c.height = isHiRes ? Math.min(96, rotSpr.height) : rotSpr.height;
     c.style.width = '84%'; c.style.height = '84%'; c.style.objectFit = 'contain';
-    const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(rotSpr, 0, 0);
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = isHiRes;
+    if (isHiRes) g.imageSmoothingQuality = 'high';
+    g.drawImage(rotSpr, 0, 0, c.width, c.height);
     body.appendChild(c);
 
     const effPop = popMap ? popMap.get(it.uid) : def.popCost;
@@ -312,7 +318,7 @@ function renderBoardTokens(containerEl, list, boardKind) {
       body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 right-0 bg-black/80 text-[#fde047] text-[8px] px-0.5 leading-tight font-bold">★${it.star}</span>`);
     }
 
-    body.insertAdjacentHTML('beforeend', `<span class="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[7.5px] text-center leading-tight px-0.5 ellipsis">${def.name}</span>`);
+    body.insertAdjacentHTML('beforeend', `<span class="token-name-2line absolute bottom-0 inset-x-0 bg-black/75 text-white text-[7.5px] text-center px-0.5">${def.name}</span>`);
     tok.appendChild(body);
 
     if (canEvo) {
@@ -389,8 +395,8 @@ function renderInspector(selObj) {
 
   box.innerHTML = '';
   const c = document.createElement('canvas');
-  c.width = 40; c.height = 40;
-  c.className = `px w-10 h-10 border-2 border-black shrink-0 ${TIERS[def.tier].cls}`;
+  c.width = 64; c.height = 64;
+  c.className = `w-11 h-11 border-2 border-black shrink-0 ${TIERS[def.tier].cls}`;
   drawSpriteFit(c, SpriteEngine.getItemSprite(selObj.id));
   box.appendChild(c);
 
@@ -406,20 +412,24 @@ function renderInspector(selObj) {
     statLine = `★${star} · 👥${def.popCost} · ${def.allyType ? '🤝소환 동료' : (def.produces ? '🌱생산 유물' : (def.dirBuff ? `🪨석판(${def.dirSym})` : '✨특수 유물'))}`;
   }
 
-  let readyBanner = '';
-  if (!selObj.isShop) {
-    const mythicInfo = getOwnedMythicInfo();
-    const ownedEntries = getAllOwnedEntries();
-    const readyRec = RECIPES.find(r => r.mats.includes(selObj.id) && findRecipeMaterials(r, ownedEntries, mythicInfo));
-    if (readyRec && ITEMS_BY_ID[readyRec.res]) {
-      readyBanner = `<div class="text-[9px] font-bold text-emerald-800 ellipsis">✅ 조합 가능! [📜조합표] 또는 드래그로 [${ITEMS_BY_ID[readyRec.res].name}] 제작</div>`;
-    }
-  }
+  // 해당 아이템이 재료로 포함되는 모든 조합식 출력 (즉시 제작 가능 항목 우선 정렬)
+  const mythicInfo = getOwnedMythicInfo();
+  const ownedEntries = getAllOwnedEntries();
+  const relRecs = RECIPES
+    .filter(r => r.mats.includes(selObj.id) && ITEMS_BY_ID[r.res])
+    .map(r => ({
+      rec: r,
+      ready: !selObj.isShop && !!findRecipeMaterials(r, ownedEntries, mythicInfo)
+    }))
+    .sort((a, b) => Number(b.ready) - Number(a.ready));
 
-  const relRec = RECIPES.find(r => r.mats.includes(selObj.id));
-  const evoLine = readyBanner || (relRec && ITEMS_BY_ID[relRec.res]
-    ? `<div class="text-[9px] font-bold text-purple-800 ellipsis">✨ 진화: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join(' + ')} → ${ITEMS_BY_ID[relRec.res].name}</div>`
-    : '');
+  const evoLinesHtml = relRecs.map(({ rec, ready }) => {
+    const matsTxt = rec.mats.map(m => ITEMS_BY_ID[m]?.name || m).join(' + ');
+    const resName = ITEMS_BY_ID[rec.res].name;
+    return ready
+      ? `<div class="text-[9px] font-bold text-emerald-800 leading-tight">✅ 제작 가능: ${matsTxt} → ${resName}</div>`
+      : `<div class="text-[9px] font-bold text-purple-800 leading-tight">✨ 진화: ${matsTxt} → ${resName}</div>`;
+  }).join('');
 
   const synBadge = def.cls && SYNERGIES[def.cls]
     ? `<span class="text-[8.5px] px-1 border border-black bg-[#3b2f27] text-[#f5ecda] shrink-0">${SYNERGIES[def.cls].icon}${def.cls}</span>` : '';
@@ -429,13 +439,13 @@ function renderInspector(selObj) {
   box.insertAdjacentHTML('beforeend', `
     <div class="min-w-0 flex-1 space-y-0.5">
       <div class="flex items-center gap-1 flex-wrap">
-        <span class="font-bold text-xs text-[#241810] ellipsis">${def.name}</span>
+        <span class="font-bold text-xs text-[#241810]">${def.name}</span>
         <span class="text-[8.5px] px-1 border border-black ${TIERS[def.tier].badge} shrink-0">${TIERS[def.tier].name}</span>
         ${synBadge}${elemBadge}
       </div>
-      <div class="text-[9.5px] font-bold text-[#7a4b1e] ellipsis">${statLine}</div>
-      <div class="text-[9.5px] text-[#3b2f27] ellipsis">${def.desc}</div>
-      ${evoLine}
+      <div class="text-[9.5px] font-bold text-[#7a4b1e]">${statLine}</div>
+      <div class="text-[9.5px] text-[#3b2f27] leading-snug">${def.desc}</div>
+      ${evoLinesHtml}
     </div>
   `);
 }
@@ -522,8 +532,7 @@ export function renderPrepScreen() {
 
   if ($('bagTitleText')) {
     const wFull = mythicInfo.weapons >= MAX_MYTHIC_WEAPONS;
-    const aFull = mythicInfo.allies >= MAX_MYTHIC_ALLIES;
-    $('bagTitleText').innerHTML = `⚔️ 진형판 (👥${usedPop}/${state.maxPop} · 신화 <span class="${wFull ? 'text-rose-700 font-extrabold' : ''}">⚔️${mythicInfo.weapons}/${MAX_MYTHIC_WEAPONS}</span> <span class="${aFull ? 'text-rose-700 font-extrabold' : ''}">🤝${mythicInfo.allies}/${MAX_MYTHIC_ALLIES}</span>)`;
+    $('bagTitleText').innerHTML = `⚔️ 진형판 (👥${usedPop}/${state.maxPop} · 신화무기 <span class="${wFull ? 'text-rose-700 font-extrabold' : ''}">⚔️${mythicInfo.weapons}/${MAX_MYTHIC_WEAPONS}</span> · 소환 무제한)`;
   }
   if ($('shopHeaderRule')) $('shopHeaderRule').textContent = `🛒 6칸 스마트 상점 (무기3 · 석판2 · 스페셜1)`;
   const popCost = calcPopUpgradeCost(state.wave);
@@ -577,7 +586,7 @@ export function renderPrepScreen() {
       }
 
       const c = document.createElement('canvas');
-      c.width = 24; c.height = 24; c.className = 'px w-6 h-6 mt-2.5';
+      c.width = 56; c.height = 56; c.className = 'w-9 h-9 mt-2.5';
       drawSpriteFit(c, SpriteEngine.getItemSprite(slot.id));
       card.appendChild(c);
 
@@ -741,7 +750,7 @@ function openRecipeModal() {
       const wrap = document.createElement('div');
       wrap.className = `flex flex-col items-center w-14 text-center ${owned ? '' : 'opacity-55'}`;
       const c = document.createElement('canvas');
-      c.width = 22; c.height = 22; c.className = `px w-6 h-6 border border-black ${TIERS[def.tier].cls}`;
+      c.width = 48; c.height = 48; c.className = `w-7 h-7 border border-black ${TIERS[def.tier].cls}`;
       drawSpriteFit(c, SpriteEngine.getItemSprite(def.id));
       wrap.appendChild(c);
       wrap.insertAdjacentHTML('beforeend', `<span class="text-[8.5px] font-bold w-full ellipsis mt-0.5">${mystery ? '???' : def.name}</span>`);

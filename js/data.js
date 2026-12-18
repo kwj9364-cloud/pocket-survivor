@@ -9,7 +9,7 @@ export const START_POP = 8;
 export const TEMP_SLOTS = 6;
 export const MAX_MYTHICS_PER_RUN = 2;       // 하위 호환 유지 (신화 무기 상한)
 export const MAX_MYTHIC_WEAPONS = 2;        // 신화 무기 보유 상한
-export const MAX_MYTHIC_ALLIES = 2;         // 신화 동료·성물 보유 상한
+export const MAX_MYTHIC_ALLIES = Infinity;  // 소환 동료·성물 보유 상한 무제한
 export const CD_SCALE = 1.4;
 export const SAVE_KEY = 'pocket_survivor_save_v1';
 
@@ -576,15 +576,15 @@ export const ENEMY_TYPES = {
   boss_mage:     { name:'심연의 대마법사',   hp:640, spd:38, dmg:18, r:20, gold:22, ranged:true, isBoss:true,  frames:['boss_mage'] }
 };
 
-// 신화 상한 검사 헬퍼 (무기 최대 2개 / 동료·성물 최대 2개 분리 지원 + 기존 숫자 호출 하위 호환)
+// 신화 상한 검사 헬퍼 (무기 최대 2개 / 소환 동료·성물 무제한)
 function isMythicCapReached(resDef, ownedMythicInfo) {
   if (!resDef || resDef.tier !== 'mythic') return false;
   if (typeof ownedMythicInfo === 'number') {
-    return ownedMythicInfo >= MAX_MYTHICS_PER_RUN;
+    return resDef.type === 'weapon' && ownedMythicInfo >= MAX_MYTHICS_PER_RUN;
   }
   if (ownedMythicInfo && typeof ownedMythicInfo === 'object') {
     if (resDef.type === 'weapon') return (ownedMythicInfo.weapons || 0) >= MAX_MYTHIC_WEAPONS;
-    return (ownedMythicInfo.allies || 0) >= MAX_MYTHIC_ALLIES;
+    return false;
   }
   return false;
 }
