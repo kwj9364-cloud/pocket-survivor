@@ -6,8 +6,17 @@
 <title>포켓 서바이버: 백팩 에볼루션</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css">
 <script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="./css/style.css">
 <style>
+  body {
+    font-family: 'Galmuri9', 'Galmuri11', ui-monospace, monospace;
+    background-color: #1c1511;
+    background-image:
+      radial-gradient(circle at 50% 0%, rgba(120, 74, 34, 0.22), transparent 65%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0 2px, transparent 2px 24px);
+    color: #241810;
+  }
+  .px { image-rendering: pixelated; image-rendering: crisp-edges; }
+
   /* 13중 레이어 도감책 UI (255x144 기준 3배 확대 = 765x432) */
   .codex-book-stage {
     position: relative;
@@ -31,39 +40,55 @@
   .cb-l13 { z-index: 13; }
   .cb-interactive { pointer-events: auto; }
 
-  /* UI 패널 · 버튼 · 진형판 격자 및 가독성 복구 */
+  /* UI 패널 · 버튼 · 고대비 양피지 디자인 */
   .px-panel {
-    background: #efe4cc;
-    color: #2a1f18;
-    border: 2px solid #594636;
-    box-shadow: inset 0 2px 0 rgba(255,255,255,0.45), 0 3px 0 rgba(0,0,0,0.45);
+    background: linear-gradient(180deg, #f6eedb 0%, #eadbc0 100%);
+    color: #241810;
+    border: 2px solid #4a3525;
+    border-radius: 4px;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.65), inset 0 -2px 0 rgba(90,62,36,0.18), 0 4px 0 rgba(0,0,0,0.48);
   }
   .px-btn {
-    background: #e5d5b3;
-    color: #2a1f18;
+    background: linear-gradient(180deg, #efe2c6 0%, #dcc79e 100%);
+    color: #241810;
     border: 2px solid #3b2a1e;
+    border-radius: 3px;
     font-weight: 700;
     cursor: pointer;
-    box-shadow: inset 0 2px 0 rgba(255,255,255,0.45), 0 2px 0 #1b120c;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 0 #1b120c;
   }
   .px-btn:hover:not(:disabled) { filter: brightness(1.06); }
   .px-btn:active:not(:disabled) { transform: translateY(1px); }
   .px-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .px-btn-gold { background: #eab308; color: #1b120c; border-color: #713f12; }
-  .px-btn-green { background: #16a34a; color: #ffffff; border-color: #14532d; }
-  .px-btn-red { background: #dc2626; color: #ffffff; border-color: #7f1d1d; }
-  .px-btn-purple { background: #7c3aed; color: #ffffff; border-color: #4c1d95; }
+  .px-btn-gold { background: linear-gradient(180deg, #facc15 0%, #d97706 100%); color: #1b120c; border-color: #713f12; }
+  .px-btn-green { background: linear-gradient(180deg, #22c55e 0%, #15803d 100%); color: #ffffff; border-color: #14532d; }
+  .px-btn-red { background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%); color: #ffffff; border-color: #7f1d1d; }
+  .px-btn-purple { background: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%); color: #ffffff; border-color: #4c1d95; }
 
-  /* 진형판 & 보류창고 보드게임 격자 텍스처 (백도화지 방지) */
-  #arenaBoard, #storageBoard {
-    background-color: #cbb894;
+  /* 진형판 & 보류창고 보드게임 격자 텍스처 (원목 액자 + 전술 매트) */
+  #arenaBoard {
+    background-color: #cdb68c !important;
     background-image:
-      linear-gradient(to right, rgba(74, 54, 36, 0.14) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(74, 54, 36, 0.14) 1px, transparent 1px);
-    background-size: 28px 28px;
-    box-shadow: inset 0 3px 8px rgba(42, 28, 16, 0.32);
+      radial-gradient(circle at center, rgba(255, 248, 225, 0.34) 0%, transparent 66%),
+      linear-gradient(to right, rgba(74, 52, 32, 0.16) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(74, 52, 32, 0.16) 1px, transparent 1px),
+      radial-gradient(circle, rgba(74, 52, 32, 0.25) 1.5px, transparent 1.5px);
+    background-size: 100% 100%, 32px 32px, 32px 32px, 32px 32px;
+    border: 3px solid #4a3320 !important;
+    box-shadow: inset 0 4px 12px rgba(42, 26, 12, 0.38), inset 0 0 0 2px rgba(255, 240, 200, 0.35);
+    border-radius: 4px;
   }
-  #storageBoard { background-color: #c2ae88; }
+  #storageBoard {
+    background-color: #b79e77 !important;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(64, 44, 26, 0.06) 0 10px, transparent 10px 20px),
+      linear-gradient(to right, rgba(64, 44, 26, 0.15) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(64, 44, 26, 0.15) 1px, transparent 1px);
+    background-size: auto, 30px 30px, 30px 30px;
+    border: 3px solid #4a3320 !important;
+    box-shadow: inset 0 4px 10px rgba(34, 20, 10, 0.42);
+    border-radius: 4px;
+  }
 
   .free-token {
     position: absolute;
@@ -71,23 +96,29 @@
     cursor: grab;
     z-index: 2;
   }
-  .free-token.selected { z-index: 12; filter: drop-shadow(0 0 4px #0284c7); }
+  .free-token.selected { z-index: 12; filter: drop-shadow(0 0 5px #0284c7); }
+  .free-token.can-evo { filter: drop-shadow(0 0 6px #7c3aed); }
+  .free-token.can-merge { filter: drop-shadow(0 0 6px #d97706); }
+  .free-token.buffed .free-token-body { box-shadow: 0 0 0 2px #0284c7, 0 2px 0 rgba(0,0,0,0.45); }
   .free-token-body {
     position: relative;
     width: 100%;
     height: 100%;
     border: 2px solid #2a1f18;
+    border-radius: 3px;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    box-shadow: 0 2px 0 rgba(0,0,0,0.4);
+    box-shadow: 0 2px 0 rgba(0,0,0,0.45);
   }
-  .tier-common    { background: #e7e2d5; border-color: #57534e; }
-  .tier-rare      { background: #dbeafe; border-color: #2563eb; }
-  .tier-unique    { background: #f3e8ff; border-color: #7e22ce; }
-  .tier-legendary { background: #fef3c7; border-color: #d97706; }
-  .tier-mythic    { background: #ffe4e6; border-color: #e11d48; }
+  .tier-common    { background: #ede8dc; border-color: #57534e; color: #241810; }
+  .tier-rare      { background: #dbeafe; border-color: #2563eb; color: #1e3a8a; }
+  .tier-unique    { background: #f3e8ff; border-color: #7e22ce; color: #4c1d95; }
+  .tier-legendary { background: #fef3c7; border-color: #d97706; color: #78350f; }
+  .tier-mythic    { background: #ffe4e6; border-color: #e11d48; color: #881337; }
+  .star-2-glow { box-shadow: inset 0 0 0 2px #f59e0b, 0 2px 0 rgba(0,0,0,0.45); }
+  .star-3-glow { box-shadow: inset 0 0 0 2px #e11d48, 0 0 6px rgba(244,63,94,0.6); }
   .match-pill {
     position: absolute;
     top: -9px;
@@ -378,7 +409,8 @@
               <div id="bagTitleText" class="text-xs font-bold text-[#3a2312]">⚔️ 진형판</div>
               <button id="expandPopBtn" type="button" class="px-btn px-btn-gold px-2 py-0.5 text-[10px]">👥 인구수 +1</button>
             </div>
-            <div id="arenaBoard" class="relative w-full h-[290px] sm:h-[310px] bg-[#dfd1b5] border-2 border-[#594636] overflow-hidden touch-none">
+            <div id="arenaBoard" class="relative w-full h-[290px] sm:h-[310px] overflow-hidden touch-none">
+              <div class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-15 text-[42px] font-bold text-[#4a3320]">⚔️</div>
               <svg id="buffLinesSvg" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
               <div id="arenaTokens" class="absolute inset-0 z-20"></div>
               <div id="arenaSnapGuide" class="hidden"></div>
@@ -391,7 +423,7 @@
               <div id="storageHeaderLabel" class="text-xs font-bold text-[#3a2312]">🎒 보류 창고 (0개 보관)</div>
               <span class="text-[10px] text-[#594636]">인구수 미소모 · 조합 재료 보관용</span>
             </div>
-            <div id="storageBoard" class="relative w-full h-[126px] bg-[#d6c6a8] border-2 border-[#594636] overflow-hidden touch-none">
+            <div id="storageBoard" class="relative w-full h-[126px] overflow-hidden touch-none">
               <div id="storageTokens" class="absolute inset-0 z-20"></div>
               <div id="storageSnapGuide" class="hidden"></div>
             </div>
@@ -427,6 +459,7 @@
             <div class="flex items-center gap-1.5">
               <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2.5 py-0.5 text-[10px]">🎯 9대 시너지</button>
               <button type="button" data-ptab="dps" class="ptab-btn px-btn px-2.5 py-0.5 text-[10px]">📊 직전 피해량</button>
+            </div>
             <div id="drawerSyn" class="min-h-[62px] space-y-1.5">
               <div id="synergyList" class="flex flex-wrap gap-1"></div>
               <div id="synergyDetailBox" class="hidden bg-[#f5ecda] border border-[#8c7350] p-1.5 text-[10px] leading-snug text-[#2a1f18]"></div>
