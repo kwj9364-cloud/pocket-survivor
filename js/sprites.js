@@ -1,15 +1,27 @@
-// ============================================================================
-// js/sprites.js - 내장 도트 스프라이트 + 커스텀 개별 PNG 및 시트 자동 슬라이싱 + 페이퍼 컷아웃 엔진
-// ============================================================================
-
-const CHAR_PAL = {
-  '.': null,
-  'k': '#1a1412', 'w': '#ffffff', 's': '#f4c7a1', 'S': '#d49b72',
-  'h': '#5c3a21', 'H': '#8c5a32', 'b': '#2563eb', 'B': '#1d4ed8',
-  'r': '#dc2626', 'R': '#991b1b', 'g': '#16a34a', 'G': '#15803d',
-  'y': '#facc15', 'Y': '#ca8a04', 'c': '#cbd5e1', 'C': '#64748b',
-  'p': '#9333ea', 'P': '#581c87', 'o': '#ea580c', 'a': '#38bdf8',
-  'm': '#a8a29e', 'M': '#57534e'
+// 개별 PNG가 아직 없는 전직/동료·변종 몬스터용 폴백 별칭 (본인 PNG가 로드되면 자동으로 본인 이미지 우선 사용)
+const SPRITE_FALLBACK_ALIAS = {
+  s_adventurer: 'adventurer_idle',
+  s_knight: 'knight',
+  s_archmage: 's_apprentice_mage',
+  s_rogue: 's_assassin',
+  s_berserker_lord: 's_berserker',
+  s_sheriff: 's_gunslinger',
+  slime_2: 'slime_1',
+  slime_1: 'slime_2',
+  bat_closed: 'bat_open',
+  bat_open: 'bat_closed',
+  skeleton_2: 'skeleton_1',
+  skeleton_1: 'skeleton_2',
+  goblin_2: 'goblin_1',
+  goblin_1: 'goblin_2',
+  elite_slime: 'slime_1',
+  elite_bat: 'bat_open',
+  elite_boar: 'boar_1',
+  elite_skeleton: 'skeleton_1',
+  elite_goblin: 'goblin_1',
+  elite_mummy: 'mummy',
+  elite_golem: 'lava_golem',
+  elite_demon: 'dark_knight'
 };
 
 const RAW_CHAR_ART = {
@@ -622,6 +634,7 @@ class SpriteManager {
     this.rotatedCache = new Map();
     this.cutoutCache = new WeakMap();
     this.loadedCustom = new Set();
+    this.failedCustom = new Set();
     this.onCustomLoad = null;
 
     Object.entries(RAW_CHAR_ART).forEach(([k, grid]) => {
@@ -702,7 +715,15 @@ class SpriteManager {
       this.rotatedCache.clear();
       if (typeof this.onCustomLoad === 'function') this.onCustomLoad(key);
     };
+    img.onerror = () => {
+      this.failedCustom.add(key);
+    };
     img.src = `./assets/sprites/${key}.png`;
+  }
+
+  isCustomLoaded(key) {
+    const spr = this.cache.get(key);
+    return !!(spr && spr._isCustom);
   }
 
   // 커스텀 PNG가 로드된 경우에만 반환 (배경 타일/환경 구조물 전용, 폴백 사각형 방지)
@@ -714,9 +735,18 @@ class SpriteManager {
 
   getCharSprite(key) {
     this.tryLoadCustom(key);
-    if (this.cache.has(key)) return this.cache.get(key);
+    const cur = this.cache.get(key);
+    // 본인 커스텀 PNG가 성공적으로 로드되었으면 최우선 반환
+    if (cur && cur._isCustom) return cur;
+    // 본인 커스텀 PNG가 없거나 실패했다면, 짝꿍 커스텀 PNG가 있을 때 그것을 우선 사용 (구버전 도트 혼용 방지)
     const alias = SPRITE_FALLBACK_ALIAS[key];
-    if (alias) return this.getCharSprite(alias);
+    if (alias && alias !== key) {
+      this.tryLoadCustom(alias);
+      const aliasSpr = this.cache.get(alias);
+      if (aliasSpr && aliasSpr._isCustom) return aliasSpr;
+    }
+    if (cur) return cur;
+    if (alias && this.cache.has(alias)) return this.cache.get(alias);
     const fb = buildFallbackItemCanvas(key || 'char');
     this.cache.set(key, fb);
     return fb;

@@ -379,6 +379,67 @@ function renderBuffLinesSvg() {
     if (l.kind === 'amp' || isPreview) line.setAttribute('stroke-dasharray', '5 3');
     svg.appendChild(line);
   });
+}
+
+function renderInspector(selObj) {
+  const box = $('inspectorBox');
+  if (!box || !selObj) return;
+  const def = ITEMS_BY_ID[selObj.id];
+  if (!def) return;
+
+  box.innerHTML = '';
+  const c = document.createElement('canvas');
+  c.width = 40; c.height = 40;
+  c.className = `px w-10 h-10 border-2 border-black shrink-0 ${TIERS[def.tier].cls}`;
+  drawSpriteFit(c, SpriteEngine.getItemSprite(selObj.id));
+  box.appendChild(c);
+
+  const star = selObj.star || 1;
+  const forgeLv = selObj.forgeLv || 0;
+  let statLine = `👥인구 ${def.popCost}`;
+  if (def.type === 'weapon') {
+    const sb = (!selObj.isShop && state.stats.slotBuffs) ? state.stats.slotBuffs.get(selObj.uid) : null;
+    const starM = star === 1 ? 1.0 : (star === 2 ? 1.65 : 2.40);
+    const dmgVal = Math.round(def.dmg * starM * (1 + forgeLv * 0.12) * (1 + (sb?.dmgPct || 0)));
+    statLine = `★${star}${forgeLv ? ` +${forgeLv}` : ''} · 👥${def.popCost} · ⚔️${dmgVal} · ⏱️${def.cd}s · 📏${def.rng}`;
+  } else {
+    statLine = `★${star} · 👥${def.popCost} · ${def.allyType ? '🤝소환 동료' : (def.produces ? '🌱생산 유물' : (def.dirBuff ? `🪨석판(${def.dirSym})` : '✨특수 유물'))}`;
+  }
+
+  let readyBanner = '';
+  if (!selObj.isShop) {
+    const mythicInfo = getOwnedMythicInfo();
+    const ownedEntries = getAllOwnedEntries();
+    const readyRec = RECIPES.find(r => r.mats.includes(selObj.id) && findRecipeMaterials(r, ownedEntries, mythicInfo));
+    if (readyRec && ITEMS_BY_ID[readyRec.res]) {
+      readyBanner = `<div class="text-[9px] font-bold text-emerald-800 ellipsis">✅ 조합 가능! [📜조합표] 또는 드래그로 [${ITEMS_BY_ID[readyRec.res].name}] 제작</div>`;
+    }
+  }
+
+  const relRec = RECIPES.find(r => r.mats.includes(selObj.id));
+  const evoLine = readyBanner || (relRec && ITEMS_BY_ID[relRec.res]
+    ? `<div class="text-[9px] font-bold text-purple-800 ellipsis">✨ 진화: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join(' + ')} → ${ITEMS_BY_ID[relRec.res].name}</div>`
+    : '');
+
+  const synBadge = def.cls && SYNERGIES[def.cls]
+    ? `<span class="text-[8.5px] px-1 border border-black bg-[#3b2f27] text-[#f5ecda] shrink-0">${SYNERGIES[def.cls].icon}${def.cls}</span>` : '';
+  const elemBadge = def.elem && ELEMENT_TAGS[def.elem]
+    ? `<span class="text-[8.5px] px-1 border border-black bg-[#1e293b] text-sky-200 shrink-0">${ELEMENT_TAGS[def.elem].icon}${def.elem}</span>` : '';
+
+  box.insertAdjacentHTML('beforeend', `
+    <div class="min-w-0 flex-1 space-y-0.5">
+      <div class="flex items-center gap-1 flex-wrap">
+        <span class="font-bold text-xs text-[#241810] ellipsis">${def.name}</span>
+        <span class="text-[8.5px] px-1 border border-black ${TIERS[def.tier].badge} shrink-0">${TIERS[def.tier].name}</span>
+        ${synBadge}${elemBadge}
+      </div>
+      <div class="text-[9.5px] font-bold text-[#7a4b1e] ellipsis">${statLine}</div>
+      <div class="text-[9.5px] text-[#3b2f27] ellipsis">${def.desc}</div>
+      ${evoLine}
+    </div>
+  `);
+}
+
 let selectedSynergyKey = null;
 
 function renderSynergyAndDpsDrawer() {
@@ -402,7 +463,7 @@ function renderSynergyAndDpsDrawer() {
       const info = SYNERGIES[k];
       if (!info) return;
       const isSel = selectedSynergyKey === k;
-      const cls = lv >= 2 ? 'bg-amber-500 text-black font-bold' : (lv === 1 ? 'bg-emerald-700 text-white font-bold' : 'bg-[#cfbe9e] text-[#3b2f27]');
+      const cls = lv >= 2 ? 'bg-amber-400 text-[#1b120c] font-bold' : (lv === 1 ? 'bg-emerald-700 text-white font-bold' : 'bg-[#d8c7a8] text-[#241810]');
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `px-1.5 py-0.5 border border-black text-[9.5px] cursor-pointer ${cls} ${isSel ? 'ring-2 ring-sky-500' : ''}`;
@@ -432,28 +493,21 @@ function renderSynergyAndDpsDrawer() {
     }
   }
 
-  const relRec = RECIPES.find(r => r.mats.includes(selObj.id));
-  const evoLine = readyBanner || (relRec && ITEMS_BY_ID[relRec.res]
-    ? `<div class="text-[9px] font-bold text-purple-800 ellipsis">✨ 진화: ${relRec.mats.map(m => ITEMS_BY_ID[m]?.name).join(' + ')} → ${ITEMS_BY_ID[relRec.res].name}</div>`
-    : '');
-
-  const synBadge = def.cls && SYNERGIES[def.cls]
-    ? `<span class="text-[8.5px] px-1 border border-black bg-[#3b2f27] text-[#f5ecda] shrink-0">${SYNERGIES[def.cls].icon}${def.cls}</span>` : '';
-  const elemBadge = def.elem && ELEMENT_TAGS[def.elem]
-    ? `<span class="text-[8.5px] px-1 border border-black bg-[#1e293b] text-sky-200 shrink-0">${ELEMENT_TAGS[def.elem].icon}${def.elem}</span>` : '';
-
-  box.insertAdjacentHTML('beforeend', `
-    <div class="min-w-0 flex-1 space-y-0.5">
-      <div class="flex items-center gap-1 flex-wrap">
-        <span class="font-bold text-xs ellipsis">${def.name}</span>
-        <span class="text-[8.5px] px-1 border border-black ${TIERS[def.tier].badge} shrink-0">${TIERS[def.tier].name}</span>
-        ${synBadge}${elemBadge}
-      </div>
-      <div class="text-[9.5px] font-bold text-[#7a4b1e] ellipsis">${statLine}</div>
-      <div class="text-[9.5px] text-[#3b2f27] ellipsis">${def.desc}</div>
-      ${evoLine}
-    </div>
-  `);
+  const dpsList = $('dmgMeterList');
+  dpsList.innerHTML = '';
+  let totalDmg = 0;
+  state.waveDmgMap.forEach(v => { totalDmg += v; });
+  $('dmgMeterTotal').textContent = `직전 총 ${totalDmg.toLocaleString()}`;
+  const sorted = [...state.waveDmgMap.entries()].sort((a, b) => b[1] - a[1]);
+  if (!sorted.length) {
+    dpsList.innerHTML = `<div class="text-[#594636]">전투를 완료하면 무기·동료별 피해량 통계가 표시됩니다.</div>`;
+  } else {
+    sorted.forEach(([wid, dmg]) => {
+      const name = ITEMS_BY_ID[wid]?.name || wid;
+      const pct = totalDmg > 0 ? Math.round((dmg / totalDmg) * 100) : 0;
+      dpsList.insertAdjacentHTML('beforeend', `<div class="flex justify-between"><span>${name}</span><b>${dmg.toLocaleString()} (${pct}%)</b></div>`);
+    });
+  }
 }
 
 export function renderPrepScreen() {
@@ -611,43 +665,6 @@ export function renderPrepScreen() {
   }
 
   renderSynergyAndDpsDrawer();
-}
-
-function renderSynergyAndDpsDrawer() {
-  $('drawerSyn').classList.toggle('hidden', state.prepTab !== 'syn');
-  $('drawerDps').classList.toggle('hidden', state.prepTab !== 'dps');
-
-  const synList = $('synergyList');
-  synList.innerHTML = '';
-  const entries = Object.entries(state.stats.synCounts || {}).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
-  if (!entries.length) {
-    synList.innerHTML = `<span class="text-[10px] text-[#594636]">진형판에 무기·석판·동료를 배치하면 9대 직업 시너지가 활성화됩니다.</span>`;
-  } else {
-    entries.forEach(([k, cnt]) => {
-      const lv = state.stats.synLevels[k] || 0;
-      const info = SYNERGIES[k];
-      if (!info) return;
-      const cls = lv >= 2 ? 'bg-amber-500 text-black font-bold' : (lv === 1 ? 'bg-emerald-700 text-white font-bold' : 'bg-[#cfbe9e] text-[#3b2f27]');
-      const tipTxt = `(2) ${info.bonus[0]} | (4) ${info.bonus[1]}`;
-      synList.insertAdjacentHTML('beforeend', `<span class="px-1.5 py-0.5 border border-black text-[9.5px] ${cls}" title="${tipTxt}">${info.icon}${k} ${cnt}/4</span>`);
-    });
-  }
-
-  const dpsList = $('dmgMeterList');
-  dpsList.innerHTML = '';
-  let totalDmg = 0;
-  state.waveDmgMap.forEach(v => { totalDmg += v; });
-  $('dmgMeterTotal').textContent = `직전 총 ${totalDmg.toLocaleString()}`;
-  const sorted = [...state.waveDmgMap.entries()].sort((a, b) => b[1] - a[1]);
-  if (!sorted.length) {
-    dpsList.innerHTML = `<div class="text-[#594636]">전투를 완료하면 무기·동료별 피해량 통계가 표시됩니다.</div>`;
-  } else {
-    sorted.forEach(([wid, dmg]) => {
-      const name = ITEMS_BY_ID[wid]?.name || wid;
-      const pct = totalDmg > 0 ? Math.round((dmg / totalDmg) * 100) : 0;
-      dpsList.insertAdjacentHTML('beforeend', `<div class="flex justify-between"><span>${name}</span><b>${dmg.toLocaleString()} (${pct}%)</b></div>`);
-    });
-  }
 }
 
 // ============================================================================
@@ -1077,6 +1094,9 @@ function initEvents() {
   $('titleCodexBtn').onclick = openCodexModal;
   $('prepCodexBtn').onclick = openCodexModal;
   $('closeCodexBtn').onclick = closeCodexModal;
+  $('codexModal').addEventListener('click', (e) => {
+    if (e.target === $('codexModal')) closeCodexModal();
+  });
   $('codexOnlyFoundBtn').onclick = () => {
     codexOnlyFound = !codexOnlyFound;
     codexSelectedIdx[codexTabIdx] = 0;

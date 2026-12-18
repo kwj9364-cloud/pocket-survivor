@@ -439,10 +439,12 @@ function spawnEnemy(typeKey, opts = {}) {
   const spdMult = isElite ? 1.12 : (isGolden ? 1.28 : 1.0);
   const dmgMult = isElite ? 1.25 : (isGolden ? 0.5 : 1.0);
   const maxHp = Math.max(12, Math.round(et.hp * wScale * hpMult));
+  const customFrames = et.frames.filter(f => SpriteEngine.isCustomLoaded(f));
+  const framePool = customFrames.length ? customFrames : et.frames;
 
   waveState.enemies.push({
     typeKey, et, isBoss, isElite, isGolden: isGolden || typeKey === 'gold_goblin', x, y, vx:0, vy:0,
-    skinKey: et.frames[Math.floor(Math.random() * et.frames.length)],
+    skinKey: framePool[Math.floor(Math.random() * framePool.length)],
     hp: maxHp, maxHp,
     spd: et.spd * 1.45 * spdMult * (1 + Math.min(0.38, (state.wave - 1) * 0.018)),
     dmg: Math.max(3, Math.round(et.dmg * (1 + (state.wave - 1) * 0.16) * dmgMult)),
