@@ -468,11 +468,11 @@ export function renderPrepScreen() {
 
   const wCnt = getEquippedWeapons().length;
   const aCnt = state.bagItems.filter(it => ITEMS_BY_ID[it.id]?.allyType).length;
-  const dmgPctTxt = Math.round((state.stats.dmgPct || 0) * 100);
-  const cdrPctTxt = Math.round((state.stats.cdrPct || 0) * 100);
-  if ($('statSummary')) $('statSummary').textContent = `무기 ${wCnt} · 동료 ${aCnt} · 공+${dmgPctTxt}% · 공속+${cdrPctTxt}%`;
-
-  if ($('bagTitleText')) $('bagTitleText').textContent = `⚔️ 진형판 (👥${usedPop}/${state.maxPop} · 신화 ⚔️${mythicInfo.weapons}/${MAX_MYTHIC_WEAPONS} 🤝${mythicInfo.allies}/${MAX_MYTHIC_ALLIES})`;
+  if ($('bagTitleText')) {
+    const wFull = mythicInfo.weapons >= MAX_MYTHIC_WEAPONS;
+    const aFull = mythicInfo.allies >= MAX_MYTHIC_ALLIES;
+    $('bagTitleText').innerHTML = `⚔️ 진형판 (👥${usedPop}/${state.maxPop} · 신화 <span class="${wFull ? 'text-rose-700 font-extrabold' : ''}">⚔️${mythicInfo.weapons}/${MAX_MYTHIC_WEAPONS}</span> <span class="${aFull ? 'text-rose-700 font-extrabold' : ''}">🤝${mythicInfo.allies}/${MAX_MYTHIC_ALLIES}</span>)`;
+  }
   if ($('shopHeaderRule')) $('shopHeaderRule').textContent = `🛒 6칸 스마트 상점 (무기3 · 석판2 · 스페셜1)`;
   const popCost = calcPopUpgradeCost(state.wave);
   const expBtn = $('expandPopBtn');
@@ -770,59 +770,282 @@ function openRecipeModal() {
   $('recipeModal').classList.remove('hidden');
 }
 
-let codexTab = 'weapons';
-let codexTierFilter = 'all';
+// ============================================================================
+// 13중 레이어 도감책 (4개 책갈피 · 30칸 겹침 슬롯 · 0.33초 커서 · 탭별 스크롤 기억)
+// ============================================================================
+const CODEX_TAB_META = [
+  { title: '⚔️ 무기 도감',      cover: '#5c2422', pageL: '#f2e4c4', pageR: '#ebd9b3', edge: '#c9b082', accent: '#a8322d' },
+  { title: '🪨 석판 도감',      cover: '#234263', pageL: '#efe8d5', pageR: '#e7ddc6', edge: '#b5a485', accent: '#2d6296' },
+  { title: '✨ 유물·용병 도감', cover: '#265232', pageL: '#f0ead4', pageR: '#e6dec4', edge: '#b0a686', accent: '#3b7d48' },
+  { title: '👾 몬스터 도감',    cover: '#4a2b5c', pageL: '#f2e6d3', pageR: '#e8d8c0', edge: '#bca382', accent: '#733e8c' }
+];
 
-function openCodexModal() {
+let codexTabIdx = 0;
+let codexTierFilter = 'all';
+let codexOnlyFound = false;
+const codexSelectedIdx = [0, 0, 0, 0];
+const codexScrollMemory = [0, 0, 0, 0];
+let codexCursorTimer = null;
+let codexImgLoaded = false;
+
+function drawCodexFallbackBook(tabIdx) {
+  const c = $('codexBookCanvas');
+  if (!c) return;
+  const th = CODEX_TAB_META[tabIdx] || CODEX_TAB_META[0];
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, 255, 144);
+
+  g.fillStyle = '#1b110b';
+  g.fillRect(16, 8, 223, 128);
+  g.fillStyle = th.cover;
+  g.fillRect(18, 10, 219, 124);
+
+  g.fillStyle = th.edge;
+  g.fillRect(24, 15, 102, 114);
+  g.fillRect(129, 15, 102, 114);
+
+  g.fillStyle = th.pageL;
+  g.fillRect(25, 14, 101, 112);
+  g.fillStyle = th.pageR;
+  g.fillRect(129, 14, 101, 112);
+
+  g.fillStyle = '#6e5235';
+  g.fillRect(126, 12, 3, 120);
+  g.fillStyle = th.accent;
+  g.fillRect(127, 12, 1, 120);
+}
+
+function fitCodexBookStage() {
+  const stage = $('codexBookStage');
+  if (!stage) return;
+  const sx = (window.innerWidth - 20) / 765;
+  const sy = (window.innerHeight - 20) / 432;
+  const scale = Math.max(0.42, Math.min(sx, sy, 1.28));
+  stage.style.transform = `scale(${scale})`;
+}
+
+function getCodexTabEntries(tabIdx) {
+  const arc = state.saveData.archive;
+  const isFound = (id) => arc.discovered.includes(id);
+
+  if (tabIdx === 3) {
+    return Object.entries(ENEMY_TYPES).map(([key, et]) => ({
+      kind: 'enemy',
+      id: key,
+      name: et.name,
+      tier: et.isBoss ? 'mythic' : (et.gold >= 5 ? 'unique' : (et.ranged ? 'rare' : 'common')),
+      found: true,
+      sprite: SpriteEngine.getCharSprite(et.frames[0]),
+      stats: `❤️기본 HP ${et.hp} · ⚔️공격 ${et.dmg} · 🪙${et.gold}G · ${et.isBoss ? '👑보스' : (et.ranged ? '원거리' : '근접')}`,
+      desc: et.isBoss
+        ? '바이옴을 지배하는 5웨이브 단위 보스 몬스터입니다. 2페이즈 각성 시 패턴이 강화되며, 처치 시 골드 피버 타임이 발동합니다.'
+        : '투기장에 출현하는 몬스터입니다. 웨이브가 오를수록 체력과 공격력이 강화됩니다.',
+      def: null
+    }));
+  }
+
+  let list = [];
+  if (tabIdx === 0) list = WEAPONS_LIST;
+  else if (tabIdx === 1) list = RELICS_LIST.filter(r => r.shopCat === 'slab');
+  else list = RELICS_LIST.filter(r => r.shopCat !== 'slab');
+
+  return list
+    .filter(def => codexTierFilter === 'all' || def.tier === codexTierFilter)
+    .filter(def => !codexOnlyFound || isFound(def.id))
+    .map(def => ({
+      kind: 'item',
+      id: def.id,
+      name: def.name,
+      tier: def.tier,
+      found: isFound(def.id),
+      sprite: SpriteEngine.getItemSprite(def.id),
+      stats: def.type === 'weapon'
+        ? `👥인구 ${def.popCost} · ⚔️공 ${def.dmg} · ⏱️쿨 ${def.cd}s · 📏사거리 ${def.rng}`
+        : `👥인구 ${def.popCost} · ${def.allyType ? '🤝소환 동료' : (def.produces ? '🌱자가 생산' : (def.dirBuff ? `🪨방향 석판 (${def.dirSym})` : '✨특수 유물'))}`,
+      desc: def.desc,
+      def
+    }));
+}
+
+function renderCodexDetail(entry) {
+  const mag = $('codexMagCanvas');
+  const nameEl = $('codexDetailName');
+  const badgesEl = $('codexDetailBadges');
+  const statsEl = $('codexDetailStats');
+  const descEl = $('codexDetailDesc');
+  const recEl = $('codexDetailRecipes');
+
+  if (!entry) {
+    if (mag) mag.getContext('2d').clearRect(0, 0, mag.width, mag.height);
+    nameEl.textContent = '표시할 항목 없음';
+    badgesEl.innerHTML = '';
+    statsEl.textContent = '필터 조건을 변경해 보세요.';
+    descEl.textContent = '';
+    recEl.innerHTML = '';
+    return;
+  }
+
+  const drawSrc = entry.found ? entry.sprite : SpriteEngine.getDarkSilhouette(entry.sprite, '#2d2118');
+  drawSpriteFit(mag, drawSrc);
+
+  nameEl.textContent = entry.found ? entry.name : '??? (미발견)';
+  const tierInfo = TIERS[entry.tier] || TIERS.common;
+  let badgeHtml = `<span class="text-[9px] px-1.5 py-0.5 border border-black font-bold ${tierInfo.badge}">${tierInfo.name}</span>`;
+  if (entry.found && entry.def) {
+    if (entry.def.cls && SYNERGIES[entry.def.cls]) {
+      badgeHtml += `<span class="text-[9px] px-1.5 py-0.5 border border-black bg-[#3b2f27] text-[#f5ecda]">${SYNERGIES[entry.def.cls].icon}${entry.def.cls}</span>`;
+    }
+    if (entry.def.elem && ELEMENT_TAGS[entry.def.elem]) {
+      badgeHtml += `<span class="text-[9px] px-1.5 py-0.5 border border-black bg-[#1e293b] text-sky-200">${ELEMENT_TAGS[entry.def.elem].icon}${entry.def.elem}</span>`;
+    }
+  }
+  badgesEl.innerHTML = badgeHtml;
+  statsEl.textContent = entry.found ? entry.stats : '상점 구매 또는 진화 조합으로 발견하세요.';
+  descEl.textContent = entry.found ? entry.desc : '아직 기록되지 않은 미발견 항목입니다.';
+
+  // 관련 조합식 (제작법 & 재료 활용처) 표시
+  recEl.innerHTML = '';
+  if (entry.kind === 'item') {
+    const madeBy = RECIPES.filter(r => r.res === entry.id);
+    const usedIn = RECIPES.filter(r => r.mats.includes(entry.id));
+
+    if (madeBy.length) {
+      recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] font-bold text-[#7c2d12] border-t border-[#cbb896] pt-1.5">🔨 제작 공식</div>`);
+      madeBy.forEach(r => {
+        const txt = r.mats.map(m => ITEMS_BY_ID[m]?.name || m).join(' + ');
+        recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] bg-[#efe1c2] border border-[#b3996b] px-1.5 py-0.5">${txt} → <b>${entry.found ? entry.name : '???'}</b></div>`);
+      });
+    }
+    if (usedIn.length) {
+      recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] font-bold text-[#581c87] border-t border-[#cbb896] pt-1.5">✨ 상위 진화 재료</div>`);
+      usedIn.slice(0, 4).forEach(r => {
+        const resDef = ITEMS_BY_ID[r.res];
+        const resKnown = state.saveData.archive.discovered.includes(r.res);
+        const txt = r.mats.map(m => ITEMS_BY_ID[m]?.name || m).join(' + ');
+        recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] bg-[#efe1c2] border border-[#b3996b] px-1.5 py-0.5">${txt} → <b>${resKnown && resDef ? resDef.name : '???'}</b></div>`);
+      });
+    }
+  }
+}
+
+function renderCodexBook(restoreScroll = true) {
   const arc = state.saveData.archive;
   const pct = Math.round((arc.discovered.length / TOTAL_CODEX_ITEMS) * 100);
   $('codexRateText').textContent = `수집률 ${pct}% (${arc.discovered.length}/${TOTAL_CODEX_ITEMS})`;
+  $('codexTabTitle').textContent = CODEX_TAB_META[codexTabIdx].title;
+  $('codexOnlyFoundBtn').textContent = codexOnlyFound ? '발견만 보기 ✓' : '전체 보기';
+  $('codexOnlyFoundBtn').classList.toggle('px-btn-gold', codexOnlyFound);
 
-  document.querySelectorAll('.codex-tab').forEach(btn => {
-    btn.classList.toggle('px-btn-gold', btn.dataset.tab === codexTab);
+  document.querySelectorAll('.cb-bookmark').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.dataset.tab) === codexTabIdx);
   });
 
+  if (!codexImgLoaded) drawCodexFallbackBook(codexTabIdx);
+
+  // 등급 필터 바
   const fBar = $('codexFilterBar');
   fBar.innerHTML = '';
-  if (codexTab !== 'enemies') {
+  if (codexTabIdx !== 3) {
     [['all','전체'], ['common','일반'], ['rare','희귀'], ['unique','유니크'], ['legendary','전설'], ['mythic','신화']].forEach(([tk, label]) => {
       const b = document.createElement('button');
-      b.className = `px-btn px-2 py-0.5 ${codexTierFilter === tk ? 'px-btn-gold' : ''}`;
+      b.type = 'button';
+      b.className = `px-btn px-1.5 py-0.5 shrink-0 ${codexTierFilter === tk ? 'px-btn-gold' : ''}`;
       b.textContent = label;
-      b.onclick = () => { codexTierFilter = tk; openCodexModal(); };
+      b.onclick = () => {
+        codexTierFilter = tk;
+        codexSelectedIdx[codexTabIdx] = 0;
+        codexScrollMemory[codexTabIdx] = 0;
+        renderCodexBook(false);
+      };
       fBar.appendChild(b);
     });
-  }
-
-  const body = $('codexBody');
-  body.innerHTML = '';
-  if (codexTab === 'enemies') {
-    Object.entries(ENEMY_TYPES).forEach(([k, et]) => {
-      const card = document.createElement('div');
-      card.className = 'p-2 border-2 border-[#594636] bg-[#f5ecda] flex items-center gap-2';
-      const c = document.createElement('canvas');
-      c.width = 28; c.height = 28; c.className = 'px w-8 h-8 bg-[#181310] border border-black shrink-0';
-      drawSpriteFit(c, SpriteEngine.getCharSprite(et.frames[0]));
-      card.appendChild(c);
-      card.insertAdjacentHTML('beforeend', `<div class="min-w-0"><div class="text-xs font-bold">${et.name}</div><div class="text-[9.5px] text-[#594636]">기본 HP ${et.hp} · 공 ${et.dmg} · 골드 ${et.gold}G</div></div>`);
-      body.appendChild(card);
-    });
   } else {
-    const srcList = codexTab === 'weapons' ? WEAPONS_LIST : RELICS_LIST;
-    srcList.filter(it => codexTierFilter === 'all' || it.tier === codexTierFilter).forEach(def => {
-      const found = arc.discovered.includes(def.id);
-      const card = document.createElement('div');
-      card.className = `p-2 border-2 ${found ? TIERS[def.tier].cls : 'bg-[#cfbe9e] border-[#78716c] opacity-65'} flex items-center gap-2`;
-      const c = document.createElement('canvas');
-      c.width = 26; c.height = 26; c.className = 'px w-7 h-7 border border-black bg-black/10 shrink-0';
-      drawSpriteFit(c, SpriteEngine.getItemSprite(def.id));
-      card.appendChild(c);
-      card.insertAdjacentHTML('beforeend', `<div class="min-w-0 flex-1"><div class="text-[10.5px] font-bold ellipsis">${found ? def.name : '??? (미발견)'}</div><div class="text-[9px] text-[#3b2f27] leading-tight">${found ? def.desc : '상점이나 진화 조합을 통해 해금하세요.'}</div></div>`);
-      body.appendChild(card);
-    });
+    fBar.innerHTML = `<span class="text-[9.5px] font-bold text-[#6b4623]">초원 · 사막 · 화산 · 심연 19종</span>`;
   }
 
+  // 30칸 이상 겹침 그리드 렌더링 (48px 칸을 45px 간격 배치)
+  const entries = getCodexTabEntries(codexTabIdx);
+  const grid = $('codexSlotGrid');
+  const vp = $('codexGridViewport');
+  const cursor = $('codexCornerCursor');
+  grid.innerHTML = '';
+
+  const cols = 6;
+  const totalSlots = Math.max(30, Math.ceil(entries.length / cols) * cols);
+  const rows = Math.ceil(totalSlots / cols);
+  grid.style.height = `${(rows - 1) * 45 + 48}px`;
+
+  if (codexSelectedIdx[codexTabIdx] >= entries.length) {
+    codexSelectedIdx[codexTabIdx] = Math.max(0, entries.length - 1);
+  }
+  const selIdx = codexSelectedIdx[codexTabIdx];
+
+  for (let i = 0; i < totalSlots; i++) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const entry = entries[i] || null;
+
+    const slot = document.createElement('button');
+    slot.type = 'button';
+    const tierCls = entry ? `tier-${entry.tier}` : '';
+    const stateCls = !entry ? 'undiscovered opacity-35 cursor-default' : (!entry.found ? 'undiscovered' : '');
+    const selCls = (entry && i === selIdx) ? 'selected' : '';
+    slot.className = `cb-slot ${tierCls} ${stateCls} ${selCls}`;
+    slot.style.left = `${col * 45}px`;
+    slot.style.top = `${row * 45}px`;
+    slot.style.zIndex = (entry && i === selIdx) ? 6 : 1 + row;
+
+    if (entry) {
+      const cv = document.createElement('canvas');
+      cv.width = 34; cv.height = 34;
+      const src = entry.found ? entry.sprite : SpriteEngine.getDarkSilhouette(entry.sprite, '#2d2118');
+      drawSpriteFit(cv, src);
+      slot.appendChild(cv);
+      slot.onclick = () => {
+        codexSelectedIdx[codexTabIdx] = i;
+        sfx.hit();
+        renderCodexBook(false);
+      };
+    }
+    grid.appendChild(slot);
+  }
+
+  if (entries.length > 0) {
+    cursor.classList.remove('hidden');
+    cursor.style.left = `${(selIdx % cols) * 45}px`;
+    cursor.style.top = `${Math.floor(selIdx / cols) * 45}px`;
+  } else {
+    cursor.classList.add('hidden');
+  }
+
+  const foundInTab = entries.filter(e => e.found).length;
+  $('codexGridStatus').textContent = `발견 ${foundInTab} / ${entries.length}개`;
+  renderCodexDetail(entries[selIdx] || null);
+
+  if (restoreScroll && vp) {
+    requestAnimationFrame(() => { vp.scrollTop = codexScrollMemory[codexTabIdx] || 0; });
+  }
+}
+
+function openCodexModal() {
   $('codexModal').classList.remove('hidden');
+  fitCodexBookStage();
+  renderCodexBook(true);
+  if (!codexCursorTimer) {
+    codexCursorTimer = setInterval(() => {
+      const cur = $('codexCornerCursor');
+      if (cur && !$('codexModal').classList.contains('hidden')) {
+        cur.classList.toggle('pulse');
+      }
+    }, 330);
+  }
+}
+
+function closeCodexModal() {
+  const vp = $('codexGridViewport');
+  if (vp) codexScrollMemory[codexTabIdx] = vp.scrollTop;
+  $('codexModal').classList.add('hidden');
 }
 
 function endGame(victory) {
@@ -853,9 +1076,46 @@ function initEvents() {
   $('continueRunBtn').onclick = continueSavedRun;
   $('titleCodexBtn').onclick = openCodexModal;
   $('prepCodexBtn').onclick = openCodexModal;
-  $('closeCodexBtn').onclick = () => $('codexModal').classList.add('hidden');
-  document.querySelectorAll('.codex-tab').forEach(b => {
-    b.onclick = () => { codexTab = b.dataset.tab; codexTierFilter = 'all'; openCodexModal(); };
+  $('closeCodexBtn').onclick = closeCodexModal;
+  $('codexOnlyFoundBtn').onclick = () => {
+    codexOnlyFound = !codexOnlyFound;
+    codexSelectedIdx[codexTabIdx] = 0;
+    codexScrollMemory[codexTabIdx] = 0;
+    sfx.hit();
+    renderCodexBook(false);
+  };
+  document.querySelectorAll('.cb-bookmark').forEach(b => {
+    b.onclick = () => {
+      const vp = $('codexGridViewport');
+      if (vp) codexScrollMemory[codexTabIdx] = vp.scrollTop;
+      codexTabIdx = Number(b.dataset.tab);
+      codexTierFilter = 'all';
+      sfx.hit();
+      renderCodexBook(true);
+    };
+  });
+  const codexVp = $('codexGridViewport');
+  if (codexVp) {
+    codexVp.addEventListener('scroll', () => {
+      codexScrollMemory[codexTabIdx] = codexVp.scrollTop;
+    });
+  }
+  const bookImg = $('codexBookImg');
+  if (bookImg) {
+    bookImg.onload = () => {
+      codexImgLoaded = true;
+      bookImg.classList.remove('hidden');
+      if ($('codexBookCanvas')) $('codexBookCanvas').classList.add('hidden');
+    };
+    bookImg.onerror = () => {
+      codexImgLoaded = false;
+      bookImg.classList.add('hidden');
+      if ($('codexBookCanvas')) $('codexBookCanvas').classList.remove('hidden');
+    };
+    if (bookImg.complete && bookImg.naturalWidth > 0) bookImg.onload();
+  }
+  window.addEventListener('resize', () => {
+    if ($('codexModal') && !$('codexModal').classList.contains('hidden')) fitCodexBookStage();
   });
 
   $('prepRecipeBtn').onclick = openRecipeModal;
@@ -981,10 +1241,26 @@ function initEvents() {
 SpriteEngine.onCustomLoad = () => {
   if (state.phase === 'TITLE') renderTitleScreen();
   else if (state.phase === 'PREP') renderPrepScreen();
+  if ($('codexModal') && !$('codexModal').classList.contains('hidden')) renderCodexBook(false);
 };
 
-bindBagShopHooks({ showToast, triggerGoldFlash, sfx, renderPrepScreen, renderBuffLinesSvg });
-bindCombatHooks({ setPhase, showToast, sfx, endGame });
+// ============================================================================
+// 앱 초기화 및 모듈 훅 바인딩
+// ============================================================================
+bindBagShopHooks({
+  showToast,
+  triggerGoldFlash,
+  sfx,
+  renderPrepScreen,
+  renderBuffLinesSvg
+});
+
+bindCombatHooks({
+  setPhase,
+  showToast,
+  sfx,
+  endGame
+});
 
 loadSaveData();
 initEvents();

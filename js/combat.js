@@ -32,8 +32,63 @@ let waveState = {
   runtimeWeapons: [], allies: [], enemies: [], projectiles: [], orbs: [], slashes: [], hazards: [], drops: [], floats: [],
   spawnQueue: [], rushTimer: 0, shrineSpawned: false, shrine: null, biome: BIOMES[0],
   biomeIdx: 0,
+  biomeProps: [],
   envState: { windCd: 7.5, windT: 0, windDir: 1, lavaCd: 5.5, portalCd: 7.5, portals: [] }
 };
+
+// 바이옴별 바닥 타일 & 환경 구조물(외곽 입체 프롭 / 내부 바닥 장식) 매핑
+const BIOME_TILES = ['tile_grass', 'tile_desert', 'tile_volcano', 'tile_abyss'];
+const BIOME_PROP_SETS = [
+  { border: ['prop_grass_bush', 'prop_grass_sign', 'prop_grass_stump'], floor: ['prop_grass_flowers'] },
+  { border: ['prop_desert_cactus', 'prop_desert_pillar', 'prop_desert_pot'], floor: ['prop_desert_tumbleweed'] },
+  { border: ['prop_volcano_rock', 'prop_volcano_brazier', 'prop_volcano_magma'], floor: ['prop_volcano_bones'] },
+  { border: ['prop_abyss_obelisk', 'prop_abyss_skulls', 'prop_abyss_candelabra'], floor: ['prop_abyss_rune'] }
+];
+
+function generateBiomeProps(biomeIdx) {
+  const set = BIOME_PROP_SETS[biomeIdx] || BIOME_PROP_SETS[0];
+  const props = [];
+  // 1) 투기장 외곽 테두리 프롭 (길막 방지: 경계선 바깥쪽·가장자리에 배치)
+  const borderSpots = [
+    { x: ARENA_L + 36, y: ARENA_T + 8 },
+    { x: INT_W * 0.30, y: ARENA_T + 6 },
+    { x: INT_W * 0.70, y: ARENA_T + 6 },
+    { x: ARENA_R - 36, y: ARENA_T + 8 },
+    { x: ARENA_L + 10, y: (ARENA_T + ARENA_B) * 0.48 },
+    { x: ARENA_R - 10, y: (ARENA_T + ARENA_B) * 0.52 },
+    { x: ARENA_L + 44, y: ARENA_B - 6 },
+    { x: INT_W * 0.36, y: ARENA_B - 4 },
+    { x: INT_W * 0.64, y: ARENA_B - 4 },
+    { x: ARENA_R - 44, y: ARENA_B - 6 }
+  ];
+  borderSpots.forEach((pt, idx) => {
+    const key = set.border[idx % set.border.length];
+    props.push({
+      key,
+      x: pt.x + ((idx * 17) % 11) - 5,
+      y: pt.y,
+      size: 32 + (idx % 2) * 4,
+      flip: (idx % 3 === 0) ? -1 : 1,
+      isFloor: false
+    });
+  });
+
+  // 2) 투기장 내부 납작한 바닥 장식 (무충돌, 캐릭터 발밑으로 깔림)
+  for (let i = 0; i < 6; i++) {
+    const key = set.floor[i % set.floor.length];
+    const gx = ARENA_L + 75 + ((i % 3) * 235) + Math.random() * 80;
+    const gy = ARENA_T + 65 + (Math.floor(i / 3) * 160) + Math.random() * 65;
+    props.push({
+      key,
+      x: clamp(gx, ARENA_L + 60, ARENA_R - 60),
+      y: clamp(gy, ARENA_T + 50, ARENA_B - 50),
+      size: 26,
+      flip: Math.random() < 0.5 ? -1 : 1,
+      isFloor: true
+    });
+  }
+  return props;
+}
 
 let hooks = {
   setPhase: () => {},
@@ -105,11 +160,14 @@ function getSafeCutoutSprite(src) {
 }
 
 // 원본 가로/세로 비율을 유지하면서 커스텀 고해상도 PNG는 깨짐 없이 선명하게 렌더링
-function drawAspectSprite(g, spr, cx, cy, maxDim, sx = 1, sy = 1) {
+// heightLock = true일 때 높이 기준으로 크기를 맞춰 박쥐 날개 등 가로 폭 변화로 인한 크기 들썩임 방지
+function drawAspectSprite(g, spr, cx, cy, maxDim, sx = 1, sy = 1, heightLock = false) {
   if (!spr) return;
   const sw = spr.width || 16;
   const sh = spr.height || 16;
-  const scale = maxDim / Math.max(sw, sh);
+  const scale = heightLock
+    ? Math.min((maxDim * 1.45) / sw, maxDim / sh)
+    : (maxDim / Math.max(sw, sh));
   const dw = Math.max(1, Math.round(sw * scale));
   const dh = Math.max(1, Math.round(sh * scale));
   const isHiRes = !!spr._isCustom && (sw > 48 || sh > 48);
@@ -307,6 +365,7 @@ export function startWaveBattle() {
     hitCounter: 0,
     throwShotCount: 0, gunShotCount: 0, engShotCount: 0,
     damageTaken: 0, weaponKills: new Map(), biome, biomeIdx,
+    biomeProps: generateBiomeProps(biomeIdx),
     envState: { windCd: 7.5, windT: 0, windDir: Math.random() < 0.5 ? 1 : -1, lavaCd: 5.5, portalCd: 7.5, portals: [] },
     allies: finalSummons.map((it, idx) => buildAlly(it, idx)),
     orbs: initOrbs,
@@ -1502,7 +1561,7 @@ function renderBoardFloor(g, bm, biomeIdx) {
     { t1: '#372c4d', t2: '#2d2340', bevel: '#1e162e', accent: '#7c3aed', border: '#171024' }
   ];
   const pal = palettes[biomeIdx] || palettes[0];
-  const TILE = 32;
+  const customTile = SpriteEngine.getCustomOnly(BIOME_TILES[biomeIdx] || BIOME_TILES[0]);
 
   g.fillStyle = bm.wallLo;
   g.fillRect(0, 0, INT_W, INT_H);
@@ -1515,32 +1574,49 @@ function renderBoardFloor(g, bm, biomeIdx) {
   g.rect(ARENA_L, ARENA_T, ARENA_R - ARENA_L, ARENA_B - ARENA_T);
   g.clip();
 
-  const cols = Math.ceil((ARENA_R - ARENA_L) / TILE);
-  const rows = Math.ceil((ARENA_B - ARENA_T) / TILE);
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const tx = ARENA_L + c * TILE;
-      const ty = ARENA_T + r * TILE;
-      const isAlt = (r + c) % 2 === 1;
-      g.fillStyle = isAlt ? pal.t2 : pal.t1;
-      g.fillRect(tx, ty, TILE, TILE);
+  if (customTile) {
+    // 커스텀 바이옴 바닥 타일 64x64 격자 타일링
+    const TILE = 64;
+    const cols = Math.ceil((ARENA_R - ARENA_L) / TILE);
+    const rows = Math.ceil((ARENA_B - ARENA_T) / TILE);
+    const isHiRes = customTile.width > 64 || customTile.height > 64;
+    g.imageSmoothingEnabled = isHiRes;
+    if (isHiRes) g.imageSmoothingQuality = 'high';
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        g.drawImage(customTile, ARENA_L + c * TILE, ARENA_T + r * TILE, TILE, TILE);
+      }
+    }
+    g.imageSmoothingEnabled = false;
+  } else {
+    const TILE = 32;
+    const cols = Math.ceil((ARENA_R - ARENA_L) / TILE);
+    const rows = Math.ceil((ARENA_B - ARENA_T) / TILE);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tx = ARENA_L + c * TILE;
+        const ty = ARENA_T + r * TILE;
+        const isAlt = (r + c) % 2 === 1;
+        g.fillStyle = isAlt ? pal.t2 : pal.t1;
+        g.fillRect(tx, ty, TILE, TILE);
 
-      g.fillStyle = pal.bevel;
-      g.fillRect(tx, ty + TILE - 2, TILE, 2);
-      g.fillStyle = 'rgba(0,0,0,0.08)';
-      g.fillRect(tx + TILE - 1, ty, 1, TILE);
+        g.fillStyle = pal.bevel;
+        g.fillRect(tx, ty + TILE - 2, TILE, 2);
+        g.fillStyle = 'rgba(0,0,0,0.08)';
+        g.fillRect(tx + TILE - 1, ty, 1, TILE);
 
-      const h = ((c * 37 + r * 73 + biomeIdx * 19) % 17);
-      if (h === 1) {
-        g.fillStyle = pal.accent;
-        g.fillRect(tx + 8, ty + 10, 4, 2);
-        g.fillRect(tx + 10, ty + 8, 2, 6);
-      } else if (h === 5) {
-        g.fillStyle = biomeIdx === 2 ? '#fb923c' : pal.accent;
-        g.fillRect(tx + 18, ty + 18, 4, 4);
-      } else if (h === 11 && biomeIdx === 0) {
-        g.fillStyle = '#fef08a';
-        g.fillRect(tx + 12, ty + 14, 3, 3);
+        const h = ((c * 37 + r * 73 + biomeIdx * 19) % 17);
+        if (h === 1) {
+          g.fillStyle = pal.accent;
+          g.fillRect(tx + 8, ty + 10, 4, 2);
+          g.fillRect(tx + 10, ty + 8, 2, 6);
+        } else if (h === 5) {
+          g.fillStyle = biomeIdx === 2 ? '#fb923c' : pal.accent;
+          g.fillRect(tx + 18, ty + 18, 4, 4);
+        } else if (h === 11 && biomeIdx === 0) {
+          g.fillStyle = '#fef08a';
+          g.fillRect(tx + 12, ty + 14, 3, 3);
+        }
       }
     }
   }
@@ -1551,6 +1627,22 @@ function renderBoardFloor(g, bm, biomeIdx) {
   g.strokeRect(ARENA_L, ARENA_T, ARENA_R - ARENA_L, ARENA_B - ARENA_T);
 }
 
+function renderBiomeProps(g, onlyFloor = false) {
+  if (!Array.isArray(waveState.biomeProps)) return;
+  waveState.biomeProps.forEach(pr => {
+    if (!!pr.isFloor !== onlyFloor) return;
+    const spr = SpriteEngine.getCustomOnly(pr.key);
+    if (!spr) return;
+    if (!pr.isFloor) {
+      g.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      g.beginPath();
+      g.ellipse(pr.x, pr.y + pr.size * 0.36, pr.size * 0.34, pr.size * 0.12, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    drawAspectSprite(g, spr, pr.x, pr.y, pr.size, pr.flip || 1, 1);
+  });
+}
+
 function renderBattle() {
   if (!bCtx) return;
   const g = bCtx;
@@ -1559,6 +1651,10 @@ function renderBattle() {
   if (shakeT > 0) g.translate((Math.random() - 0.5) * shakeMag * 2, (Math.random() - 0.5) * shakeMag * 2);
 
   renderBoardFloor(g, bm, waveState.biomeIdx || 0);
+  // 내부 바닥 장식 프롭(무충돌) 먼저 렌더링
+  renderBiomeProps(g, true);
+  // 외곽 테두리 프롭 렌더링
+  renderBiomeProps(g, false);
 
   if (waveState.feverMode) {
     g.fillStyle = 'rgba(250, 204, 21, 0.10)';
@@ -1632,14 +1728,14 @@ function renderBattle() {
       g.fill();
     }
     const shSpr = SpriteEngine.getCharSprite('drop_shrine');
-    g.drawImage(shSpr, Math.round(sh.x - 12), Math.round(sh.y - 12), 24, 24);
+    drawAspectSprite(g, shSpr, sh.x, sh.y, 32);
     g.restore();
   }
 
   waveState.drops.forEach(dr => {
     const key = dr.kind === 'coin' ? 'drop_coin' : dr.kind === 'meat' ? 'drop_meat' : 'drop_chest';
     const spr = SpriteEngine.getCharSprite(key);
-    g.drawImage(spr, Math.round(dr.x - 10), Math.round(dr.y - 10), 20, 20);
+    drawAspectSprite(g, spr, dr.x, dr.y, 22);
   });
 
   waveState.slashes.forEach(sl => {
@@ -1715,35 +1811,7 @@ function renderBattle() {
     const bob = Math.abs(Math.sin(e.animT)) * 2.2;
     const jx = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.sin(performance.now() * 0.08) * 2.2) : 0;
     const jy = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.cos(performance.now() * 0.09) * 1.5) : 0;
-    drawAspectSprite(g, spr, e.x + jx, e.y + jy - bob, sz, 1 + sq, 1 - sq);
-
-    if (e.typeKey === 'boar' && e.chargeState === 'windup') {
-      const endPt = calcBoarWarningEnd(e);
-      g.save();
-      g.strokeStyle = 'rgba(239, 68, 68, 0.78)';
-      g.lineWidth = 4;
-      g.setLineDash([8, 5]);
-      g.beginPath();
-      g.moveTo(e.x, e.y);
-      g.lineTo(endPt.x, endPt.y);
-      g.stroke();
-      g.fillStyle = '#ef4444';
-      g.beginPath();
-      g.arc(endPt.x, endPt.y, 4, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
-    } else if (e.typeKey === 'boar' && e.chargeState === 'dash') {
-      for (let t = 1; t <= 2; t++) {
-        g.save();
-        g.globalAlpha = 0.35 / t;
-        g.drawImage(spr, Math.round(e.x - Math.cos(e.chargeAng) * t * 14 - sz / 2), Math.round(e.y - Math.sin(e.chargeAng) * t * 14 - sz / 2), sz, sz);
-        g.restore();
-      }
-    }
-
-    const jx = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.sin(performance.now() * 0.08) * 2.2) : 0;
-    const jy = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.cos(performance.now() * 0.09) * 1.5) : 0;
-    g.drawImage(spr, Math.round(e.x + jx - sz / 2), Math.round(e.y + jy - sz / 2), sz, sz);
+    drawAspectSprite(g, spr, e.x + jx, e.y + jy - bob, sz, 1 + sq, 1 - sq, true);
 
     if (e.typeKey === 'boar' && e.chargeState === 'windup') {
       g.font = 'bold 14px monospace';

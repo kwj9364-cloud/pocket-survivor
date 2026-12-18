@@ -555,7 +555,16 @@ export const CUSTOM_SPRITE_MANIFEST = new Set([
   'elite_slime', 'elite_goblin', 'elite_skeleton', 'elite_boar',
   'elite_bat', 'elite_mummy', 'elite_golem', 'elite_demon',
   // 4대 바이옴 보스 (4종)
-  'boss_slime', 'boss_anubis', 'boss_ifrit', 'boss_mage'
+  'boss_slime', 'boss_anubis', 'boss_ifrit', 'boss_mage',
+  // 4대 바이옴 바닥 타일 (4종)
+  'tile_grass', 'tile_desert', 'tile_volcano', 'tile_abyss',
+  // 환경 구조물 16종 (각 바이옴 4종)
+  'prop_grass_bush', 'prop_grass_sign', 'prop_grass_stump', 'prop_grass_flowers',
+  'prop_desert_cactus', 'prop_desert_pillar', 'prop_desert_pot', 'prop_desert_tumbleweed',
+  'prop_volcano_rock', 'prop_volcano_brazier', 'prop_volcano_magma', 'prop_volcano_bones',
+  'prop_abyss_obelisk', 'prop_abyss_skulls', 'prop_abyss_candelabra', 'prop_abyss_rune',
+  // 고대 성소(제단) & 전투 드랍 (4종)
+  'drop_shrine', 'drop_coin', 'drop_meat', 'drop_chest'
 ]);
 
 // 개별 PNG가 아직 없는 전직/동료용 폴백 별칭 (본인 PNG가 로드되면 자동으로 본인 이미지 우선 사용)
@@ -667,18 +676,38 @@ class SpriteManager {
 
     const img = new Image();
     img.onload = () => {
-      const trimmed = trimTransparentCanvas(img);
-      trimmed._isCustom = true;
+      let processed;
+      // 바닥 타일은 정사각형 이음새를 유지하기 위해 투명 여백 트림을 생략
+      if (key.startsWith('tile_')) {
+        const iw = img.naturalWidth || img.width || 64;
+        const ih = img.naturalHeight || img.height || 64;
+        processed = document.createElement('canvas');
+        processed.width = iw;
+        processed.height = ih;
+        const pctx = processed.getContext('2d');
+        pctx.imageSmoothingEnabled = false;
+        pctx.drawImage(img, 0, 0);
+      } else {
+        processed = trimTransparentCanvas(img);
+      }
+      processed._isCustom = true;
       if (key.startsWith('vfx_')) {
         const vk = key.slice(4);
-        VFX_SPRITES[vk] = trimmed;
+        VFX_SPRITES[vk] = processed;
       } else {
-        this.cache.set(key, trimmed);
+        this.cache.set(key, processed);
       }
       this.rotatedCache.clear();
       if (typeof this.onCustomLoad === 'function') this.onCustomLoad(key);
     };
     img.src = `./assets/sprites/${key}.png`;
+  }
+
+  // 커스텀 PNG가 로드된 경우에만 반환 (배경 타일/환경 구조물 전용, 폴백 사각형 방지)
+  getCustomOnly(key) {
+    this.tryLoadCustom(key);
+    const spr = this.cache.get(key);
+    return (spr && spr._isCustom) ? spr : null;
   }
 
   getCharSprite(key) {
@@ -725,6 +754,21 @@ class SpriteManager {
     ctx.drawImage(srcCanvas, 0, 0);
     ctx.globalCompositeOperation = 'source-in';
     ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, out.width, out.height);
+    return out;
+  }
+
+  // 도감 미발견 항목용 어두운 실루엣 생성
+  getDarkSilhouette(srcCanvas, color = '#2a1f18') {
+    if (!srcCanvas) return null;
+    const out = document.createElement('canvas');
+    out.width = srcCanvas.width || 16;
+    out.height = srcCanvas.height || 16;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(srcCanvas, 0, 0);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = color;
     ctx.fillRect(0, 0, out.width, out.height);
     return out;
   }
