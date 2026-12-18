@@ -384,39 +384,6 @@ export function processWaveEndEconomyAndProducers() {
   return { producedNames, piggyInterestTotal, gamblerGold, fixedWaveGold, merchantInterest };
 }
 
-    if (def.gimmick === 'gambler_coin') {
-      if (Math.random() < 0.5) {
-        state.gold += 6;
-        gamblerGold += 6;
-      }
-    }
-
-    if (Array.isArray(def.produces) && def.produces.length) {
-      const count = def.prodCount || 1;
-      for (let c = 0; c < count; c++) {
-        if (state.storageItems.length >= 36) break;
-        let pickId = def.produces[Math.floor(Math.random() * def.produces.length)];
-        if (Array.isArray(def.prodWeights) && def.prodWeights.length === def.produces.length) {
-          const sum = def.prodWeights.reduce((a, b) => a + b, 0);
-          let r = Math.random() * sum;
-          for (let i = 0; i < def.produces.length; i++) {
-            r -= def.prodWeights[i];
-            if (r <= 0) { pickId = def.produces[i]; break; }
-          }
-        }
-        const pDef = ITEMS_BY_ID[pickId];
-        if (pDef) {
-          const spot = findFreeBoardSpot('storage', pickId, 0);
-          state.storageItems.push(makeItem(pickId, 1, spot.xPct, spot.yPct, 0));
-          producedNames.push(pDef.name);
-        }
-      }
-    }
-  });
-
-  return { producedNames, piggyInterestTotal, gamblerGold, fixedWaveGold };
-}
-
 function matchesRelicDirectionPx(dirType, dx, dy, rDim, tDim) {
   if (dirType === 'rowR') return dx > 6 && Math.abs(dy) <= Math.max(rDim.h, tDim.h) * 0.65;
   if (dirType === 'rowL') return dx < -6 && Math.abs(dy) <= Math.max(rDim.h, tDim.h) * 0.65;

@@ -29,6 +29,20 @@ export const SYNERGIES = {
   '상인':   { icon:'💰', bonus:['전투 골드 +15% · 리롤 -1G', '전투 골드 +30% · 리롤 -1G · [기믹] 매 웨이브 보유 골드 10% 추가 이자'] }
 };
 
+export const FREE_SHAPE_DIMS = {
+  '1x1': { w: 42, h: 42 },
+  '1x2': { w: 42, h: 78 },
+  '1x3': { w: 42, h: 110 },
+  '1x4': { w: 42, h: 138 },
+  'L':   { w: 72, h: 76 },
+  '2x2': { w: 78, h: 78 },
+  '2x3': { w: 78, h: 110 }
+};
+
+export function calcPopUpgradeCost(wave = 1) {
+  return 16 + Math.max(1, wave) * 4;
+}
+
 export function getFreeItemDims(shapeKey, rot = 0) {
   const base = FREE_SHAPE_DIMS[shapeKey] || FREE_SHAPE_DIMS['1x1'];
   return (((rot % 4) + 4) % 4) % 2 === 1 ? { w: base.h, h: base.w } : { w: base.w, h: base.h };
@@ -69,19 +83,6 @@ export const TIERS = {
   unique:    { name:'유니크', cls:'tier-unique',    badge:'bg-purple-700 text-white', wCost:8,  rCost:7 },
   legendary: { name:'전설',   cls:'tier-legendary', badge:'bg-amber-600 text-white',  wCost:13, rCost:11 },
   mythic:    { name:'신화',   cls:'tier-mythic',    badge:'bg-rose-600 text-white',   wCost:20, rCost:18 }
-};
-
-// v10 확정 9대 직업 시너지 (무기 + 석판 + 유물 + 동료 합산 · 4시너지 고유 전투 기믹)
-export const SYNERGIES = {
-  '전사':   { icon:'🛡️', bonus:['최대체력 +30 · 방어 +2 · 공 +12%', '최대체력 +70 · 방어 +5 · [기믹] 피격 시 25% 반격 충격파'] },
-  '광전사': { icon:'🪓', bonus:['공 +15% · 흡혈 +5%', '공 +35% · 흡혈 +10% · [기믹] 잃은 체력 1%당 공 +0.6%'] },
-  '궁수':   { icon:'🏹', bonus:['사거리 +15% · 관통 +1', '사거리 +30% · 관통 +2 · [기믹] 관통할 때마다 피해 +20%'] },
-  '투척':   { icon:'🎯', bonus:['공속 +15% · 탄속 +20%', '공속 +30% · [기믹] 4회 발사마다 전방위 부채꼴 일제 투척'] },
-  '총잡이': { icon:'🔫', bonus:['공속 +15% · 투사체 +1', '공속 +30% · 투사체 +1 · [기믹] 5번째 사격마다 200% 관통탄'] },
-  '마법사': { icon:'🪄', bonus:['범위 +20% · 속성공 +18%', '범위 +40% · 속성공 +40% · [기믹] 적중 시 20% 마력 연쇄 폭발'] },
-  '암살자': { icon:'🗡️', bonus:['치명 +15% · 이속 +12%', '치명 +30% · 치명피해 +50% · [기믹] 치명타 시 25% 쿨 초기화'] },
-  '공학자': { icon:'⚙️', bonus:['공속 +15% · 폭발범위 +15%', '공속 +30% · [기믹] 4회 발사마다 소형 유도 미사일 발사'] },
-  '용병':   { icon:'🤝', bonus:['동료 공 +20% · 동료 공속 +15%', '동료 공 +45% · 치명 +15% · [기믹] 용병 처치 시 15% +1G & HP+1'] }
 };
 
 // 7대 원소 속성 태그 (시너지 아님 · 무기 고유 상태이상 및 유물 참조 태그)

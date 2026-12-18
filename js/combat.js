@@ -348,6 +348,21 @@ export function startWaveBattle() {
     });
   }
 
+  const wCfg = buildWavePlan(state.wave);
+  const biomeIdx = Math.min(BIOMES.length - 1, Math.floor((state.wave - 1) / 5));
+  const biome = BIOMES[biomeIdx] || BIOMES[0];
+  const q = [];
+  const totalW = wCfg.mix.reduce((s, m) => s + m[1], 0) || 1;
+  for (let i = 0; i < wCfg.total; i++) {
+    let r = Math.random() * totalW;
+    let pick = wCfg.mix[0][0];
+    for (const [k, w] of wCfg.mix) {
+      r -= w;
+      if (r <= 0) { pick = k; break; }
+    }
+    q.push(pick);
+  }
+
   waveState = {
     timer: wCfg.dur, maxTimer: wCfg.dur, spawnAcc: 0, waveGold: 0, waveHealGained: 0, waveKills: 0,
     bossSpawned: false, bossClearBonus: wCfg.boss ? (8 + state.wave) : 0,

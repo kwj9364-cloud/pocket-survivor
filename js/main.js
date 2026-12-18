@@ -524,11 +524,10 @@ export function renderPrepScreen() {
       card.appendChild(lockBtn);
 
       if (shopCanEvo) {
-  if (!entries.length) {
-    selectedSynergyKey = null;
-    if (synDetail) synDetail.classList.add('hidden');
-    synList.innerHTML = `<span class="text-[10px] text-[#594636]">진형판에 무기·석판·유물·동료를 배치하면 12대 시너지가 활성화됩니다.</span>`;
-  } else {
+        card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-[#7c3aed] text-white font-bold">✨진화</span>`);
+      } else if (shopCanMerge) {
+        card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-[#d97706] text-white font-bold">★합성</span>`);
+      } else {
         const catTag = catLabels[slot.slotCat] || (idx < 3 ? '⚔️무기' : (idx < 5 ? '🪨석판' : '✨스페셜'));
         card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[7.5px] px-1 bg-black/75 text-[#f5b942] font-bold">${catTag}·👥${def.popCost}</span>`);
       }
@@ -622,6 +621,92 @@ export function renderPrepScreen() {
   }
 
   renderSynergyAndDpsDrawer();
+}
+
+let selectedSynergyKey = null;
+
+function renderSynergyAndDpsDrawer() {
+  const isSyn = state.prepTab === 'syn';
+  if ($('drawerSyn')) $('drawerSyn').classList.toggle('hidden', !isSyn);
+  if ($('drawerDps')) $('drawerDps').classList.toggle('hidden', isSyn);
+
+  const synList = $('synergyList');
+  const synDetail = $('synergyDetailBox');
+  if (synList) {
+    synList.innerHTML = '';
+    const entries = Object.entries(state.stats.synCounts || {})
+      .filter(([, cnt]) => cnt > 0)
+      .sort((a, b) => b[1] - a[1]);
+
+    if (!entries.length) {
+      selectedSynergyKey = null;
+      if (synDetail) synDetail.classList.add('hidden');
+      synList.innerHTML = `<span class="text-[10px] text-[#594636]">진형판에 무기·석판·유물·동료를 배치하면 12대 시너지가 활성화됩니다.</span>`;
+    } else {
+      if (selectedSynergyKey && !entries.some(([k]) => k === selectedSynergyKey)) {
+        selectedSynergyKey = null;
+      }
+      entries.forEach(([k, cnt]) => {
+        const info = SYNERGIES[k];
+        if (!info) return;
+        const lv = state.stats.synLevels?.[k] || 0;
+        const isSel = selectedSynergyKey === k;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-1.5 py-0.5 text-[10px] font-bold border border-black cursor-pointer ${
+          lv >= 2 ? 'bg-amber-400 text-[#1b120c]' : (lv >= 1 ? 'bg-emerald-600 text-white' : 'bg-[#efe2c6] text-[#3b2f27]')
+        } ${isSel ? 'ring-2 ring-sky-500' : ''}`;
+        btn.textContent = `${info.icon}${k} ${cnt}/4`;
+        btn.onclick = () => {
+          selectedSynergyKey = (selectedSynergyKey === k) ? null : k;
+          sfx.hit();
+          renderSynergyAndDpsDrawer();
+        };
+        synList.appendChild(btn);
+      });
+
+      if (synDetail) {
+        if (selectedSynergyKey && SYNERGIES[selectedSynergyKey]) {
+          const info = SYNERGIES[selectedSynergyKey];
+          const cnt = state.stats.synCounts?.[selectedSynergyKey] || 0;
+          const lv = state.stats.synLevels?.[selectedSynergyKey] || 0;
+          synDetail.classList.remove('hidden');
+          synDetail.innerHTML = `
+            <div class="font-bold text-[#7a4b1e]">${info.icon} ${selectedSynergyKey} 시너지 (${cnt}/4)</div>
+            <div class="${lv >= 1 ? 'font-bold text-emerald-800' : 'text-[#594636]'}">• (2) ${info.bonus[0]}</div>
+            <div class="${lv >= 2 ? 'font-bold text-amber-800' : 'text-[#594636]'}">• (4) ${info.bonus[1]}</div>
+          `;
+        } else {
+          synDetail.classList.add('hidden');
+        }
+      }
+    }
+  }
+
+  const totalEl = $('dmgMeterTotal');
+  const listEl = $('dmgMeterList');
+  if (totalEl && listEl) {
+    const rows = [...(state.waveDmgMap || new Map()).entries()]
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1]);
+    const total = rows.reduce((acc, [, v]) => acc + v, 0);
+    totalEl.textContent = `직전 웨이브 총 피해량: ${total.toLocaleString()}`;
+    listEl.innerHTML = '';
+    if (!rows.length) {
+      listEl.innerHTML = `<div class="text-[#594636]">전투를 마치면 무기·유물별 피해량이 표시됩니다.</div>`;
+    } else {
+      rows.slice(0, 10).forEach(([wid, dmg]) => {
+        const name = ITEMS_BY_ID[wid]?.name || wid;
+        const pct = total > 0 ? Math.round((dmg / total) * 100) : 0;
+        listEl.insertAdjacentHTML('beforeend', `
+          <div class="flex items-center justify-between gap-2 bg-[#f5ecda] border border-[#cbb896] px-1.5 py-0.5">
+            <span class="font-bold ellipsis">${name}</span>
+            <span class="text-[#7a4b1e] font-bold shrink-0">${dmg.toLocaleString()} (${pct}%)</span>
+          </div>
+        `);
+      });
+    }
+  }
 }
 
 // ============================================================================
