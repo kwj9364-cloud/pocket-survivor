@@ -4,11 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>포켓 서바이버: 백팩 에볼루션</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🎒</text></svg>">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css">
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
   body {
-    font-family: 'Galmuri9', 'Galmuri11', ui-monospace, monospace;
+    font-family: 'Galmuri9', 'Galmuri11', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', ui-monospace, monospace;
     background-color: #1c1511;
     background-image:
       radial-gradient(circle at 50% 0%, rgba(120, 74, 34, 0.22), transparent 65%),
@@ -23,7 +24,7 @@
     width: 765px;
     height: 432px;
     transform-origin: center center;
-    font-family: 'Galmuri9', 'Galmuri11', ui-monospace, monospace;
+    font-family: 'Galmuri9', 'Galmuri11', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', ui-monospace, monospace;
     user-select: none;
   }
   .cb-layer { position: absolute; inset: 0; pointer-events: none; }
@@ -131,6 +132,14 @@
     pointer-events: none;
   }
   .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .token-name-2line {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.12;
+    word-break: keep-all;
+  }
 
   #codexBookImg {
     position: absolute;
@@ -434,7 +443,7 @@
         <div class="lg:col-span-5 space-y-2">
           <!-- 인스펙터 & 조작 버튼 -->
           <div class="px-panel p-2 space-y-2">
-            <div id="inspectorBox" class="h-[88px] overflow-y-auto flex items-center gap-2 bg-[#f5ecda] border border-[#8c7350] p-1.5"></div>
+            <div id="inspectorBox" class="h-[108px] overflow-y-auto flex items-start gap-2 bg-[#f5ecda] border border-[#8c7350] p-1.5"></div>
             <div class="grid grid-cols-3 gap-1.5">
               <button id="rotateBtn" type="button" disabled class="px-btn py-1 text-[11px]">🔄회전(R)</button>
               <button id="forgeWeaponBtn" type="button" disabled class="px-btn px-btn-gold py-1 text-[11px]">🔨연마</button>
