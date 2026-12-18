@@ -573,13 +573,13 @@ export const VFX_SPRITES = createVfxSprites();
 // 커스텀 개별 도트 이미지를 ./assets/sprites/{key}.png 에 추가한 경우, 아래 목록에 키를 등록하세요.
 // 방금 분할기로 쪼갠 42종 + 직접 만드신 동료 모험가/기사 스프라이트 키가 등록되어 있습니다!
 export const CUSTOM_SPRITE_MANIFEST = new Set([
-  // 아군 플레이어블 & 동료 (13종)
+  // 아군 플레이어블 & 동료 (11종 · s_adventurer / s_knight 는 파일 추가 시 주석 해제)
   'adventurer_idle', 'knight', 'ranger',
-  's_adventurer', 's_knight',
+  // 's_adventurer', 's_knight',
   's_apprentice_mage', 's_cleric', 's_gunslinger',
   's_grand_archer', 's_necromancer', 's_assassin', 's_paladin', 's_berserker',
-  // 기본 & 바이옴 몬스터 (19종)
-  'slime_1', 'slime_2', 'bat_open', 'bat_closed', 'boar_1',
+  // 기본 & 바이옴 몬스터 (18종 · slime_2 는 파일 추가 시 주석 해제)
+  'slime_1', /* 'slime_2', */ 'bat_open', 'bat_closed', 'boar_1',
   'skeleton_1', 'skeleton_2', 'skeleton_lich',
   'goblin_1', 'goblin_2', 'goblin_archer', 'goblin_shaman',
   'gold_goblin', 'scorpion', 'mummy', 'fire_bat', 'lava_golem', 'abyss_eye', 'dark_knight',
@@ -588,55 +588,35 @@ export const CUSTOM_SPRITE_MANIFEST = new Set([
   'elite_bat', 'elite_mummy', 'elite_golem', 'elite_demon',
   // 4대 바이옴 보스 (4종)
   'boss_slime', 'boss_anubis', 'boss_ifrit', 'boss_mage',
-  // 4대 바이옴 바닥 타일 (4종)
-  'tile_grass', 'tile_desert', 'tile_volcano', 'tile_abyss',
-  // 환경 구조물 16종 (각 바이옴 4종)
-  'prop_grass_bush', 'prop_grass_sign', 'prop_grass_stump', 'prop_grass_flowers',
-  'prop_desert_cactus', 'prop_desert_pillar', 'prop_desert_pot', 'prop_desert_tumbleweed',
-  'prop_volcano_rock', 'prop_volcano_brazier', 'prop_volcano_magma', 'prop_volcano_bones',
-  'prop_abyss_obelisk', 'prop_abyss_skulls', 'prop_abyss_candelabra', 'prop_abyss_rune',
-  // 고대 성소(제단) & 전투 드랍 (4종)
-  'drop_shrine', 'drop_coin', 'drop_meat', 'drop_chest'
+  // --- 아직 폴더에 미배치된 항목 (PNG 추가 후 주석 해제) ---
+  // 'tile_grass', 'tile_desert', 'tile_volcano', 'tile_abyss',
+  // 'prop_grass_bush', 'prop_grass_sign', 'prop_grass_stump', 'prop_grass_flowers',
+  // 'prop_desert_cactus', 'prop_desert_pillar', 'prop_desert_pot', 'prop_desert_tumbleweed',
+  // 'prop_volcano_rock', 'prop_volcano_brazier', 'prop_volcano_magma', 'prop_volcano_bones',
+  // 'prop_abyss_obelisk', 'prop_abyss_skulls', 'prop_abyss_candelabra', 'prop_abyss_rune',
+  'drop_shrine', 'drop_coin', 'drop_meat', 'drop_chest',
+  // 신규 커스텀 무기 (27종)
+  'iron_sword', 'w_apprentice_staff', 'w_battle_axe', 'w_boomerang', 'w_fire_staff',
+  'w_excalibur', 'w_cat_bell', 'w_ice_staff', 'w_pebble', 'w_dragon_gsword',
+  'w_flint_pistol', 'w_shuriken', 'w_frostmourne', 'w_frost_sword', 'w_hand_axe',
+  'w_flame_gsword', 'w_scimitar', 'w_slingshot', 'w_viper_dagger', 'w_void_scythe',
+  'w_phoenix_bow', 'w_blood_kiss', 'w_wood_bow', 'w_arcana_ring', 'w_peacemaker',
+  'w_raikiri', 'w_wood_club',
+  // 신규 커스텀 석판 · 유물 · 재료 (62종)
+  'r_americano', 'r_ancient_arrow', 'r_angel_feather', 'r_anvil', 'r_bean',
+  'r_blackhole', 'r_breakfast', 'r_broken_compass', 'r_chalice', 'r_chicken',
+  'r_clover', 'r_coin', 'r_contract_kill', 'r_death_sentence', 'r_diamond',
+  'r_dice', 'r_egg', 'r_elem_prism', 'r_fire_essence', 'r_fried_egg',
+  'r_gambler_coin', 'r_greed_king', 'r_guild_master', 'r_horseshoe', 'r_ice_essence',
+  'r_iron_helm', 'r_iron_shield', 'r_leather_boot', 'r_life_seed', 'r_magnet',
+  'r_mana_battery', 'r_mana_thread', 'r_master_key', 'r_merc_contract', 'r_mirror_shield',
+  'r_paper_pen', 'r_pickaxe', 'r_piggy_bank', 'r_powder_keg', 'r_quiver',
+  'r_reaper_touch', 'r_rune_slab', 'r_scope', 'r_stimulant', 'r_venom_vial',
+  'r_whetstone', 'r_wing_boots', 'r_wood_shield', 'r_yggdrasil', 'r_apple',
+  'r_archer_mark', 'r_chili', 'r_approved', 'r_decree', 'r_buldak',
+  'r_blood_contract', 'r_fafnir_scale', 'r_copier', 'r_loaded_dice', 'r_fat_piggy',
+  'r_vending_fish', 'r_rps'
 ]);
-
-// Phase 3: 커스텀 스프라이트 시트 매니페스트
-// 시트 이미지 파일을 ./assets/sprites/ 폴더에 배치한 뒤 enabled: true로 켜면 자동으로 격자 분할·여백 트림 후 등록됩니다.
-export const SHEET_MANIFEST = [
-  {
-    enabled: false,
-    src: './assets/sprites/sheet_allies.png',
-    cols: 4,
-    rows: 4,
-    keys: [
-      'adventurer_idle', 'knight', 'ranger', 's_adventurer',
-      's_knight', 's_grand_archer', 's_apprentice_mage', 's_archmage',
-      's_necromancer', 's_rogue', 's_assassin', 's_cleric',
-      's_paladin', 's_berserker', 's_gunslinger', 's_phoenix'
-    ]
-  },
-  {
-    enabled: false,
-    src: './assets/sprites/sheet_enemies.png',
-    cols: 4,
-    rows: 4,
-    keys: [
-      'slime_1', 'slime_2', 'slime_3', 'bat_open',
-      'bat_closed', 'boar_1', 'boar_2', 'skeleton_1',
-      'skeleton_2', 'goblin_1', 'goblin_2', 'boss_mage'
-    ]
-  },
-  {
-    enabled: false,
-    src: './assets/sprites/sheet_creative_items.png',
-    cols: 4,
-    rows: 3,
-    keys: [
-      'w_peacemaker', 'w_blood_kiss', 'w_raikiri', 'w_arcana_ring',
-      'r_fat_piggy', 'r_approved', 'r_broken_compass', 'r_buldak',
-      'r_americano', 'r_yggdrasil', 'r_fafnir_scale', 'r_copier'
-    ]
-  }
-];
 
 class SpriteManager {
   constructor() {
@@ -647,47 +627,13 @@ class SpriteManager {
     this.failedCustom = new Set();
     this.onCustomLoad = null;
 
+    // 내장 16x16 도트 기본 캐시 생성
     Object.entries(RAW_CHAR_ART).forEach(([k, grid]) => {
       this.cache.set(k, renderGridToCanvas(grid, CHAR_PAL, 16, 16));
     });
-    Object.keys(VFX_SPRITES).forEach(vk => this.tryLoadCustom(`vfx_${vk}`));
-    // 등록된 커스텀 PNG 전체를 시작 시 선로딩하여 전투 중 구버전 도트 깜빡임 방지
+
+    // 매니페스트 등록 커스텀 PNG 선로딩
     this.preloadKeys([...CUSTOM_SPRITE_MANIFEST]);
-    SHEET_MANIFEST.forEach(cfg => {
-      if (cfg.enabled) this.loadSpriteSheet(cfg);
-    });
-  }
-
-  // 격자형 스프라이트 시트 PNG를 자동 슬라이싱하여 각 키에 캐싱
-  loadSpriteSheet(cfg) {
-    if (!cfg || !cfg.src || !cfg.cols || !cfg.rows || !Array.isArray(cfg.keys)) return;
-    const img = new Image();
-    img.onload = () => {
-      const iw = img.naturalWidth || img.width;
-      const ih = img.naturalHeight || img.height;
-      const cellW = Math.floor(iw / cfg.cols);
-      const cellH = Math.floor(ih / cfg.rows);
-      if (cellW <= 0 || cellH <= 0) return;
-
-      cfg.keys.forEach((key, idx) => {
-        if (!key) return;
-        const col = idx % cfg.cols;
-        const row = Math.floor(idx / cfg.cols);
-        if (row >= cfg.rows) return;
-        const cellCanvas = document.createElement('canvas');
-        cellCanvas.width = cellW;
-        cellCanvas.height = cellH;
-        const ctx = cellCanvas.getContext('2d');
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, col * cellW, row * cellH, cellW, cellH, 0, 0, cellW, cellH);
-        const trimmed = trimTransparentCanvas(cellCanvas);
-        trimmed._isCustom = true;
-        this.cache.set(key, trimmed);
-      });
-      this.rotatedCache.clear();
-      if (typeof this.onCustomLoad === 'function') this.onCustomLoad(cfg.src);
-    };
-    img.src = cfg.src;
   }
 
   preloadKeys(keys) {
