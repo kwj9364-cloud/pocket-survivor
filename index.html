@@ -292,15 +292,15 @@
   }
   .cb-desc-scroll::-webkit-scrollbar { width: 5px; }
   .cb-desc-scroll::-webkit-scrollbar-thumb { background: #7c5229; }
+
+  @keyframes px-flash {
+    0%   { opacity: 0.9; }
+    100% { opacity: 0; }
+  }
+  .px-flash { animation: px-flash 0.42s ease-out forwards; }
 </style>
 </head>
-<body class="bg-[#181310] text-[#2a1f18] min-h-screen select-none overflow-x-hidden">
-
-  <!-- 글로벌 토스트 / 골드 플래시 / 호버 툴팁 / 드래그 고스트 -->
-  <div id="globalToast" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[80] bg-[#1b120c]/95 text-[#fde047] border-2 border-[#d97706] px-3 py-1.5 text-xs font-bold shadow-lg pointer-events-none"></div>
-  <div id="goldFlashOverlay" class="hidden fixed inset-0 z-[75] pointer-events-none bg-amber-300/25"></div>
-  <div id="dragPreviewTooltip" class="hidden fixed z-[70] max-w-[220px] bg-[#1a1310]/95 text-[#f5ecda] border-2 border-[#a89476] p-1.5 text-[10px] shadow-xl pointer-events-none"></div>
-  <div id="dragGhost" class="hidden fixed z-[65] pointer-events-none -translate-x-1/2 -translate-y-1/2"></div>
+<body class="bg-[#181310] text-[#f5ecda] min-h-screen select-none overflow-x-hidden">
 
   <!-- ===================================================================== -->
   <!-- SCREEN 1: 타이틀 & 캐릭터 선택 화면 -->
@@ -308,10 +308,10 @@
   <section id="screenTitle" class="min-h-screen flex items-center justify-center p-3">
     <div class="px-panel w-full max-w-2xl p-4 sm:p-5 space-y-4">
       <div class="text-center space-y-1">
-        <div class="inline-block px-2 py-0.5 bg-[#7a4b1e] text-[#fef3c7] border border-black text-[10px] font-bold">v10.2 · 9대 시너지 · 145종 도감</div>
+        <div class="inline-block px-2 py-0.5 bg-[#7a4b1e] text-[#fef3c7] border border-black text-[10px] font-bold">v10.2 · 9대 시너지 · 164종 도감</div>
         <h1 class="text-2xl sm:text-3xl font-bold text-[#3a2312] tracking-tight">🎒 포켓 서바이버</h1>
         <p class="text-xs text-[#594636]">자유 배치 진형판 · 자석 석판 공명 · 20웨이브 뱀서라이크 로그라이트</p>
-        <div id="titleArchiveText" class="text-[11px] font-bold text-[#7a4b1e] pt-1">최고 0W · 처치 0 · 클리어 0회 · 도감 0/145</div>
+        <div id="titleArchiveText" class="text-[11px] font-bold text-[#7a4b1e] pt-1">최고 0W · 처치 0 · 클리어 0회 · 도감 0/164</div>
       </div>
 
       <div id="charSelectGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
@@ -521,7 +521,7 @@
   <div id="recipeModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
     <div class="px-panel w-full max-w-3xl max-h-[88vh] flex flex-col p-3 gap-2">
       <div class="flex items-center justify-between border-b border-[#8c7350] pb-1.5">
-        <h2 class="text-sm font-bold text-[#3a2312]">📜 전체 진화 조합표 (90종)</h2>
+        <h2 id="recipeModalTitle" class="text-sm font-bold text-[#3a2312]">📜 전체 진화 조합표 (108종)</h2>
         <button id="closeRecipeBtn" type="button" class="px-btn px-btn-red px-2.5 py-0.5 text-xs">✕ 닫기</button>
       </div>
       <div id="recipeBody" class="grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-y-auto pr-1"></div>
