@@ -1,3 +1,7 @@
+// ============================================================================
+// js/sprites.js - 커스텀 PNG 로더 · 폴백 도트 · 외곽선 · 실루엣 캐싱 엔진 (최신)
+// ============================================================================
+
 // 개별 PNG가 아직 없는 전직/동료·변종 몬스터용 폴백 별칭 (본인 PNG가 로드되면 자동으로 본인 이미지 우선 사용)
 const SPRITE_FALLBACK_ALIAS = {
   s_adventurer: 'adventurer_idle',
@@ -570,38 +574,45 @@ function createVfxSprites() {
 
 export const VFX_SPRITES = createVfxSprites();
 
-// 커스텀 개별 도트 이미지를 ./assets/sprites/{key}.png 에 추가한 경우, 아래 목록에 키를 등록하세요.
-// 방금 분할기로 쪼갠 42종 + 직접 만드신 동료 모험가/기사 스프라이트 키가 등록되어 있습니다!
+// 커스텀 개별 도트 이미지 목록 (./assets/sprites/{key}.png)
 export const CUSTOM_SPRITE_MANIFEST = new Set([
-  // 아군 플레이어블 & 동료 (11종 · s_adventurer / s_knight 는 파일 추가 시 주석 해제)
+  // 아군 플레이어블 & 동료 (s_adventurer / s_knight 는 파일 추가 시 주석 해제)
   'adventurer_idle', 'knight', 'ranger',
   // 's_adventurer', 's_knight',
   's_apprentice_mage', 's_cleric', 's_gunslinger',
   's_grand_archer', 's_necromancer', 's_assassin', 's_paladin', 's_berserker',
-  // 기본 & 바이옴 몬스터 (18종 · slime_2 는 파일 추가 시 주석 해제)
+
+  // 기본 & 바이옴 몬스터 (slime_2 는 파일 추가 시 주석 해제)
   'slime_1', /* 'slime_2', */ 'bat_open', 'bat_closed', 'boar_1',
   'skeleton_1', 'skeleton_2', 'skeleton_lich',
   'goblin_1', 'goblin_2', 'goblin_archer', 'goblin_shaman',
   'gold_goblin', 'scorpion', 'mummy', 'fire_bat', 'lava_golem', 'abyss_eye', 'dark_knight',
+
   // 엘리트 8종
   'elite_slime', 'elite_goblin', 'elite_skeleton', 'elite_boar',
   'elite_bat', 'elite_mummy', 'elite_golem', 'elite_demon',
+
   // 4대 바이옴 보스 (4종)
   'boss_slime', 'boss_anubis', 'boss_ifrit', 'boss_mage',
+
   // --- 아직 폴더에 미배치된 항목 (PNG 추가 후 주석 해제) ---
   // 'tile_grass', 'tile_desert', 'tile_volcano', 'tile_abyss',
   // 'prop_grass_bush', 'prop_grass_sign', 'prop_grass_stump', 'prop_grass_flowers',
   // 'prop_desert_cactus', 'prop_desert_pillar', 'prop_desert_pot', 'prop_desert_tumbleweed',
   // 'prop_volcano_rock', 'prop_volcano_brazier', 'prop_volcano_magma', 'prop_volcano_bones',
   // 'prop_abyss_obelisk', 'prop_abyss_skulls', 'prop_abyss_candelabra', 'prop_abyss_rune',
+
+  // 제단 & 드랍 (4종)
   'drop_shrine', 'drop_coin', 'drop_meat', 'drop_chest',
-  // 신규 커스텀 무기 (27종)
-  'iron_sword', 'w_apprentice_staff', 'w_battle_axe', 'w_boomerang', 'w_fire_staff',
-  'w_excalibur', 'w_cat_bell', 'w_ice_staff', 'w_pebble', 'w_dragon_gsword',
-  'w_flint_pistol', 'w_shuriken', 'w_frostmourne', 'w_frost_sword', 'w_hand_axe',
-  'w_flame_gsword', 'w_scimitar', 'w_slingshot', 'w_viper_dagger', 'w_void_scythe',
-  'w_phoenix_bow', 'w_blood_kiss', 'w_wood_bow', 'w_arcana_ring', 'w_peacemaker',
-  'w_raikiri', 'w_wood_club',
+
+  // 신규 커스텀 무기 (28종 · greatbow 포함)
+  'greatbow', 'iron_sword', 'w_apprentice_staff', 'w_battle_axe', 'w_boomerang',
+  'w_fire_staff', 'w_excalibur', 'w_cat_bell', 'w_ice_staff', 'w_pebble',
+  'w_dragon_gsword', 'w_flint_pistol', 'w_shuriken', 'w_frostmourne', 'w_frost_sword',
+  'w_hand_axe', 'w_flame_gsword', 'w_scimitar', 'w_slingshot', 'w_viper_dagger',
+  'w_void_scythe', 'w_phoenix_bow', 'w_blood_kiss', 'w_wood_bow', 'w_arcana_ring',
+  'w_peacemaker', 'w_raikiri', 'w_wood_club',
+
   // 신규 커스텀 석판 · 유물 · 재료 (62종)
   'r_americano', 'r_ancient_arrow', 'r_angel_feather', 'r_anvil', 'r_bean',
   'r_blackhole', 'r_breakfast', 'r_broken_compass', 'r_chalice', 'r_chicken',
