@@ -229,9 +229,22 @@
   .cb-slot.tier-unique    { border-color: #7e22ce; }
   .cb-slot.tier-legendary { border-color: #d97706; }
   .cb-slot.tier-mythic    { border-color: #e11d48; }
+  .cb-slot.mon-normal     { border-color: #78716c; }
+  .cb-slot.mon-elite      { border-color: #7e22ce; }
+  .cb-slot.mon-boss       { border-color: #dc2626; }
   .cb-slot.undiscovered   { background: rgba(74, 58, 46, 0.42); border-color: #46372c; }
   .cb-slot.selected       { z-index: 6 !important; background: rgba(255, 248, 214, 0.98); }
   .cb-slot canvas         { width: 34px; height: 34px; image-rendering: pixelated; }
+  .cb-master-star {
+    position: absolute;
+    top: -1px;
+    right: 1px;
+    font-size: 10px;
+    line-height: 1;
+    color: #f59e0b;
+    text-shadow: 0 1px 0 #1b120c;
+    pointer-events: none;
+  }
 
   /* 4조각 모서리 커서 (0.33초마다 들썩) */
   .cb-cursor {
@@ -317,7 +330,7 @@
   <section id="screenTitle" class="min-h-screen flex items-center justify-center p-3">
     <div class="px-panel w-full max-w-2xl p-4 sm:p-5 space-y-4">
       <div class="text-center space-y-1">
-        <div class="inline-block px-2 py-0.5 bg-[#7a4b1e] text-[#fef3c7] border border-black text-[10px] font-bold">v10.2 · 9대 시너지 · 164종 도감</div>
+        <div class="inline-block px-2 py-0.5 bg-[#7a4b1e] text-[#fef3c7] border border-black text-[10px] font-bold">v10.3 · 12대 시너지 · 164종 도감</div>
         <h1 class="text-2xl sm:text-3xl font-bold text-[#3a2312] tracking-tight">🎒 포켓 서바이버</h1>
         <p class="text-xs text-[#594636]">자유 배치 진형판 · 자석 석판 공명 · 20웨이브 뱀서라이크 로그라이트</p>
         <div id="titleArchiveText" class="text-[11px] font-bold text-[#7a4b1e] pt-1">최고 0W · 처치 0 · 클리어 0회 · 도감 0/164</div>
@@ -466,7 +479,7 @@
           <!-- 시너지 / DPS 통계 서랍 -->
           <div class="px-panel p-2 space-y-1.5">
             <div class="flex items-center gap-1.5">
-              <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2.5 py-0.5 text-[10px]">🎯 9대 시너지</button>
+              <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2.5 py-0.5 text-[10px]">🎯 12대 시너지</button>
               <button type="button" data-ptab="dps" class="ptab-btn px-btn px-2.5 py-0.5 text-[10px]">📊 직전 피해량</button>
             </div>
             <div id="drawerSyn" class="min-h-[62px] space-y-1.5">
@@ -555,7 +568,7 @@
           <button type="button" class="cb-bookmark active" data-tab="0">무기</button>
           <button type="button" class="cb-bookmark" data-tab="1">석판</button>
           <button type="button" class="cb-bookmark" data-tab="2">유물</button>
-          <button type="button" class="cb-bookmark" data-tab="3">괴물</button>
+          <button type="button" class="cb-bookmark" data-tab="3">몬스터</button>
         </div>
       </div>
 
@@ -615,12 +628,19 @@
       <!-- L13: 상단 닫기 & 발견 필터 토글 -->
       <div class="cb-layer cb-l13">
         <div class="cb-interactive absolute right-[84px] top-[34px] flex items-center gap-1">
+          <button id="codexElemGuideBtn" type="button" class="px-btn px-2 py-0.5 text-[10px]">🔥원소</button>
           <button id="codexOnlyFoundBtn" type="button" class="px-btn px-2 py-0.5 text-[10px]">전체 보기</button>
           <button id="closeCodexBtn" type="button" class="px-btn px-btn-red px-2 py-0.5 text-[10px]">✕ 닫기</button>
         </div>
       </div>
     </div>
   </div>
+
+  <!-- 글로벌 토스트 · 골드 플래시 · 드래그 고스트 · 호버 툴팁 -->
+  <div id="globalToast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] bg-[#2a1f18] text-[#fde047] border-2 border-[#f59e0b] px-3.5 py-1.5 text-xs font-bold shadow-xl pointer-events-none whitespace-nowrap"></div>
+  <div id="goldFlashOverlay" class="hidden fixed inset-0 z-[65] bg-amber-300/45 pointer-events-none"></div>
+  <div id="dragGhost" class="hidden fixed z-[60] -translate-x-1/2 -translate-y-1/2 pointer-events-none"></div>
+  <div id="dragPreviewTooltip" class="hidden fixed z-[65] max-w-[225px] bg-[#1e1612]/95 text-[#f5ecda] border-2 border-[#d97706] p-1.5 text-[10px] shadow-xl pointer-events-none"></div>
 
 <script type="module" src="./js/main.js"></script>
 </body>
