@@ -44,7 +44,7 @@ export const state = {
   totalRunDmgMap: new Map(),
   stats: {},
   player: { x:384, y:235, vx:0, vy:0, hp:105, maxHp:105, spd:106, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false },
-  saveData: { archive: { bestWave:0, totalKills:0, clears:0, discovered:[], usedCounts:{} }, checkpoint: null }
+  saveData: { archive: { bestWave:0, totalKills:0, clears:0, discovered:[], itemStage:{}, usedCounts:{} }, checkpoint: null }
 };
 
 let hooks = {
@@ -166,15 +166,25 @@ export function getOwnedMythicInfo() {
 
 export const getOwnedMythicCount = () => getOwnedMythicInfo().total;
 
-export function recordDiscovery(id, isUsed = false) {
+// 도감 2단계 해금: stage 1 = 구매/획득 발견, stage 2 = 직접 조합/합성 마스터(★)
+export function recordDiscovery(id, isUsed = false, stage = 1) {
   if (!id || !ITEMS_BY_ID[id]) return;
   const arc = state.saveData.archive;
+  if (!arc.itemStage) arc.itemStage = {};
   if (!arc.discovered.includes(id)) arc.discovered.push(id);
+  const prev = arc.itemStage[id] || 0;
+  if (stage > prev) arc.itemStage[id] = stage;
   if (isUsed) arc.usedCounts[id] = (arc.usedCounts[id] || 0) + 1;
 }
 
-export function makeItem(id, star = 1, xPct = 50, yPct = 50, rot = 0, evoTier = 0, forgeLv = 0, savedGold = 0) {
-  recordDiscovery(id, true);
+export function getCodexItemStage(id) {
+  const arc = state.saveData.archive;
+  if (arc.itemStage && arc.itemStage[id]) return arc.itemStage[id];
+  return arc.discovered.includes(id) ? 1 : 0;
+}
+
+export function makeItem(id, star = 1, xPct = 50, yPct = 50, rot = 0, evoTier = 0, forgeLv = 0, savedGold = 0, codexStage = 1) {
+  recordDiscovery(id, true, codexStage);
   return { uid: state.nextUid++, id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct };
 }
 
@@ -274,11 +284,15 @@ export function loadSaveData() {
     if (raw) {
       const p = JSON.parse(raw);
       if (p.archive) {
+        const discovered = Array.isArray(p.archive.discovered) ? p.archive.discovered.filter(id => ITEMS_BY_ID[id]) : [];
+        const itemStage = (p.archive.itemStage && typeof p.archive.itemStage === 'object') ? { ...p.archive.itemStage } : {};
+        discovered.forEach(id => { if (!itemStage[id]) itemStage[id] = 1; });
         state.saveData.archive = {
           bestWave: p.archive.bestWave || 0,
           totalKills: p.archive.totalKills || 0,
           clears: p.archive.clears || 0,
-          discovered: Array.isArray(p.archive.discovered) ? p.archive.discovered.filter(id => ITEMS_BY_ID[id]) : [],
+          discovered,
+          itemStage,
           usedCounts: p.archive.usedCounts || {}
         };
       }
@@ -314,8 +328,17 @@ export function processWaveEndEconomyAndProducers() {
   const producedNames = [];
   let piggyInterestTotal = 0;
   let gamblerGold = 0;
+  let merchantInterest = 0;
   const fixedWaveGold = state.stats.waveGold || 0;
   if (fixedWaveGold > 0) state.gold += fixedWaveGold;
+
+  // 상인 4시너지: 보유 골드 10% 추가 이자
+  if (state.stats.merchantInterest > 0 && state.gold > 0) {
+    merchantInterest = Math.max(1, Math.round(state.gold * state.stats.merchantInterest));
+    state.gold += merchantInterest;
+  }
+
+  const extraProdChance = state.stats.extraProdChance || 0;
 
   state.bagItems.forEach(it => {
     const def = ITEMS_BY_ID[it.id];
@@ -326,6 +349,40 @@ export function processWaveEndEconomyAndProducers() {
       it.savedGold = (it.savedGold || 0) + interest;
       piggyInterestTotal += interest;
     }
+
+    if (def.gimmick === 'gambler_coin') {
+      if (Math.random() < 0.5) {
+        state.gold += 6;
+        gamblerGold += 6;
+      }
+    }
+
+    if (Array.isArray(def.produces) && def.produces.length) {
+      const bonusCount = (extraProdChance > 0 && Math.random() < extraProdChance) ? 1 : 0;
+      const count = (def.prodCount || 1) + bonusCount;
+      for (let c = 0; c < count; c++) {
+        if (state.storageItems.length >= 36) break;
+        let pickId = def.produces[Math.floor(Math.random() * def.produces.length)];
+        if (Array.isArray(def.prodWeights) && def.prodWeights.length === def.produces.length) {
+          const sum = def.prodWeights.reduce((a, b) => a + b, 0);
+          let r = Math.random() * sum;
+          for (let i = 0; i < def.produces.length; i++) {
+            r -= def.prodWeights[i];
+            if (r <= 0) { pickId = def.produces[i]; break; }
+          }
+        }
+        const pDef = ITEMS_BY_ID[pickId];
+        if (pDef) {
+          const spot = findFreeBoardSpot('storage', pickId, 0);
+          state.storageItems.push(makeItem(pickId, 1, spot.xPct, spot.yPct, 0));
+          producedNames.push(pDef.name);
+        }
+      }
+    }
+  });
+
+  return { producedNames, piggyInterestTotal, gamblerGold, fixedWaveGold, merchantInterest };
+}
 
     if (def.gimmick === 'gambler_coin') {
       if (Math.random() < 0.5) {
@@ -393,6 +450,7 @@ export function recalcStats(keepHpRatio = true) {
     rngPct: 0, aoePct: 0, elemDmgPct: 0, spdPct: 0, projSpdPct: 0, buffDur: 0,
     bonusProj: 0, pierce: 0, knockback: 1.0,
     allyDmgPct: 0, allyCdrPct: 0, allyCrit: 0.12, allyVamp: 0,
+    prodSellBonus: 0, extraProdChance: 0, foodStartHaste: false, merchantInterest: 0,
     gimmicks: new Set(),
     synCounts: {}, synLevels: {}, slotBuffs: new Map(), buffLinks: [], relicLinkCounts: new Map()
   };
@@ -468,6 +526,12 @@ export function recalcStats(keepHpRatio = true) {
   if (st.synLevels['공학자'] >= 2) { st.cdrPct += 0.15; }
   if (st.synLevels['용병'] >= 1)   { st.allyDmgPct += 0.20; st.allyCdrPct += 0.15; }
   if (st.synLevels['용병'] >= 2)   { st.allyDmgPct += 0.25; st.allyCrit += 0.15; }
+  if (st.synLevels['생산'] >= 1)   { st.prodSellBonus += 0.25; st.maxHp += 20; }
+  if (st.synLevels['생산'] >= 2)   { st.prodSellBonus += 0.25; st.extraProdChance += 0.35; }
+  if (st.synLevels['음식'] >= 1)   { st.maxHp += 25; st.waveHeal += 10; }
+  if (st.synLevels['음식'] >= 2)   { st.maxHp += 30; st.waveHeal += 10; st.foodStartHaste = true; }
+  if (st.synLevels['상인'] >= 1)   { st.goldBonus += 0.15; st.rerollDisc += 1; }
+  if (st.synLevels['상인'] >= 2)   { st.goldBonus += 0.15; st.merchantInterest = 0.10; }
 
   const links = getRelicBuffLinks();
   st.buffLinks = links;
@@ -599,7 +663,6 @@ export function rollShop(isFree = false) {
     if (forceRare) state.shopPity = 0;
     const picked = pickShopPoolItem(forceRare, i);
     if (picked.tier !== 'common') state.shopPity = 0;
-    recordDiscovery(picked.id, false);
     const baseCost = picked.type === 'weapon' ? TIERS[picked.tier].wCost : TIERS[picked.tier].rCost;
     nextShop.push({ id: picked.id, cost: baseCost, sold: false, locked: false, slotCat: i < 3 ? 'weapon' : (i < 5 ? 'slab' : 'special') });
   }
@@ -677,8 +740,9 @@ export function executeMerge(sourceItem, targetItem) {
   targetItem.star += 1;
   targetItem.evoTier = Math.max(targetItem.evoTier || 0, sourceItem?.evoTier || 0);
   targetItem.forgeLv = Math.max(targetItem.forgeLv || 0, sourceItem?.forgeLv || 0);
+  recordDiscovery(targetItem.id, true, 2);
   hooks.sfx.merge();
-  hooks.triggerGoldFlash(`⭐ ${def.name} ★${targetItem.star} 등급업!`);
+  hooks.triggerGoldFlash(`⭐ ${def.name} ★${targetItem.star} 등급업! (도감 ★2단계 마스터)`);
 }
 
 function consumeOwnedEntry(entry) {
@@ -703,7 +767,7 @@ export function executeEvolutionOnBoard(targetBoardKind, targetItem, evo, source
 
   const star = evo.inheritedStar || 1;
   const evoTier = evo.evoTier || 1;
-  const created = makeItem(resolved.id, star, oldX, oldY, oldRot, evoTier, resDef.type === 'weapon' ? inheritedForge : 0);
+  const created = makeItem(resolved.id, star, oldX, oldY, oldRot, evoTier, resDef.type === 'weapon' ? inheritedForge : 0, 0, 2);
 
   if (targetBoardKind === 'bag' && getUsedPop() + getIncomingPopCost(resDef) <= state.maxPop) {
     state.bagItems.push(created);
@@ -741,12 +805,12 @@ export function craftRecipeFromModal(recipeIdx) {
   const fLv = resDef.type === 'weapon' ? inheritedForge : 0;
   if (getUsedPop() + getIncomingPopCost(resDef) <= state.maxPop) {
     const pos = anchor || findFreeBoardSpot('bag', resolved.id, 0);
-    const created = makeItem(resolved.id, match.inheritedStar, pos.xPct, pos.yPct, pos.rot || 0, match.evoTier, fLv);
+    const created = makeItem(resolved.id, match.inheritedStar, pos.xPct, pos.yPct, pos.rot || 0, match.evoTier, fLv, 0, 2);
     state.bagItems.push(created);
     state.selection = { kind:'bag', uid:created.uid };
   } else {
     const pos = findFreeBoardSpot('storage', resolved.id, 0);
-    const created = makeItem(resolved.id, match.inheritedStar, pos.xPct, pos.yPct, 0, match.evoTier, fLv);
+    const created = makeItem(resolved.id, match.inheritedStar, pos.xPct, pos.yPct, 0, match.evoTier, fLv, 0, 2);
     state.storageItems.push(created);
     state.selection = { kind:'storage', uid:created.uid };
   }

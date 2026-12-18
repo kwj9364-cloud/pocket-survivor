@@ -13,20 +13,20 @@ export const MAX_MYTHIC_ALLIES = Infinity;  // 소환 동료·성물 보유 상�
 export const CD_SCALE = 1.4;
 export const SAVE_KEY = 'pocket_survivor_save_v1';
 
-// 라운드당 1회 구매 가능한 인구수 증설 비용
-export function calcPopUpgradeCost(wave) {
-  return 16 + wave * 4;
-}
-
-// 자유 배치 보드에서 아이템 형태별 실제 실루엣 픽셀 크기
-export const FREE_SHAPE_DIMS = {
-  '1x1': { w: 40, h: 40 },
-  '1x2': { w: 34, h: 64 },
-  '1x3': { w: 32, h: 86 },
-  '1x4': { w: 30, h: 104 },
-  'L':   { w: 62, h: 66 },
-  '2x2': { w: 60, h: 60 },
-  '2x3': { w: 56, h: 82 }
+// v10.3 확정 12대 시너지 (9대 전투 직업 + 3대 생활·경제 시너지)
+export const SYNERGIES = {
+  '전사':   { icon:'🛡️', bonus:['최대체력 +30 · 방어 +2 · 공 +12%', '최대체력 +70 · 방어 +5 · [기믹] 피격 시 25% 반격 충격파'] },
+  '광전사': { icon:'🪓', bonus:['공 +15% · 흡혈 +5%', '공 +35% · 흡혈 +10% · [기믹] 잃은 체력 1%당 공 +0.6%'] },
+  '궁수':   { icon:'🏹', bonus:['사거리 +15% · 관통 +1', '사거리 +30% · 관통 +2 · [기믹] 관통할 때마다 피해 +20%'] },
+  '투척':   { icon:'🎯', bonus:['공속 +15% · 탄속 +20%', '공속 +30% · [기믹] 4회 발사마다 전방위 부채꼴 일제 투척'] },
+  '총잡이': { icon:'🔫', bonus:['공속 +15% · 투사체 +1', '공속 +30% · 투사체 +1 · [기믹] 5번째 사격마다 200% 관통탄'] },
+  '마법사': { icon:'🪄', bonus:['범위 +20% · 속성공 +18%', '범위 +40% · 속성공 +40% · [기믹] 적중 시 20% 마력 연쇄 폭발'] },
+  '암살자': { icon:'🗡️', bonus:['치명 +15% · 이속 +12%', '치명 +30% · 치명피해 +50% · [기믹] 치명타 시 25% 쿨 초기화'] },
+  '공학자': { icon:'⚙️', bonus:['공속 +15% · 폭발범위 +15%', '공속 +30% · [기믹] 4회 발사마다 소형 유도 미사일 발사'] },
+  '용병':   { icon:'🤝', bonus:['동료 공 +20% · 동료 공속 +15%', '동료 공 +45% · 치명 +15% · [기믹] 용병 처치 시 15% +1G & HP+1'] },
+  '생산':   { icon:'🌾', bonus:['산출물 판매가 +25% · 최대체력 +20', '산출물 판매가 +50% · [기믹] 매 웨이브 35% 확률로 산출물 +1 추가 생산'] },
+  '음식':   { icon:'🍱', bonus:['최대체력 +25 · 웨이브 회복 +10', '최대체력 +55 · 웨이브 회복 +20 · [기믹] 전투 시작 8초간 공속·이속 +20%'] },
+  '상인':   { icon:'💰', bonus:['전투 골드 +15% · 리롤 -1G', '전투 골드 +30% · 리롤 -1G · [기믹] 매 웨이브 보유 골드 10% 추가 이자'] }
 };
 
 export function getFreeItemDims(shapeKey, rot = 0) {
@@ -267,22 +267,22 @@ const RELIC_TUPLES = [
   ['r_ancient_arrow', '고대 화살촉',    'common', '투척',   'lr',    '↔', {},                            { dmgPct:0.12, pierce:1, onlyRanged:true }, '좌우 원거리/투척 무기 관통 +1, 공 +12%', { shopCat:'slab' }],
   ['r_rune_slab',     '룬 석판',        'common', '마법사', 'cross', '+', { elemDmgPct:0.12 },           { dmgPct:0.14 },            '원소공 +12% · 십자 방향 무기 공 +14%', { shopCat:'slab' }],
   ['r_mana_thread',   '마력의 실타래',  'common', '마법사', 'none',  '🧵', { elemDmgPct:0.10, cdrPct:0.05 }, null,                   '원소공 +10%, 공속 +5% · 현자의 돌/로브 재료', { shopCat:'slab' }],
-  ['r_gold_compass',  '황금 나침반',    'common', '공학자', 'none',  '🧭', { goldPct:0.15, spdPct:0.06 }, null,                      '전투 골드 +15%, 이속 +6%', { shopCat:'slab' }],
-  ['r_horseshoe',     '황금 편자',      'common', '용병',   'diag',  '✕', { luck:0.08, goldPct:0.10 },   { crit:0.08 },              '행운 +8%, 골드 +10% · 대각선 치명 +8%', { shopCat:'slab' }],
+  ['r_gold_compass',  '황금 나침반',    'common', '상인',   'none',  '🧭', { goldPct:0.15, spdPct:0.06 }, null,                      '전투 골드 +15%, 이속 +6%', { shopCat:'slab' }],
+  ['r_horseshoe',     '황금 편자',      'common', '상인',   'diag',  '✕', { luck:0.08, goldPct:0.10 },   { crit:0.08 },              '행운 +8%, 골드 +10% · 대각선 치명 +8%', { shopCat:'slab' }],
   ['r_leather_boot',  '가죽 장화',      'common', '암살자', 'ud',    '↕', { spdPct:0.12 },               { cdrPct:0.12 },            '이속 +12% · 상하 무기 공속 +12%', { shopCat:'slab' }],
 
   // === 희귀 석판 (11종 · 상점 4~5번 슬롯) ===
   ['r_iron_shield',   '철제방패',       'rare',   '전사',   'cross', '+', { maxHp:42, armor:2 },         { dmgPct:0.14, onlyMelee:true }, '최대 체력 +42, 방어 +2 · 십자 근접 공 +14%', { shopCat:'slab' }],
   ['r_powder_keg',    '화약통',         'rare',   '총잡이', 'lr',    '↔', { aoePct:0.15 },               { dmgPct:0.24 },            '범위 +15% · 좌우 무기 공격력 +24%', { shopCat:'slab' }],
   ['r_venom_vial',    '독병',           'rare',   '암살자', 'diag',  '✕', { crit:0.06 },                 { dmgPct:0.20, crit:0.08 }, '대각선 무기 공 +20%, 치명 +8%', { shopCat:'slab' }],
-  ['r_life_seed',     '생명의 근원',    'rare',   '용병',   'none',  '🌱', { maxHp:35, waveHeal:14 },    null,                       '최대 체력 +35, 웨이브 종료 회복 +14', { shopCat:'slab' }],
+  ['r_life_seed',     '생명의 근원',    'rare',   '생산',   'none',  '🌱', { maxHp:35, waveHeal:14 },    null,                       '최대 체력 +35, 웨이브 종료 회복 +14', { shopCat:'slab' }],
   ['r_chalice',       '성배',           'rare',   '전사',   'ud',    '↕', { waveHeal:12, vamp:0.03 },    { vamp:0.04 },              '웨이브 회복 +12, 흡혈 +3% · 상하 흡혈 +4%', { shopCat:'slab' }],
   ['r_wing_boots',    '날개 부츠',      'rare',   '궁수',   'rowR',  '→', { spdPct:0.18 },               { cdrPct:0.22 },            '이속 +18% · 오른쪽 무기 1개 공속 +22%', { shopCat:'slab' }],
   ['r_angel_feather', '천사의 깃털',    'rare',   '궁수',   'up',    '↑', { spdPct:0.12, crit:0.05 },    { cdrPct:0.18, onlyRanged:true }, '이속 +12%, 치명 +5% · 위쪽 원거리 무기 가속', { shopCat:'slab' }],
   ['r_scope',         '정밀 조준경',    'rare',   '총잡이', 'rowR',  '→', { rngPct:0.18, crit:0.08 },    { crit:0.14, onlyRanged:true }, '사거리 +18%, 치명 +8% · 오른쪽 원거리 치명 강화', { shopCat:'slab' }],
   ['r_mana_battery',  '마나 배터리',    'rare',   '공학자', 'ring8', '□', { cdrPct:0.06 },               { cdrPct:0.18 },            '주변 8방향 밀착 무기 공속 +18%', { shopCat:'slab' }],
   ['r_anvil',         '대장장이 모루',  'rare',   '광전사', 'ring8', '□', { armor:1 },                   { dmgPct:0.28, cdrPct:0.10 }, '주변 8방향 밀착 무기 공 +28%, 공속 +10%', { shopCat:'slab' }],
-  ['r_piggy_bank',    '돼지저금통',     'rare',   '용병',   'none',  '🐷', { goldPct:0.28, rerollDisc:1 }, null,                     '전투 골드 +28%, 리롤 비용 -1G', { shopCat:'slab' }],
+  ['r_piggy_bank',    '돼지저금통',     'rare',   '상인',   'none',  '🐷', { goldPct:0.28, rerollDisc:1 }, null,                     '전투 골드 +28%, 리롤 비용 -1G', { shopCat:'slab' }],
 
   // === 유니크 석판 (7종) ===
   ['r_vamp_fang',     '흡혈 송곳니',    'unique', '암살자', 'cross', '+', { vamp:0.05 },                 { dmgPct:0.22, vamp:0.05 }, '흡혈 +5% · 십자 무기 공격력 +22%', { shopCat:'slab' }],
@@ -298,64 +298,64 @@ const RELIC_TUPLES = [
   ['r_resonance',     '아크 리액터',    'legendary', '공학자', 'ring8', '★', { cdrPct:0.12 },            { ampRelic:1.65 },          '주변 밀착 석판의 방향 버프 효과를 1.65배 증폭!', { shopCat:'slab' }],
   ['r_dragon_scale',  '불멸의 성채',    'legendary', '전사',   'ring8', '□', { maxHp:90, armor:4 },      { dmgPct:0.42, crit:0.12 }, '방패 최종 진화! 최대체력 +90, 방어 +4 · 주변 공 +42%', { shopCat:'slab' }],
   ['r_observatory',   '아스트롤라베',   'legendary', '마법사', 'rowR',  '→→',{ rngPct:0.25, crit:0.12 }, { dmgPct:0.35, bonusProj:1 }, '오른쪽 무기 최대 2개 공 +35%, 투사체 +1!', { shopCat:'slab' }],
-  ['r_lonely_crown',  '미다스의 왕관',  'legendary', '광전사', 'ring8', '□', { goldPct:0.35, luck:0.18 },{ dmgPct:0.45, cdrPct:0.18 }, '골드 +35%, 행운 +18% · 주변 공+45%/속+18%', { shopCat:'slab' }],
+  ['r_lonely_crown',  '미다스의 왕관',  'legendary', '상인',   'ring8', '□', { goldPct:0.35, luck:0.18 },{ dmgPct:0.45, cdrPct:0.18 }, '골드 +35%, 행운 +18% · 주변 공+45%/속+18%', { shopCat:'slab' }],
   ['r_valhalla_flag', '발할라의 군기',  'legendary', '용병',   'none',  '🚩', { maxHp:30 },              null,                       '진형판에 배치된 모든 소환 동료의 인구수 소모 -1 할인!', { evoOnly:true, popCost:1, gimmick:'valhalla_flag', shopCat:'slab' }],
 
   // === 상점 6번 스페셜 슬롯 기초 재료 & 특수 유물 (12종) ===
-  ['r_coin',          '동전',           'common', '용병',   'none',  '🪙', { goldPct:0.12, waveGold:1 }, null, '전투 골드 +12%, 웨이브 종료 +1G · 용병/저금통 재료', { shopCat:'special' }],
+  ['r_coin',          '동전',           'common', '상인',   'none',  '🪙', { goldPct:0.12, waveGold:1 }, null, '전투 골드 +12%, 웨이브 종료 +1G · 용병/저금통 재료', { shopCat:'special' }],
   ['r_paper_pen',     '펜과 종이',      'common', '마법사', 'none',  '📜', { cdrPct:0.06 },              null, '공속 +6% · 계약서/결제완료/복사기 재료', { shopCat:'special' }],
-  ['r_pickaxe',       '곡괭이',         'common', '광전사', 'none',  '⛏️', { dmgPct:0.08 },              null, '전체 공 +8% · 조약돌과 합치면 광맥!', { shopCat:'special' }],
-  ['r_dice',          '주사위',         'common', '투척',   'none',  '🎲', { crit:0.05, luck:0.06 },     null, '치명 +5%, 행운 +6% · 사기주사위/도박사 재료', { shopCat:'special' }],
+  ['r_pickaxe',       '곡괭이',         'common', '생산',   'none',  '⛏️', { dmgPct:0.08 },              null, '전체 공 +8% · 조약돌과 합치면 광맥!', { shopCat:'special' }],
+  ['r_dice',          '주사위',         'common', '상인',   'none',  '🎲', { crit:0.05, luck:0.06 },     null, '치명 +5%, 행운 +6% · 사기주사위/도박사 재료', { shopCat:'special' }],
   ['r_ice_essence',   '얼음정수',       'common', '마법사', 'none',  '🧊', { cdrPct:0.08 },              null, '공속 +8% · 아아/서리 지팡이/프로스트모어 재료', { shopCat:'special' }],
-  ['r_bean',          '원두 콩',        'common', '궁수',   'none',  '🫘', { spdPct:0.08 },              null, '이속 +8% · 얼음정수와 합치면 아아!', { shopCat:'special' }],
+  ['r_bean',          '원두 콩',        'common', '음식',   'none',  '🫘', { spdPct:0.08 },              null, '이속 +8% · 얼음정수와 합치면 아아!', { shopCat:'special' }],
   ['r_fire_essence',  '화염의 정수',    'common', '광전사', 'none',  '🔥', { dmgPct:0.10 },              null, '공격력 +10% · 불닭/역린/화염무기 핵심 재료', { shopCat:'special' }],
   ['r_magnet',        '자석',           'rare',   '공학자', 'none',  '🧲', { elemDmgPct:0.12 },          null, '자석 범위 +45px · 원소공 +12%', { gimmick:'magnet', shopCat:'special' }],
   ['r_skull',         '해골',           'rare',   '암살자', 'none',  '💀', { crit:0.08 },                null, '치명타 +8% · 사형선고/해골 지팡이 재료', { shopCat:'special' }],
   ['r_blood_vial',    '피가 담긴 병',   'rare',   '암살자', 'none',  '🩸', { vamp:0.04 },                null, '흡혈 +4% · 결제완료/흡혈 송곳니 재료', { shopCat:'special' }],
-  ['r_chicken',       '닭',             'rare',   '용병',   'none',  '🐔', { spdPct:0.06 },              null, '[생산] 매 웨이브 보류 창고에 달걀 생산!', { produces:['r_egg'], shopCat:'special' }],
-  ['r_master_key',    '만능 열쇠',      'rare',   '암살자', 'none',  '🔑', { crit:0.10, luck:0.08 },     null, '치명 +10%, 행운 +8% · 잠긴 상점 슬롯 1G 할인', { gimmick:'master_key', shopCat:'special' }],
+  ['r_chicken',       '닭',             'rare',   '생산',   'none',  '🐔', { spdPct:0.06 },              null, '[생산] 매 웨이브 보류 창고에 달걀 생산!', { produces:['r_egg'], shopCat:'special' }],
+  ['r_master_key',    '만능 열쇠',      'rare',   '상인',   'none',  '🔑', { crit:0.10, luck:0.08 },     null, '치명 +10%, 행운 +8% · 잠긴 상점 슬롯 1G 할인', { gimmick:'master_key', shopCat:'special' }],
 
   // === 생산 전용 산출물 (6종 · 상점 미판매) ===
-  ['r_apple',         '황금빛 사과',    'common', '궁수',   'none',  '🍎', { waveHeal:10 },              null, '[나무 생산품] 웨이브 회복 +10 · 실피드/아침식사 재료', { shopPool:false, sellPrice:4 }],
-  ['r_chili',         '청양고추',       'common', '광전사', 'none',  '🌶️', { elemDmgPct:0.12 },          null, '[나무 생산품] 원소공 +12% · 화염정수와 합치면 불닭!', { shopPool:false, sellPrice:4 }],
-  ['r_clover',        '네잎클로버',     'rare',   '투척',   'none',  '🍀', { crit:0.12, luck:0.10 },     null, '[나무 생산품] 치명 +12%, 행운 +10%', { shopPool:false, sellPrice:6 }],
-  ['r_egg',           '달걀',           'common', '용병',   'none',  '🥚', { waveHeal:8 },               null, '[닭 생산품] 판매 6G · 화염정수와 합치면 20% 불새 부화!', { shopPool:false, sellPrice:6 }],
-  ['r_fried_egg',     '달걀프라이',     'common', '전사',   'none',  '🍳', { maxHp:20, waveHeal:12 },    null, '[부화 산출물] 체력 +20, 회복 +12 · 사과와 합치면 아침식사!', { shopPool:false, sellPrice:5 }],
-  ['r_diamond',       '다이아',         'unique', '공학자', 'none',  '💎', { goldPct:0.25 },             null, '[광맥 생산품] 골드 +25% · 판매 15G · 역린/아르카나 링 재료', { shopPool:false, sellPrice:15 }],
+  ['r_apple',         '황금빛 사과',    'common', '음식',   'none',  '🍎', { waveHeal:10 },              null, '[나무 생산품] 웨이브 회복 +10 · 실피드/아침식사 재료', { shopPool:false, sellPrice:4, isProduct:true }],
+  ['r_chili',         '청양고추',       'common', '음식',   'none',  '🌶️', { elemDmgPct:0.12 },          null, '[나무 생산품] 원소공 +12% · 화염정수와 합치면 불닭!', { shopPool:false, sellPrice:4, isProduct:true }],
+  ['r_clover',        '네잎클로버',     'rare',   '생산',   'none',  '🍀', { crit:0.12, luck:0.10 },     null, '[나무 생산품] 치명 +12%, 행운 +10%', { shopPool:false, sellPrice:6, isProduct:true }],
+  ['r_egg',           '달걀',           'common', '음식',   'none',  '🥚', { waveHeal:8 },               null, '[닭 생산품] 판매 6G · 화염정수와 합치면 20% 불새 부화!', { shopPool:false, sellPrice:6, isProduct:true }],
+  ['r_fried_egg',     '달걀프라이',     'common', '음식',   'none',  '🍳', { maxHp:20, waveHeal:12 },    null, '[부화 산출물] 체력 +20, 회복 +12 · 사과와 합치면 아침식사!', { shopPool:false, sellPrice:5, isProduct:true }],
+  ['r_diamond',       '다이아',         'unique', '상인',   'none',  '💎', { goldPct:0.25 },             null, '[광맥 생산품] 골드 +25% · 판매 15G · 역린/아르카나 링 재료', { shopPool:false, sellPrice:15, isProduct:true }],
 
   // === 진화 전용 방어구 · 용 유물 · 생산 · 초대형 성물 ===
   ['r_fafnir_scale',  '파프니르의 역린','legendary','광전사','none', '🐉', { dmgPct:0.22, crit:0.14, elemDmgPct:0.25 }, null, '용의 턱밑 역린 · 화염/치명타 피해 +35% (드래곤 대검/라그나로크 촉매)', { evoOnly:true, popCost:1, gimmick:'fafnir_scale' }],
   ['r_archmage_robe', '대마법사의 로브','legendary','마법사','none', '👘', { maxHp:55, elemDmgPct:0.35, cdrPct:0.20 }, null, '3원소 지팡이 대진화 · 체력 +55, 원소공 +35%, 쿨감 +20%', { evoOnly:true, gimmick:'archmage_robe' }],
   ['r_mirror_shield', '거울 방패',      'unique', '전사',   'none',  '🪞', { maxHp:50, armor:3 },        null, '체력 +50, 방어 +3 · 피격 시 받은 피해의 150% 빛 광선 반사', { evoOnly:true, gimmick:'mirror_shield' }],
   ['r_bomb_pouch',    '폭탄 주머니',    'rare',   '투척',   'none',  '💣', { aoePct:0.15 },              null, '투척 무기 3발마다 착탄 시 광역 폭발 폭탄 추가 투척', { evoOnly:true, gimmick:'bomb_pouch' }],
-  ['r_tree',          '생명의 나무',    'unique', '궁수',   'none',  '🌳', { maxHp:30 },                 null, '[생산] 매 웨이브 보류 창고에 사과/청양고추/클로버 1개 생산!', { evoOnly:true, produces:['r_apple','r_chili','r_clover'] }],
-  ['r_world_tree',    '세계수',         'legendary','궁수', 'none',  '🌲', { maxHp:65, waveHeal:20 },    null, '[고급 생산] 매 웨이브 먹거리 2개 생산 + 최대 체력 +65!', { evoOnly:true, produces:['r_apple','r_chili','r_clover'], prodCount:2 }],
-  ['r_yggdrasil',     '이그드라실',     'mythic', '용병',   'ring8', '🌳', { maxHp:95, waveHeal:25 },    { dmgPct:0.38, vamp:0.06 }, '[신화 2×3 성물] 둘레 최대 8칸 밀착 공+38%/흡혈+6% + 매 턴 먹거리 2개!', { evoOnly:true, popCost:2, maxTargetsOverride:8, produces:['r_apple','r_chili','r_clover'], prodCount:2 }],
-  ['r_vein',          '노다지 광맥',    'unique', '공학자', 'none',  '⛰️', { goldPct:0.15 },             null, '[생산] 매 웨이브 동전/연마석/자석 또는 다이아 채굴!', { evoOnly:true, produces:['r_coin','r_whetstone','r_magnet','r_diamond'], prodWeights:[38,28,22,12] }],
-  ['r_jeweler',       '보석세공소',     'legendary','공학자','none', '💍', { goldPct:0.30 },             null, '[고급 생산] 매 웨이브 확정적으로 다이아 또는 자석 채굴!', { evoOnly:true, produces:['r_diamond','r_magnet'], prodWeights:[70,30] }],
+  ['r_tree',          '생명의 나무',    'unique', '생산',   'none',  '🌳', { maxHp:30 },                 null, '[생산] 매 웨이브 보류 창고에 사과/청양고추/클로버 1개 생산!', { evoOnly:true, produces:['r_apple','r_chili','r_clover'] }],
+  ['r_world_tree',    '세계수',         'legendary','생산', 'none',  '🌲', { maxHp:65, waveHeal:20 },    null, '[고급 생산] 매 웨이브 먹거리 2개 생산 + 최대 체력 +65!', { evoOnly:true, produces:['r_apple','r_chili','r_clover'], prodCount:2 }],
+  ['r_yggdrasil',     '이그드라실',     'mythic', '생산',   'ring8', '🌳', { maxHp:95, waveHeal:25 },    { dmgPct:0.38, vamp:0.06 }, '[신화 2×3 성물] 둘레 최대 8칸 밀착 공+38%/흡혈+6% + 매 턴 먹거리 2개!', { evoOnly:true, popCost:2, maxTargetsOverride:8, produces:['r_apple','r_chili','r_clover'], prodCount:2 }],
+  ['r_vein',          '노다지 광맥',    'unique', '생산',   'none',  '⛰️', { goldPct:0.15 },             null, '[생산] 매 웨이브 동전/연마석/자석 또는 다이아 채굴!', { evoOnly:true, produces:['r_coin','r_whetstone','r_magnet','r_diamond'], prodWeights:[38,28,22,12] }],
+  ['r_jeweler',       '보석세공소',     'legendary','생산', 'none',  '💍', { goldPct:0.30 },             null, '[고급 생산] 매 웨이브 확정적으로 다이아 또는 자석 채굴!', { evoOnly:true, produces:['r_diamond','r_magnet'], prodWeights:[70,30] }],
 
   // === 진화 전용 규칙 비틀기 기믹 유물 ===
-  ['r_fat_piggy',     '배부른 돼지저금통','unique','용병',  'none',  '🐖', { goldPct:0.25 },             null, '[경제 기믹] 매 웨이브 보유 골드 25% 복리 이자 적립! 판매 시 폭발!', { evoOnly:true, gimmick:'fat_piggy' }],
+  ['r_fat_piggy',     '배부른 돼지저금통','unique','상인',  'none',  '🐖', { goldPct:0.25 },             null, '[경제 기믹] 매 웨이브 보유 골드 25% 복리 이자 적립! 판매 시 폭발!', { evoOnly:true, gimmick:'fat_piggy' }],
   ['r_death_sentence','사형선고',       'unique', '암살자', 'none',  '⏳', { crit:0.10 },                null, '[배수진] 체력이 낮을수록 모든 무기 쿨타임 최대 +65% 가속!', { evoOnly:true, gimmick:'death_sentence' }],
   ['r_approved',      '결제완료',       'unique', '전사',   'none',  '💮', { dmgPct:0.12 },              null, '[타격 기믹] 적을 10회 때릴 때마다 붉은 도장 300% 확정 치명타!', { evoOnly:true, gimmick:'approved' }],
   ['r_reaper_touch',  '저승사자의 손길','legendary','암살자','none', '☠️', { dmgPct:0.18, crit:0.12 },   null, '[연쇄 기믹] 사형선고+결제완료 통합! 10타 도장 시 HP 25% 이하 즉시 처형!', { evoOnly:true, gimmick:'reaper_touch' }],
   ['r_decree',        '칙령',           'legendary','전사', 'none',  '👑', { dmgPct:0.24, crit:0.10 },   null, '[광역 도장] 10번째 타격마다 화면 전체 적에게 300% 치명타 도장!', { evoOnly:true, gimmick:'decree' }],
   ['r_broken_compass','고장난 나침반',  'unique', '공학자', 'none',  '🌀', { bonusProj:1 },              null, '[독립 위성] 내 무기는 그대로 쏘고, 고유 위성 탄막 2발이 주변 회전!', { evoOnly:true, gimmick:'broken_compass' }],
   ['r_blackhole',     '블랙홀',         'legendary','공학자','none', '🕳️', { bonusProj:1, aoePct:0.20 }, null, '[중력 위성] 고유 위성 탄막 4발 + 주변 적들을 중력으로 끌어당겨 분쇄!', { evoOnly:true, gimmick:'blackhole' }],
-  ['r_americano',     '아이스아메리카노','rare',  '궁수',   'none',  '☕', { spdPct:0.22, cdrPct:0.18 }, null, '[버프] 얼죽아! 이속 +22%, 공속 +18%', { evoOnly:true }],
-  ['r_buldak',        '불닭',           'rare',   '광전사', 'none',  '🔥', { elemDmgPct:0.20 },          null, '[화염 기믹] 모든 원거리 투사체에 화염 추가 피해 +25% & 확정 화상!', { evoOnly:true, gimmick:'buldak' }],
-  ['r_stimulant',     '각성제',         'unique', '광전사', 'none',  '💉', { spdPct:0.32, cdrPct:0.35, vamp:0.06, waveHeal:15 }, null, '[극한 각성] 이속 +32%, 공속 +35%, 흡혈 +6% + 체력 재생!', { evoOnly:true }],
-  ['r_loaded_dice',   '사기주사위',     'unique', '투척',   'none',  '🎰', { crit:0.14, luck:0.20, goldPct:0.15 }, null, '[조작] 치명 +14%, 행운 +20%, 드랍률 대폭 보정!', { evoOnly:true, gimmick:'loaded_dice' }],
-  ['r_gambler_coin',  '도박사의 동전',  'rare',   '투척',   'none',  '🪙', { luck:0.08 },                null, '[도박] 웨이브 종료 시 50% 확률로 +6G / 50% 확률로 0G', { evoOnly:true, gimmick:'gambler_coin' }],
+  ['r_americano',     '아이스아메리카노','rare',  '음식',   'none',  '☕', { spdPct:0.22, cdrPct:0.18 }, null, '[버프] 얼죽아! 이속 +22%, 공속 +18%', { evoOnly:true }],
+  ['r_buldak',        '불닭',           'rare',   '음식',   'none',  '🔥', { elemDmgPct:0.20 },          null, '[화염 기믹] 모든 원거리 투사체에 화염 추가 피해 +25% & 확정 화상!', { evoOnly:true, gimmick:'buldak' }],
+  ['r_stimulant',     '각성제',         'unique', '음식',   'none',  '💉', { spdPct:0.32, cdrPct:0.35, vamp:0.06, waveHeal:15 }, null, '[극한 각성] 이속 +32%, 공속 +35%, 흡혈 +6% + 체력 재생!', { evoOnly:true }],
+  ['r_loaded_dice',   '사기주사위',     'unique', '상인',   'none',  '🎰', { crit:0.14, luck:0.20, goldPct:0.15 }, null, '[조작] 치명 +14%, 행운 +20%, 드랍률 대폭 보정!', { evoOnly:true, gimmick:'loaded_dice' }],
+  ['r_gambler_coin',  '도박사의 동전',  'rare',   '상인',   'none',  '🪙', { luck:0.08 },                null, '[도박] 웨이브 종료 시 50% 확률로 +6G / 50% 확률로 0G', { evoOnly:true, gimmick:'gambler_coin' }],
   ['r_rps',           '가위바위보',     'unique', '투척',   'none',  '✌️', { crit:0.08 },                null, '[삼위일체] 근접·원거리·마법 무기 동시 장착 시 전체 공격력 +45%!', { evoOnly:true, gimmick:'rps' }],
   ['r_contract_kill', '암살의뢰서',     'unique', '암살자', 'none',  '🎯', { crit:0.12 },                null, '[표적 암살] 보스 및 엘리트 몬스터 대상 추가 피해 +35%!', { evoOnly:true, gimmick:'contract_kill' }],
-  ['r_greed_king',    '탐욕왕',         'legendary','광전사','none', '🤴', { goldPct:0.35 },             null, '[하이리스크] 상점 가격 +20%, 보유 아이템 1개당 모든 피해량 +8%!', { evoOnly:true, gimmick:'greed_king' }],
+  ['r_greed_king',    '탐욕왕',         'legendary','상인', 'none',  '🤴', { goldPct:0.35 },             null, '[하이리스크] 상점 가격 +20%, 보유 아이템 1개당 모든 피해량 +8%!', { evoOnly:true, gimmick:'greed_king' }],
   ['r_merc_contract', '용병 계약서',    'rare',   '용병',   'none',  '📝', { goldPct:0.10 },             null, '[용병 메타] 상점 리롤 시 용병 재료 등장 55% + 용병 공격력 +25%', { evoOnly:true, gimmick:'merc_contract' }],
   ['r_blood_contract','피의 계약서',    'unique', '용병',   'none',  '🩸', { vamp:0.06 },                null, '[피의 서약] 전투 시작 HP -15%, 모든 용병 공격력 +40% & 흡혈 +8%!', { evoOnly:true, gimmick:'blood_contract' }],
   ['r_guild_master',  '용병 길드장',    'legendary','용병', 'none',  '🏛️', { goldPct:0.25 },             null, '[골드 비례] 보유 골드 10G당 모든 용병 공격력 +6% 증폭!', { evoOnly:true, gimmick:'guild_master' }],
   ['r_copier',        '복사기',         'unique', '공학자', 'rowR',  '→', {},                            { copyRight:true }, '[규칙 변형] 바로 오른쪽 무기/동료 1개를 전투 중 70% 위력으로 복제 출격!', { evoOnly:true, gimmick:'copier' }],
-  ['r_vending_fish',  '자판기 낚시',    'rare',   '투척',   'none',  '🎣', { luck:0.08 },                null, '[상점 꼼수] 상점 구매 시 25% 확률로 골드가 공짜로 되돌아옴!', { evoOnly:true, gimmick:'vending_fish' }],
-  ['r_breakfast',     '아침식사',       'rare',   '전사',   'none',  '🍽️', { maxHp:35, dmgPct:0.12, waveHeal:16 }, null, '[든든한 한 끼] 최대체력 +35, 공격력 +12%, 웨이브 회복 +16', { evoOnly:true }],
+  ['r_vending_fish',  '자판기 낚시',    'rare',   '상인',   'none',  '🎣', { luck:0.08 },                null, '[상점 꼼수] 상점 구매 시 25% 확률로 골드가 공짜로 되돌아옴!', { evoOnly:true, gimmick:'vending_fish' }],
+  ['r_breakfast',     '아침식사',       'rare',   '음식',   'none',  '🍽️', { maxHp:35, dmgPct:0.12, waveHeal:16 }, null, '[든든한 한 끼] 최대체력 +35, 공격력 +12%, 웨이브 회복 +16', { evoOnly:true }],
   ['r_archer_mark',   '신궁의 증표',    'legendary','궁수', 'none',  '🏹', { rngPct:0.25, crit:0.15 },   null, '[궁수 유물] 사거리 +25%, 치명 +15%, 관통 +2 · 모험가와 합치면 신궁 전직!', { evoOnly:true, gimmick:'archer_mark' }],
 
   // === 동료 소환 & 다단계 전직 (16종 · 전원 '용병' 시너지) ===
@@ -575,6 +575,18 @@ export const ENEMY_TYPES = {
   boss_ifrit:    { name:'화염 군주 이프리트',hp:560, spd:40, dmg:16, r:20, gold:18, ranged:true, isBoss:true,  frames:['boss_ifrit'] },
   boss_mage:     { name:'심연의 대마법사',   hp:640, spd:38, dmg:18, r:20, gold:22, ranged:true, isBoss:true,  frames:['boss_mage'] }
 };
+
+// 몬스터 도감 전용 엘리트 변종 8종 메타데이터
+export const ELITE_CODEX_LIST = [
+  { id:'elite_slime',    name:'왕관 슬라임',   base:'slime',    desc:'체력 2.8배 · 처치 시 100% 대량 골드 드랍. 초원 웨이브의 정예 슬라임입니다.' },
+  { id:'elite_bat',      name:'뱀파이어 박쥐', base:'bat',      desc:'빠른 속도로 접근하는 정예 박쥐입니다. 처치 시 확정 골드를 드랍합니다.' },
+  { id:'elite_boar',     name:'화염 멧돼지',   base:'boar',     desc:'강력한 돌진을 펼치는 정예 멧돼지입니다. 빨간 예고선을 피해 회피하세요.' },
+  { id:'elite_goblin',   name:'중갑 고블린',   base:'goblin',   desc:'단단한 갑옷을 두른 정예 고블린입니다. 처치 시 골드 보상이 2.5배입니다.' },
+  { id:'elite_skeleton', name:'화염검 해골',   base:'skeleton', desc:'원거리 탄막을 빠르게 발사하는 정예 언데드입니다.' },
+  { id:'elite_mummy',    name:'파라오 미라',   base:'mummy',    desc:'사막 유적의 고대 정예 미라입니다. 높은 체력으로 진형을 압박합니다.' },
+  { id:'elite_golem',    name:'망치 용암골렘', base:'lava_golem',desc:'화산 분지의 거대 정예 골렘입니다. 넉백 저항과 높은 체력을 가집니다.' },
+  { id:'elite_demon',    name:'심연 악마군주', base:'dark_knight',desc:'심연 성채의 최상위 정예 몬스터입니다. 높은 공격력에 주의하세요.' }
+];
 
 // 신화 상한 검사 헬퍼 (무기 최대 2개 / 소환 동료·성물 무제한)
 function isMythicCapReached(resDef, ownedMythicInfo) {

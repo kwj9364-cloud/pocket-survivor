@@ -7,13 +7,14 @@ import {
   MAX_MYTHIC_WEAPONS, MAX_MYTHIC_ALLIES, ELEMENT_TAGS,
   calcPopUpgradeCost, getFreeItemDims, TIERS, SYNERGIES, CHARACTERS,
   WEAPONS_LIST, RELICS_LIST, ITEMS_BY_ID, TOTAL_CODEX_ITEMS,
-  RECIPES, ENEMY_TYPES, evaluateRecipeMatch, findRecipeMaterials
+  RECIPES, ENEMY_TYPES, ELITE_CODEX_LIST, evaluateRecipeMatch, findRecipeMaterials
 } from './data.js';
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
   MAX_FORGE_LV, calcForgeCost, state, bindBagShopHooks, clamp,
   getEquippedWeapons, getUsedPop, getEffectivePopMap,
   getOwnedMythicCount, getOwnedMythicInfo, getShopSlotEffectiveCost, getAllOwnedEntries,
+  getCodexItemStage,
   makeItem, buyPopUpgrade, forgeSelectedWeapon, loadSaveData, persistSave, savePrepCheckpoint,
   recalcStats, rollShop, toggleLockShop, buyShopItem,
   craftRecipeFromModal, rotateSelectedItem,
@@ -434,7 +435,7 @@ function renderInspector(selObj) {
   const synBadge = def.cls && SYNERGIES[def.cls]
     ? `<span class="text-[8.5px] px-1 border border-black bg-[#3b2f27] text-[#f5ecda] shrink-0">${SYNERGIES[def.cls].icon}${def.cls}</span>` : '';
   const elemBadge = def.elem && ELEMENT_TAGS[def.elem]
-    ? `<span class="text-[8.5px] px-1 border border-black bg-[#1e293b] text-sky-200 shrink-0">${ELEMENT_TAGS[def.elem].icon}${def.elem}</span>` : '';
+    ? `<button type="button" data-elem="${def.elem}" class="elem-info-btn text-[8.5px] px-1 border border-black bg-[#1e293b] hover:bg-[#334155] text-sky-200 shrink-0 cursor-pointer" title="클릭해 원소 효과 보기">${ELEMENT_TAGS[def.elem].icon}${def.elem} ⓘ</button>` : '';
 
   box.insertAdjacentHTML('beforeend', `
     <div class="min-w-0 flex-1 space-y-0.5">
@@ -443,80 +444,26 @@ function renderInspector(selObj) {
         <span class="text-[8.5px] px-1 border border-black ${TIERS[def.tier].badge} shrink-0">${TIERS[def.tier].name}</span>
         ${synBadge}${elemBadge}
       </div>
+      <div id="inspectorElemTip" class="hidden text-[9px] bg-sky-100 border border-sky-700 text-sky-950 px-1.5 py-0.5 leading-snug"></div>
       <div class="text-[9.5px] font-bold text-[#7a4b1e]">${statLine}</div>
       <div class="text-[9.5px] text-[#3b2f27] leading-snug">${def.desc}</div>
       ${evoLinesHtml}
     </div>
   `);
-}
 
-let selectedSynergyKey = null;
-
-function renderSynergyAndDpsDrawer() {
-  $('drawerSyn').classList.toggle('hidden', state.prepTab !== 'syn');
-  $('drawerDps').classList.toggle('hidden', state.prepTab !== 'dps');
-
-  const synList = $('synergyList');
-  const synDetail = $('synergyDetailBox');
-  synList.innerHTML = '';
-  const entries = Object.entries(state.stats.synCounts || {}).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
-  if (!entries.length) {
-    selectedSynergyKey = null;
-    if (synDetail) synDetail.classList.add('hidden');
-    synList.innerHTML = `<span class="text-[10px] text-[#594636]">진형판에 무기·석판·동료를 배치하면 9대 직업 시너지가 활성화됩니다.</span>`;
-  } else {
-    if (selectedSynergyKey && !entries.some(([k]) => k === selectedSynergyKey)) {
-      selectedSynergyKey = null;
-    }
-    entries.forEach(([k, cnt]) => {
-      const lv = state.stats.synLevels[k] || 0;
-      const info = SYNERGIES[k];
-      if (!info) return;
-      const isSel = selectedSynergyKey === k;
-      const cls = lv >= 2 ? 'bg-amber-400 text-[#1b120c] font-bold' : (lv === 1 ? 'bg-emerald-700 text-white font-bold' : 'bg-[#d8c7a8] text-[#241810]');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `px-1.5 py-0.5 border border-black text-[9.5px] cursor-pointer ${cls} ${isSel ? 'ring-2 ring-sky-500' : ''}`;
-      btn.textContent = `${info.icon}${k} ${cnt}/4`;
-      btn.onclick = () => {
-        selectedSynergyKey = (selectedSynergyKey === k) ? null : k;
-        sfx.hit();
-        renderSynergyAndDpsDrawer();
-      };
-      synList.appendChild(btn);
-    });
-
-    if (synDetail) {
-      if (selectedSynergyKey && SYNERGIES[selectedSynergyKey]) {
-        const info = SYNERGIES[selectedSynergyKey];
-        const lv = state.stats.synLevels[selectedSynergyKey] || 0;
-        const cnt = state.stats.synCounts[selectedSynergyKey] || 0;
-        synDetail.classList.remove('hidden');
-        synDetail.innerHTML = `
-          <div class="font-bold text-[#7a4b1e] mb-0.5">${info.icon} ${selectedSynergyKey} 시너지 (${cnt}/4)</div>
-          <div class="${lv >= 1 ? 'font-bold text-emerald-800' : 'opacity-65'}">• (2) ${info.bonus[0]}</div>
-          <div class="${lv >= 2 ? 'font-bold text-amber-800' : 'opacity-65'}">• (4) ${info.bonus[1]}</div>
-        `;
-      } else {
-        synDetail.classList.add('hidden');
-      }
-    }
-  }
-
-  const dpsList = $('dmgMeterList');
-  dpsList.innerHTML = '';
-  let totalDmg = 0;
-  state.waveDmgMap.forEach(v => { totalDmg += v; });
-  $('dmgMeterTotal').textContent = `직전 총 ${totalDmg.toLocaleString()}`;
-  const sorted = [...state.waveDmgMap.entries()].sort((a, b) => b[1] - a[1]);
-  if (!sorted.length) {
-    dpsList.innerHTML = `<div class="text-[#594636]">전투를 완료하면 무기·동료별 피해량 통계가 표시됩니다.</div>`;
-  } else {
-    sorted.forEach(([wid, dmg]) => {
-      const name = ITEMS_BY_ID[wid]?.name || wid;
-      const pct = totalDmg > 0 ? Math.round((dmg / totalDmg) * 100) : 0;
-      dpsList.insertAdjacentHTML('beforeend', `<div class="flex justify-between"><span>${name}</span><b>${dmg.toLocaleString()} (${pct}%)</b></div>`);
-    });
+  const elemBtn = box.querySelector('.elem-info-btn');
+  if (elemBtn) {
+    elemBtn.onclick = (e) => {
+      e.stopPropagation();
+      const ek = elemBtn.dataset.elem;
+      const tipEl = $('inspectorElemTip');
+      const info = ELEMENT_TAGS[ek];
+      if (!tipEl || !info) return;
+      const willShow = tipEl.classList.contains('hidden');
+      tipEl.classList.toggle('hidden', !willShow);
+      tipEl.innerHTML = `<b>${info.icon} ${ek} 원소:</b> ${info.desc}`;
+      sfx.hit();
+    };
   }
 }
 
@@ -577,10 +524,11 @@ export function renderPrepScreen() {
       card.appendChild(lockBtn);
 
       if (shopCanEvo) {
-        card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-[#7c3aed] text-white font-bold border border-black">✨진화</span>`);
-      } else if (shopCanMerge) {
-        card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[8px] px-1 bg-[#d97706] text-white font-bold border border-black">★합성</span>`);
-      } else {
+  if (!entries.length) {
+    selectedSynergyKey = null;
+    if (synDetail) synDetail.classList.add('hidden');
+    synList.innerHTML = `<span class="text-[10px] text-[#594636]">진형판에 무기·석판·유물·동료를 배치하면 12대 시너지가 활성화됩니다.</span>`;
+  } else {
         const catTag = catLabels[slot.slotCat] || (idx < 3 ? '⚔️무기' : (idx < 5 ? '🪨석판' : '✨스페셜'));
         card.insertAdjacentHTML('beforeend', `<span class="absolute top-0.5 left-0.5 text-[7.5px] px-1 bg-black/75 text-[#f5b942] font-bold">${catTag}·👥${def.popCost}</span>`);
       }
@@ -630,7 +578,9 @@ export function renderPrepScreen() {
   if (selObj && !selObj.isShop && ITEMS_BY_ID[selObj.id]) {
     const def = ITEMS_BY_ID[selObj.id];
     const baseC = def.type === 'weapon' ? TIERS[def.tier].wCost : TIERS[def.tier].rCost;
-    const baseVal = def.sellPrice ? def.sellPrice : Math.max(2, Math.floor(baseC * (selObj.star === 1 ? 0.5 : selObj.star === 2 ? 1.1 : 2.0)));
+    const rawVal = def.sellPrice ? def.sellPrice : Math.max(2, Math.floor(baseC * (selObj.star === 1 ? 0.5 : selObj.star === 2 ? 1.1 : 2.0)));
+    const prodMult = def.isProduct ? (1 + (state.stats.prodSellBonus || 0)) : 1.0;
+    const baseVal = Math.round(rawVal * prodMult);
     const piggyBonus = selObj.savedGold || 0;
     const val = baseVal + piggyBonus;
 
@@ -686,10 +636,13 @@ function openWaveClearModal() {
     ? `<div>• 🌱 보류 창고 생산품 도착: <b class="text-emerald-800">${rep.producedNames.join(', ')}</b></div>` : '';
   const piggyLine = rep.piggyInterestTotal > 0
     ? `<div>• 🐷 배부른 저금통 복리 이자 적립: <b class="text-[#9c650c]">+${rep.piggyInterestTotal}G</b></div>` : '';
+  const mercIntLine = rep.merchantInterest > 0
+    ? `<div>• 💰 상인 4시너지 보유 골드 10% 이자: <b class="text-[#9c650c]">+${rep.merchantInterest}G</b></div>` : '';
   $('waveClearTitle').textContent = `🎉 W${rep.clearedWave} 웨이브 클리어!`;
   $('waveClearBody').innerHTML = `
     <div>• 🪙 클리어 보상 골드: <b class="text-[#9c650c]">+${rep.clearGold}G</b></div>
     <div>• 💰 전투 중 줍기/보너스 골드: <b>+${rep.lootGold}G</b></div>
+    ${mercIntLine}
     ${piggyLine}
     ${prodLine}
     <div>• ❤️ 체력 회복량: <b class="text-emerald-800">+${rep.healTotal} HP</b></div>
@@ -796,7 +749,7 @@ function openRecipeModal() {
 }
 
 // ============================================================================
-// 13중 레이어 도감책 (4개 책갈피 · 30칸 겹침 슬롯 · 0.33초 커서 · 탭별 스크롤 기억)
+// 13중 레이어 도감책 (4개 책갈피 · 30칸 겹침 슬롯 · 0.33초 커서 · 2단계 해금)
 // ============================================================================
 const CODEX_TAB_META = [
   { title: '⚔️ 무기 도감',      cover: '#5c2422', pageL: '#f2e4c4', pageR: '#ebd9b3', edge: '#c9b082', accent: '#a8322d' },
@@ -805,9 +758,16 @@ const CODEX_TAB_META = [
   { title: '👾 몬스터 도감',    cover: '#4a2b5c', pageL: '#f2e6d3', pageR: '#e8d8c0', edge: '#bca382', accent: '#733e8c' }
 ];
 
+const MONSTER_RANK_META = {
+  normal: { name:'일반',   cls:'mon-normal', badge:'bg-stone-600 text-white' },
+  elite:  { name:'엘리트', cls:'mon-elite',  badge:'bg-purple-700 text-white' },
+  boss:   { name:'보스',   cls:'mon-boss',   badge:'bg-rose-700 text-white' }
+};
+
 let codexTabIdx = 0;
 let codexTierFilter = 'all';
 let codexOnlyFound = false;
+let codexShowElemGuide = false;
 const codexSelectedIdx = [0, 0, 0, 0];
 const codexScrollMemory = [0, 0, 0, 0];
 let codexCursorTimer = null;
@@ -851,23 +811,55 @@ function fitCodexBookStage() {
 }
 
 function getCodexTabEntries(tabIdx) {
-  const arc = state.saveData.archive;
-  const isFound = (id) => arc.discovered.includes(id);
-
   if (tabIdx === 3) {
-    return Object.entries(ENEMY_TYPES).map(([key, et]) => ({
-      kind: 'enemy',
-      id: key,
-      name: et.name,
-      tier: et.isBoss ? 'mythic' : (et.gold >= 5 ? 'unique' : (et.ranged ? 'rare' : 'common')),
-      found: true,
-      sprite: SpriteEngine.getCharSprite(et.frames[0]),
-      stats: `❤️기본 HP ${et.hp} · ⚔️공격 ${et.dmg} · 🪙${et.gold}G · ${et.isBoss ? '👑보스' : (et.ranged ? '원거리' : '근접')}`,
-      desc: et.isBoss
-        ? '바이옴을 지배하는 5웨이브 단위 보스 몬스터입니다. 2페이즈 각성 시 패턴이 강화되며, 처치 시 골드 피버 타임이 발동합니다.'
-        : '투기장에 출현하는 몬스터입니다. 웨이브가 오를수록 체력과 공격력이 강화됩니다.',
-      def: null
-    }));
+    const normals = Object.entries(ENEMY_TYPES)
+      .filter(([, et]) => !et.isBoss)
+      .map(([key, et]) => ({
+        kind: 'enemy',
+        id: key,
+        name: et.name,
+        monRank: 'normal',
+        stage: 2,
+        found: true,
+        sprite: SpriteEngine.getCharSprite(et.frames[0]),
+        stats: `❤️기본 HP ${et.hp} · ⚔️공격 ${et.dmg} · 🪙${et.gold}G · ${et.ranged ? '원거리' : '근접'}`,
+        desc: '투기장에 출현하는 일반 몬스터입니다. 웨이브가 오를수록 체력과 공격력이 강화됩니다.',
+        def: null
+      }));
+
+    const elites = ELITE_CODEX_LIST.map(el => {
+      const base = ENEMY_TYPES[el.base] || ENEMY_TYPES.slime;
+      return {
+        kind: 'enemy',
+        id: el.id,
+        name: el.name,
+        monRank: 'elite',
+        stage: 2,
+        found: true,
+        sprite: SpriteEngine.getCharSprite(el.id),
+        stats: `❤️HP ×2.8 (${Math.round(base.hp * 2.8)}) · ⚔️공격 ×1.25 · 🪙${Math.round(base.gold * 2.5)}G 확정`,
+        desc: el.desc,
+        def: null
+      };
+    });
+
+    const bosses = Object.entries(ENEMY_TYPES)
+      .filter(([, et]) => et.isBoss)
+      .map(([key, et]) => ({
+        kind: 'enemy',
+        id: key,
+        name: et.name,
+        monRank: 'boss',
+        stage: 2,
+        found: true,
+        sprite: SpriteEngine.getCharSprite(et.frames[0]),
+        stats: `❤️기본 HP ${et.hp} · ⚔️공격 ${et.dmg} · 🪙보상 ${et.gold}G+ · 👑바이옴 보스`,
+        desc: '바이옴을 지배하는 5웨이브 단위 보스 몬스터입니다. 체력 50% 이하 2페이즈 각성 시 패턴이 강화되며, 처치 시 골드 피버 타임이 발동합니다.',
+        def: null
+      }));
+
+    const allMonsters = [...normals, ...elites, ...bosses];
+    return allMonsters.filter(m => codexTierFilter === 'all' || m.monRank === codexTierFilter);
   }
 
   let list = [];
@@ -877,20 +869,24 @@ function getCodexTabEntries(tabIdx) {
 
   return list
     .filter(def => codexTierFilter === 'all' || def.tier === codexTierFilter)
-    .filter(def => !codexOnlyFound || isFound(def.id))
-    .map(def => ({
-      kind: 'item',
-      id: def.id,
-      name: def.name,
-      tier: def.tier,
-      found: isFound(def.id),
-      sprite: SpriteEngine.getItemSprite(def.id),
-      stats: def.type === 'weapon'
-        ? `👥인구 ${def.popCost} · ⚔️공 ${def.dmg} · ⏱️쿨 ${def.cd}s · 📏사거리 ${def.rng}`
-        : `👥인구 ${def.popCost} · ${def.allyType ? '🤝소환 동료' : (def.produces ? '🌱자가 생산' : (def.dirBuff ? `🪨방향 석판 (${def.dirSym})` : '✨특수 유물'))}`,
-      desc: def.desc,
-      def
-    }));
+    .filter(def => !codexOnlyFound || getCodexItemStage(def.id) >= 1)
+    .map(def => {
+      const stage = getCodexItemStage(def.id);
+      return {
+        kind: 'item',
+        id: def.id,
+        name: def.name,
+        tier: def.tier,
+        stage,
+        found: stage >= 1,
+        sprite: SpriteEngine.getItemSprite(def.id),
+        stats: def.type === 'weapon'
+          ? `👥인구 ${def.popCost} · ⚔️공 ${def.dmg} · ⏱️쿨 ${def.cd}s · 📏사거리 ${def.rng}`
+          : `👥인구 ${def.popCost} · ${def.allyType ? '🤝소환 동료' : (def.produces ? '🌱자가 생산' : (def.dirBuff ? `🪨방향 석판 (${def.dirSym})` : '✨특수 유물'))}`,
+        desc: def.desc,
+        def
+      };
+    });
 }
 
 function renderCodexDetail(entry) {
@@ -900,6 +896,18 @@ function renderCodexDetail(entry) {
   const statsEl = $('codexDetailStats');
   const descEl = $('codexDetailDesc');
   const recEl = $('codexDetailRecipes');
+
+  if (codexShowElemGuide) {
+    if (mag) mag.getContext('2d').clearRect(0, 0, mag.width, mag.height);
+    nameEl.textContent = '🔥 7대 원소 효과 사전';
+    badgesEl.innerHTML = `<span class="text-[9px] px-1.5 py-0.5 border border-black bg-[#1e293b] text-sky-200 font-bold">상태이상 안내</span>`;
+    statsEl.textContent = '무기·유물의 원소 뱃지를 클릭해도 바로 확인할 수 있습니다.';
+    descEl.innerHTML = Object.entries(ELEMENT_TAGS).map(([ek, info]) =>
+      `<div class="py-0.5 border-b border-[#d5c3a1]"><b>${info.icon} ${ek}</b>: ${info.desc}</div>`
+    ).join('');
+    recEl.innerHTML = '';
+    return;
+  }
 
   if (!entry) {
     if (mag) mag.getContext('2d').clearRect(0, 0, mag.width, mag.height);
@@ -915,19 +923,50 @@ function renderCodexDetail(entry) {
   drawSpriteFit(mag, drawSrc);
 
   nameEl.textContent = entry.found ? entry.name : '??? (미발견)';
-  const tierInfo = TIERS[entry.tier] || TIERS.common;
-  let badgeHtml = `<span class="text-[9px] px-1.5 py-0.5 border border-black font-bold ${tierInfo.badge}">${tierInfo.name}</span>`;
-  if (entry.found && entry.def) {
-    if (entry.def.cls && SYNERGIES[entry.def.cls]) {
-      badgeHtml += `<span class="text-[9px] px-1.5 py-0.5 border border-black bg-[#3b2f27] text-[#f5ecda]">${SYNERGIES[entry.def.cls].icon}${entry.def.cls}</span>`;
+
+  let badgeHtml = '';
+  if (entry.kind === 'enemy') {
+    const rInfo = MONSTER_RANK_META[entry.monRank] || MONSTER_RANK_META.normal;
+    badgeHtml = `<span class="text-[9px] px-1.5 py-0.5 border border-black font-bold ${rInfo.badge}">${rInfo.name}</span>`;
+  } else {
+    const tierInfo = TIERS[entry.tier] || TIERS.common;
+    badgeHtml = `<span class="text-[9px] px-1.5 py-0.5 border border-black font-bold ${tierInfo.badge}">${tierInfo.name}</span>`;
+    if (entry.stage >= 2) {
+      badgeHtml += `<span class="text-[9px] px-1.5 py-0.5 border border-black bg-amber-400 text-[#1b120c] font-bold">★2단계 마스터</span>`;
+    } else if (entry.stage === 1) {
+      badgeHtml += `<span class="text-[9px] px-1.5 py-0.5 border border-black bg-stone-200 text-[#241810] font-bold">1단계 발견</span>`;
     }
-    if (entry.def.elem && ELEMENT_TAGS[entry.def.elem]) {
-      badgeHtml += `<span class="text-[9px] px-1.5 py-0.5 border border-black bg-[#1e293b] text-sky-200">${ELEMENT_TAGS[entry.def.elem].icon}${entry.def.elem}</span>`;
+    if (entry.found && entry.def) {
+      if (entry.def.cls && SYNERGIES[entry.def.cls]) {
+        badgeHtml += `<span class="text-[9px] px-1.5 py-0.5 border border-black bg-[#3b2f27] text-[#f5ecda]">${SYNERGIES[entry.def.cls].icon}${entry.def.cls}</span>`;
+      }
+      if (entry.def.elem && ELEMENT_TAGS[entry.def.elem]) {
+        badgeHtml += `<button type="button" data-elem="${entry.def.elem}" class="codex-elem-btn text-[9px] px-1.5 py-0.5 border border-black bg-[#1e293b] hover:bg-[#334155] text-sky-200 cursor-pointer" title="클릭해 원소 효과 보기">${ELEMENT_TAGS[entry.def.elem].icon}${entry.def.elem} ⓘ</button>`;
+      }
     }
   }
   badgesEl.innerHTML = badgeHtml;
-  statsEl.textContent = entry.found ? entry.stats : '상점 구매 또는 진화 조합으로 발견하세요.';
-  descEl.textContent = entry.found ? entry.desc : '아직 기록되지 않은 미발견 항목입니다.';
+
+  const codexElemBtn = badgesEl.querySelector('.codex-elem-btn');
+  if (codexElemBtn) {
+    codexElemBtn.onclick = () => {
+      const ek = codexElemBtn.dataset.elem;
+      const info = ELEMENT_TAGS[ek];
+      if (!info) return;
+      sfx.hit();
+      showToast(`${info.icon} [${ek}] ${info.desc}`, 2600);
+    };
+  }
+
+  statsEl.textContent = entry.found ? entry.stats : '상점 구매 또는 직접 제작으로 발견하세요.';
+
+  if (!entry.found) {
+    descEl.textContent = '아직 기록되지 않은 미발견 항목입니다. (구매 시 1단계 발견 / 직접 제작·합성 시 ★2단계 마스터)';
+  } else if (entry.kind === 'item' && entry.stage === 1) {
+    descEl.innerHTML = `${entry.desc}<div class="mt-1.5 px-1.5 py-1 bg-amber-100/80 border border-amber-600 text-[9.5px] text-amber-950 font-bold">🔒 1단계(발견) 상태입니다. 직접 조합 제작하거나 ★합성하면 [★2단계 마스터]가 해금됩니다!</div>`;
+  } else {
+    descEl.textContent = entry.desc;
+  }
 
   // 관련 조합식 (제작법 & 재료 활용처) 표시
   recEl.innerHTML = '';
@@ -944,9 +983,9 @@ function renderCodexDetail(entry) {
     }
     if (usedIn.length) {
       recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] font-bold text-[#581c87] border-t border-[#cbb896] pt-1.5">✨ 상위 진화 재료</div>`);
-      usedIn.slice(0, 4).forEach(r => {
+      usedIn.slice(0, 5).forEach(r => {
         const resDef = ITEMS_BY_ID[r.res];
-        const resKnown = state.saveData.archive.discovered.includes(r.res);
+        const resKnown = getCodexItemStage(r.res) >= 1;
         const txt = r.mats.map(m => ITEMS_BY_ID[m]?.name || m).join(' + ');
         recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] bg-[#efe1c2] border border-[#b3996b] px-1.5 py-0.5">${txt} → <b>${resKnown && resDef ? resDef.name : '???'}</b></div>`);
       });
@@ -956,11 +995,13 @@ function renderCodexDetail(entry) {
 
 function renderCodexBook(restoreScroll = true) {
   const arc = state.saveData.archive;
+  const masterCnt = Object.values(arc.itemStage || {}).filter(v => v >= 2).length;
   const pct = Math.round((arc.discovered.length / TOTAL_CODEX_ITEMS) * 100);
-  $('codexRateText').textContent = `수집률 ${pct}% (${arc.discovered.length}/${TOTAL_CODEX_ITEMS})`;
+  $('codexRateText').textContent = `발견 ${pct}% (${arc.discovered.length}/${TOTAL_CODEX_ITEMS}) · ★${masterCnt}`;
   $('codexTabTitle').textContent = CODEX_TAB_META[codexTabIdx].title;
   $('codexOnlyFoundBtn').textContent = codexOnlyFound ? '발견만 보기 ✓' : '전체 보기';
   $('codexOnlyFoundBtn').classList.toggle('px-btn-gold', codexOnlyFound);
+  if ($('codexElemGuideBtn')) $('codexElemGuideBtn').classList.toggle('px-btn-gold', codexShowElemGuide);
 
   document.querySelectorAll('.cb-bookmark').forEach(btn => {
     btn.classList.toggle('active', Number(btn.dataset.tab) === codexTabIdx);
@@ -968,26 +1009,27 @@ function renderCodexBook(restoreScroll = true) {
 
   if (!codexImgLoaded) drawCodexFallbackBook(codexTabIdx);
 
-  // 등급 필터 바
+  // 필터 바 (아이템 탭: 등급 5분류 / 몬스터 탭: 일반·엘리트·보스 3분류)
   const fBar = $('codexFilterBar');
   fBar.innerHTML = '';
-  if (codexTabIdx !== 3) {
-    [['all','전체'], ['common','일반'], ['rare','희귀'], ['unique','유니크'], ['legendary','전설'], ['mythic','신화']].forEach(([tk, label]) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `px-btn px-1.5 py-0.5 shrink-0 ${codexTierFilter === tk ? 'px-btn-gold' : ''}`;
-      b.textContent = label;
-      b.onclick = () => {
-        codexTierFilter = tk;
-        codexSelectedIdx[codexTabIdx] = 0;
-        codexScrollMemory[codexTabIdx] = 0;
-        renderCodexBook(false);
-      };
-      fBar.appendChild(b);
-    });
-  } else {
-    fBar.innerHTML = `<span class="text-[9.5px] font-bold text-[#6b4623]">초원 · 사막 · 화산 · 심연 19종</span>`;
-  }
+  const filterPairs = codexTabIdx === 3
+    ? [['all','전체'], ['normal','일반'], ['elite','엘리트'], ['boss','보스']]
+    : [['all','전체'], ['common','일반'], ['rare','희귀'], ['unique','유니크'], ['legendary','전설'], ['mythic','신화']];
+
+  filterPairs.forEach(([tk, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `px-btn px-1.5 py-0.5 shrink-0 ${codexTierFilter === tk ? 'px-btn-gold' : ''}`;
+    b.textContent = label;
+    b.onclick = () => {
+      codexTierFilter = tk;
+      codexShowElemGuide = false;
+      codexSelectedIdx[codexTabIdx] = 0;
+      codexScrollMemory[codexTabIdx] = 0;
+      renderCodexBook(false);
+    };
+    fBar.appendChild(b);
+  });
 
   // 30칸 이상 겹침 그리드 렌더링 (48px 칸을 45px 간격 배치)
   const entries = getCodexTabEntries(codexTabIdx);
@@ -1013,21 +1055,25 @@ function renderCodexBook(restoreScroll = true) {
 
     const slot = document.createElement('button');
     slot.type = 'button';
-    const tierCls = entry ? `tier-${entry.tier}` : '';
+    const borderCls = !entry ? '' : (entry.kind === 'enemy' ? `mon-${entry.monRank}` : `tier-${entry.tier}`);
     const stateCls = !entry ? 'undiscovered opacity-35 cursor-default' : (!entry.found ? 'undiscovered' : '');
     const selCls = (entry && i === selIdx) ? 'selected' : '';
-    slot.className = `cb-slot ${tierCls} ${stateCls} ${selCls}`;
+    slot.className = `cb-slot ${borderCls} ${stateCls} ${selCls}`;
     slot.style.left = `${col * 45}px`;
     slot.style.top = `${row * 45}px`;
     slot.style.zIndex = (entry && i === selIdx) ? 6 : 1 + row;
 
     if (entry) {
       const cv = document.createElement('canvas');
-      cv.width = 34; cv.height = 34;
+      cv.width = 48; cv.height = 48;
       const src = entry.found ? entry.sprite : SpriteEngine.getDarkSilhouette(entry.sprite, '#2d2118');
       drawSpriteFit(cv, src);
       slot.appendChild(cv);
+      if (entry.kind === 'item' && entry.stage >= 2) {
+        slot.insertAdjacentHTML('beforeend', `<span class="cb-master-star" title="2단계 마스터">★</span>`);
+      }
       slot.onclick = () => {
+        codexShowElemGuide = false;
         codexSelectedIdx[codexTabIdx] = i;
         sfx.hit();
         renderCodexBook(false);
@@ -1045,7 +1091,10 @@ function renderCodexBook(restoreScroll = true) {
   }
 
   const foundInTab = entries.filter(e => e.found).length;
-  $('codexGridStatus').textContent = `발견 ${foundInTab} / ${entries.length}개`;
+  const masterInTab = entries.filter(e => e.kind === 'item' && e.stage >= 2).length;
+  $('codexGridStatus').textContent = codexTabIdx === 3
+    ? `몬스터 ${entries.length}종`
+    : `발견 ${foundInTab}/${entries.length} · ★마스터 ${masterInTab}`;
   renderCodexDetail(entries[selIdx] || null);
 
   if (restoreScroll && vp) {
@@ -1107,17 +1156,26 @@ function initEvents() {
   });
   $('codexOnlyFoundBtn').onclick = () => {
     codexOnlyFound = !codexOnlyFound;
+    codexShowElemGuide = false;
     codexSelectedIdx[codexTabIdx] = 0;
     codexScrollMemory[codexTabIdx] = 0;
     sfx.hit();
     renderCodexBook(false);
   };
+  if ($('codexElemGuideBtn')) {
+    $('codexElemGuideBtn').onclick = () => {
+      codexShowElemGuide = !codexShowElemGuide;
+      sfx.hit();
+      renderCodexBook(false);
+    };
+  }
   document.querySelectorAll('.cb-bookmark').forEach(b => {
     b.onclick = () => {
       const vp = $('codexGridViewport');
       if (vp) codexScrollMemory[codexTabIdx] = vp.scrollTop;
       codexTabIdx = Number(b.dataset.tab);
       codexTierFilter = 'all';
+      codexShowElemGuide = false;
       sfx.hit();
       renderCodexBook(true);
     };

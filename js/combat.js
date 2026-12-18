@@ -262,23 +262,13 @@ export function startWaveBattle() {
   recalcStats(true);
   state.paused = false;
   state.player.revived = false;
-  state.player.hasteT = 0;
+  state.player.hasteT = state.stats.foodStartHaste ? 8.0 : 0;
   state.player.x = INT_W / 2;
   state.player.y = (ARENA_T + ARENA_B) / 2;
   if ($('pauseOverlay')) $('pauseOverlay').classList.add('hidden');
   state.waveDmgMap = new Map();
-
-  const wCfg = buildWavePlan(state.wave);
-  const biomeIdx = Math.min(BIOMES.length - 1, Math.floor((state.wave - 1) / 5));
-  const biome = BIOMES[biomeIdx];
-  const q = [];
-  wCfg.mix.forEach(([typeKey, ratio]) => {
-    const cnt = Math.max(1, Math.round(wCfg.total * ratio));
-    for (let i = 0; i < cnt; i++) q.push(typeKey);
-  });
-  for (let i = q.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [q[i], q[j]] = [q[j], q[i]];
+  if (state.stats.foodStartHaste) {
+    hooks.showToast('🍱 음식 4시너지 발동! 8초간 공속·이속 대폭 가속!', 1800);
   }
 
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
@@ -953,13 +943,14 @@ function finishWave() {
 
   state.lastWaveReport = {
     clearedWave, clearGold,
-    lootGold: waveState.waveGold + (prodRes.gamblerGold || 0) + (prodRes.fixedWaveGold || 0),
+    lootGold: waveState.waveGold + (prodRes.gamblerGold || 0) + (prodRes.fixedWaveGold || 0) + (prodRes.merchantInterest || 0),
     healTotal: waveState.waveHealGained + healAmt,
     kills: waveState.waveKills,
     damageTaken: waveState.damageTaken,
     topKillName, topKillVal, nextIsBoss,
     producedNames: prodRes.producedNames,
-    piggyInterestTotal: prodRes.piggyInterestTotal
+    piggyInterestTotal: prodRes.piggyInterestTotal,
+    merchantInterest: prodRes.merchantInterest || 0
   };
   state.pendingWaveClearModal = true;
 
