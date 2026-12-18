@@ -20,15 +20,86 @@
   .cb-layer { position: absolute; inset: 0; pointer-events: none; }
   .cb-l1 { z-index: 1; overflow: hidden; border-radius: 6px; }
   .cb-l2 { z-index: 2; }
-  .cb-l3 { z-index: 3; pointer-events: auto; }
+  .cb-l3 { z-index: 3; }
   .cb-l4 { z-index: 4; background: linear-gradient(90deg, transparent 48.5%, rgba(28,16,8,0.22) 50%, transparent 51.5%); }
-  .cb-l5 { z-index: 5; pointer-events: auto; }
-  .cb-l6 { z-index: 6; pointer-events: auto; }
+  .cb-l5 { z-index: 5; }
+  .cb-l6 { z-index: 6; }
   .cb-l9 { z-index: 9; }
-  .cb-l10 { z-index: 10; pointer-events: auto; }
+  .cb-l10 { z-index: 10; }
   .cb-l11 { z-index: 11; }
   .cb-l12 { z-index: 12; background: radial-gradient(circle at center, transparent 64%, rgba(20,12,6,0.25) 100%); }
-  .cb-l13 { z-index: 13; pointer-events: auto; }
+  .cb-l13 { z-index: 13; }
+  .cb-interactive { pointer-events: auto; }
+
+  /* UI 패널 · 버튼 · 진형판 격자 및 가독성 복구 */
+  .px-panel {
+    background: #efe4cc;
+    color: #2a1f18;
+    border: 2px solid #594636;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.45), 0 3px 0 rgba(0,0,0,0.45);
+  }
+  .px-btn {
+    background: #e5d5b3;
+    color: #2a1f18;
+    border: 2px solid #3b2a1e;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.45), 0 2px 0 #1b120c;
+  }
+  .px-btn:hover:not(:disabled) { filter: brightness(1.06); }
+  .px-btn:active:not(:disabled) { transform: translateY(1px); }
+  .px-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .px-btn-gold { background: #eab308; color: #1b120c; border-color: #713f12; }
+  .px-btn-green { background: #16a34a; color: #ffffff; border-color: #14532d; }
+  .px-btn-red { background: #dc2626; color: #ffffff; border-color: #7f1d1d; }
+  .px-btn-purple { background: #7c3aed; color: #ffffff; border-color: #4c1d95; }
+
+  /* 진형판 & 보류창고 보드게임 격자 텍스처 (백도화지 방지) */
+  #arenaBoard, #storageBoard {
+    background-color: #cbb894;
+    background-image:
+      linear-gradient(to right, rgba(74, 54, 36, 0.14) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(74, 54, 36, 0.14) 1px, transparent 1px);
+    background-size: 28px 28px;
+    box-shadow: inset 0 3px 8px rgba(42, 28, 16, 0.32);
+  }
+  #storageBoard { background-color: #c2ae88; }
+
+  .free-token {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    cursor: grab;
+    z-index: 2;
+  }
+  .free-token.selected { z-index: 12; filter: drop-shadow(0 0 4px #0284c7); }
+  .free-token-body {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border: 2px solid #2a1f18;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    box-shadow: 0 2px 0 rgba(0,0,0,0.4);
+  }
+  .tier-common    { background: #e7e2d5; border-color: #57534e; }
+  .tier-rare      { background: #dbeafe; border-color: #2563eb; }
+  .tier-unique    { background: #f3e8ff; border-color: #7e22ce; }
+  .tier-legendary { background: #fef3c7; border-color: #d97706; }
+  .tier-mythic    { background: #ffe4e6; border-color: #e11d48; }
+  .match-pill {
+    position: absolute;
+    top: -9px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 8px;
+    padding: 0 3px;
+    white-space: nowrap;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   #codexBookImg {
     position: absolute;
@@ -53,6 +124,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    pointer-events: auto;
   }
   .cb-bookmark {
     width: 54px;
@@ -90,6 +162,7 @@
     height: 230px;
     overflow-y: auto;
     overflow-x: hidden;
+    pointer-events: auto;
     scrollbar-width: thin;
     scrollbar-color: #7c5229 rgba(0,0,0,0.08);
   }
@@ -176,6 +249,7 @@
     width: 272px;
     height: 196px;
     overflow-y: auto;
+    pointer-events: auto;
     padding: 8px 9px;
     border: 2px solid #b3996b;
     background: rgba(255, 249, 232, 0.62);
@@ -328,7 +402,7 @@
         <div class="lg:col-span-5 space-y-2">
           <!-- 인스펙터 & 조작 버튼 -->
           <div class="px-panel p-2 space-y-2">
-            <div id="inspectorBox" class="min-h-[68px] flex items-center gap-2 bg-[#f5ecda] border border-[#8c7350] p-1.5"></div>
+            <div id="inspectorBox" class="h-[88px] overflow-y-auto flex items-center gap-2 bg-[#f5ecda] border border-[#8c7350] p-1.5"></div>
             <div class="grid grid-cols-3 gap-1.5">
               <button id="rotateBtn" type="button" disabled class="px-btn py-1 text-[11px]">🔄회전(R)</button>
               <button id="forgeWeaponBtn" type="button" disabled class="px-btn px-btn-gold py-1 text-[11px]">🔨연마</button>
@@ -353,9 +427,9 @@
             <div class="flex items-center gap-1.5">
               <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2.5 py-0.5 text-[10px]">🎯 9대 시너지</button>
               <button type="button" data-ptab="dps" class="ptab-btn px-btn px-2.5 py-0.5 text-[10px]">📊 직전 피해량</button>
-            </div>
-            <div id="drawerSyn" class="min-h-[62px]">
+            <div id="drawerSyn" class="min-h-[62px] space-y-1.5">
               <div id="synergyList" class="flex flex-wrap gap-1"></div>
+              <div id="synergyDetailBox" class="hidden bg-[#f5ecda] border border-[#8c7350] p-1.5 text-[10px] leading-snug text-[#2a1f18]"></div>
             </div>
             <div id="drawerDps" class="hidden min-h-[62px] space-y-1 text-[10px]">
               <div id="dmgMeterTotal" class="font-bold text-[#7a4b1e]">직전 총 0</div>
@@ -452,7 +526,7 @@
           <span id="codexTabTitle" class="text-[14px] font-bold text-[#3a2312]">무기 도감</span>
           <span id="codexRateText" class="text-[10px] font-bold text-[#7c4a16]">수집률 0%</span>
         </div>
-        <div id="codexFilterBar" class="absolute left-[92px] top-[76px] w-[278px] flex items-center gap-1 overflow-x-auto pb-0.5 text-[9px]"></div>
+        <div id="codexFilterBar" class="cb-interactive absolute left-[92px] top-[76px] w-[278px] flex items-center gap-1 overflow-x-auto pb-0.5 text-[9px]"></div>
       </div>
 
       <!-- L6~L8: 30칸 겹침 슬롯 그리드 + 4조각 모서리 커서 -->
@@ -498,7 +572,7 @@
 
       <!-- L13: 상단 닫기 & 발견 필터 토글 -->
       <div class="cb-layer cb-l13">
-        <div class="absolute right-[84px] top-[34px] flex items-center gap-1">
+        <div class="cb-interactive absolute right-[84px] top-[34px] flex items-center gap-1">
           <button id="codexOnlyFoundBtn" type="button" class="px-btn px-2 py-0.5 text-[10px]">전체 보기</button>
           <button id="closeCodexBtn" type="button" class="px-btn px-btn-red px-2 py-0.5 text-[10px]">✕ 닫기</button>
         </div>
