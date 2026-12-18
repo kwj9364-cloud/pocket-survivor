@@ -628,6 +628,8 @@ class SpriteManager {
       this.cache.set(k, renderGridToCanvas(grid, CHAR_PAL, 16, 16));
     });
     Object.keys(VFX_SPRITES).forEach(vk => this.tryLoadCustom(`vfx_${vk}`));
+    // 등록된 커스텀 PNG 전체를 시작 시 선로딩하여 전투 중 구버전 도트 깜빡임 방지
+    this.preloadKeys([...CUSTOM_SPRITE_MANIFEST]);
     SHEET_MANIFEST.forEach(cfg => {
       if (cfg.enabled) this.loadSpriteSheet(cfg);
     });

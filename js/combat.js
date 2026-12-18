@@ -166,7 +166,7 @@ function drawAspectSprite(g, spr, cx, cy, maxDim, sx = 1, sy = 1, heightLock = f
   const sw = spr.width || 16;
   const sh = spr.height || 16;
   const scale = heightLock
-    ? Math.min((maxDim * 1.45) / sw, maxDim / sh)
+    ? Math.min((maxDim * 1.18) / sw, maxDim / sh)
     : (maxDim / Math.max(sw, sh));
   const dw = Math.max(1, Math.round(sw * scale));
   const dh = Math.max(1, Math.round(sh * scale));
@@ -1728,14 +1728,14 @@ function renderBattle() {
       g.fill();
     }
     const shSpr = SpriteEngine.getCharSprite('drop_shrine');
-    drawAspectSprite(g, shSpr, sh.x, sh.y, 32);
+    drawAspectSprite(g, shSpr, sh.x, sh.y, 28);
     g.restore();
   }
 
   waveState.drops.forEach(dr => {
     const key = dr.kind === 'coin' ? 'drop_coin' : dr.kind === 'meat' ? 'drop_meat' : 'drop_chest';
     const spr = SpriteEngine.getCharSprite(key);
-    drawAspectSprite(g, spr, dr.x, dr.y, 22);
+    drawAspectSprite(g, spr, dr.x, dr.y, 18);
   });
 
   waveState.slashes.forEach(sl => {
@@ -1765,7 +1765,7 @@ function renderBattle() {
     let spr = SpriteEngine.getCharSprite(frameKey);
     if (e.hitFlash > 0) spr = SpriteEngine.getWhiteSilhouette(spr);
     else spr = getSafeCutoutSprite(spr);
-    const sz = e.isBoss ? 64 : (e.isElite ? 42 : 32);
+    const sz = e.isBoss ? 52 : (e.isElite ? 34 : 26);
 
     g.fillStyle = 'rgba(0, 0, 0, 0.32)';
     g.beginPath();
@@ -1811,8 +1811,8 @@ function renderBattle() {
     const bob = Math.abs(Math.sin(e.animT)) * 2.2;
     const jx = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.sin(performance.now() * 0.08) * 2.2) : 0;
     const jy = (e.typeKey === 'boar' && e.chargeState === 'windup') ? (Math.cos(performance.now() * 0.09) * 1.5) : 0;
-    drawAspectSprite(g, spr, e.x + jx, e.y + jy - bob, sz, 1 + sq, 1 - sq, true);
-
+    const lockHeight = e.typeKey === 'bat' || e.typeKey === 'fire_bat';
+    drawAspectSprite(g, spr, e.x + jx, e.y + jy - bob, sz, 1 + sq, 1 - sq, lockHeight);
     if (e.typeKey === 'boar' && e.chargeState === 'windup') {
       g.font = 'bold 14px monospace';
       g.textAlign = 'center';
@@ -1834,7 +1834,7 @@ function renderBattle() {
   waveState.allies.forEach(al => {
     const spr = getSafeCutoutSprite(SpriteEngine.getItemSprite(al.id));
     const bob = Math.sin(al.animT) * 1.8;
-    const sz = al.allyType === 'mini_skel' ? 22 : 30;
+    const sz = al.allyType === 'mini_skel' ? 20 : 26;
     g.save();
     g.fillStyle = 'rgba(0, 0, 0, 0.30)';
     g.beginPath();
@@ -1856,9 +1856,9 @@ function renderBattle() {
     const bob = p.moving ? Math.sin(p.walkT) * 2 : 0;
     g.fillStyle = 'rgba(0, 0, 0, 0.35)';
     g.beginPath();
-    g.ellipse(p.x, p.y + 13, 11, 4.5, 0, 0, Math.PI * 2);
+    g.ellipse(p.x, p.y + 12, 10, 4, 0, 0, Math.PI * 2);
     g.fill();
-    drawAspectSprite(g, spr, p.x, p.y + bob, 32, p.facing < 0 ? -1 : 1, 1);
+    drawAspectSprite(g, spr, p.x, p.y + bob, 28, p.facing < 0 ? -1 : 1, 1);
   }
 
   waveState.runtimeWeapons.slice(0, 6).forEach((rw, idx) => {

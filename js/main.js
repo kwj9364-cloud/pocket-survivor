@@ -379,56 +379,56 @@ function renderBuffLinesSvg() {
     if (l.kind === 'amp' || isPreview) line.setAttribute('stroke-dasharray', '5 3');
     svg.appendChild(line);
   });
-}
+let selectedSynergyKey = null;
 
-function renderInspector(selObj) {
-  const box = $('inspectorBox');
-  if (!box) return;
-  const def = ITEMS_BY_ID[selObj.id];
-  if (!def) return;
+function renderSynergyAndDpsDrawer() {
+  $('drawerSyn').classList.toggle('hidden', state.prepTab !== 'syn');
+  $('drawerDps').classList.toggle('hidden', state.prepTab !== 'dps');
 
-  const mythicInfo = getOwnedMythicInfo();
-  const ownedEntries = getAllOwnedEntries();
-  const popMap = state.selection?.kind === 'bag' ? getEffectivePopMap(state.bagItems) : null;
-  const effPop = (popMap && selObj.uid && popMap.has(selObj.uid)) ? popMap.get(selObj.uid) : def.popCost;
-  const popTxt = effPop < def.popCost ? `${effPop}(할인)` : `${def.popCost}`;
-
-  box.innerHTML = '';
-  const iconWrap = document.createElement('div');
-  iconWrap.className = `w-11 h-11 border-2 border-black ${TIERS[def.tier].cls} flex items-center justify-center shrink-0`;
-  const c = document.createElement('canvas');
-  c.width = 28; c.height = 28; c.className = 'px w-8 h-8';
-  drawSpriteFit(c, SpriteEngine.getItemSprite(selObj.id));
-  iconWrap.appendChild(c);
-  box.appendChild(iconWrap);
-
-  let statLine = '';
-  if (def.type === 'weapon') {
-    const starM = selObj.star === 1 ? 1.0 : (selObj.star === 2 ? 1.65 : 2.40);
-    const fLv = selObj.forgeLv || 0;
-    const sb = (selObj.uid && state.stats.slotBuffs) ? (state.stats.slotBuffs.get(selObj.uid) || { dmgPct:0, cdrPct:0 }) : { dmgPct:0, cdrPct:0 };
-    const finalDmg = Math.round(def.dmg * starM * (1 + fLv * 0.12) * (1 + (state.stats.dmgPct || 0) + (sb.dmgPct || 0)));
-    const finalCd = Math.max(0.14, def.cd * (1 - clamp((state.stats.cdrPct || 0) + (sb.cdrPct || 0) + fLv * 0.04, 0, 0.78))).toFixed(2);
-    statLine = `👥${popTxt} · ⚔️최종공 ${finalDmg} · ⏱️쿨 ${finalCd}s · ★${selObj.star}${fLv ? ` (+${fLv}연마)` : ''}`;
+  const synList = $('synergyList');
+  const synDetail = $('synergyDetailBox');
+  synList.innerHTML = '';
+  const entries = Object.entries(state.stats.synCounts || {}).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) {
+    selectedSynergyKey = null;
+    if (synDetail) synDetail.classList.add('hidden');
+    synList.innerHTML = `<span class="text-[10px] text-[#594636]">진형판에 무기·석판·동료를 배치하면 9대 직업 시너지가 활성화됩니다.</span>`;
   } else {
-    const rm = selObj.star === 1 ? '1.0x' : (selObj.star === 2 ? '1.65x' : '2.4x');
-    const linked = (selObj.uid && state.stats.relicLinkCounts) ? (state.stats.relicLinkCounts.get(selObj.uid) || 0) : 0;
-    const capTxt = def.dirBuff ? ` · 연결 ${linked}/${def.maxTargets || 1}개` : '';
-    const piggyTxt = selObj.savedGold > 0 ? ` · 🐷적립 ${selObj.savedGold}G` : '';
-    const roleTxt = def.allyType ? '동료 소환' : (def.produces ? '자가 생산' : (def.dirBuff ? `석판 ${def.dirSym}${capTxt}` : (def.gimmick ? '기믹 유물' : '패시브')));
-    statLine = `👥${popTxt} · ${roleTxt}${piggyTxt} · ★배율 ${rm}`;
-  }
-
-  let readyBanner = '';
-  for (const entry of ownedEntries) {
-    if (selObj.uid && entry.uid === selObj.uid) continue;
-    const evo = evaluateRecipeMatch(selObj, entry.item, mythicInfo, ownedEntries);
-    if (evo && ITEMS_BY_ID[evo.id]) {
-      readyBanner = `<div class="text-[9px] font-bold text-white bg-[#7c3aed] px-1.5 py-0.5 border border-black ellipsis">✨ 지금 [${ITEMS_BY_ID[entry.item.id]?.name}]와 겹쳐서 [${ITEMS_BY_ID[evo.id].name}] 진화 가능!</div>`;
-      break;
+    if (selectedSynergyKey && !entries.some(([k]) => k === selectedSynergyKey)) {
+      selectedSynergyKey = null;
     }
-    if (!readyBanner && entry.item.id === selObj.id && (entry.item.star || 1) === (selObj.star || 1) && (selObj.star || 1) < 3) {
-      readyBanner = `<div class="text-[9px] font-bold text-white bg-[#d97706] px-1.5 py-0.5 border border-black ellipsis">★ 지금 같은 아이템과 겹쳐서 ★${(selObj.star || 1) + 1} 합성 가능!</div>`;
+    entries.forEach(([k, cnt]) => {
+      const lv = state.stats.synLevels[k] || 0;
+      const info = SYNERGIES[k];
+      if (!info) return;
+      const isSel = selectedSynergyKey === k;
+      const cls = lv >= 2 ? 'bg-amber-500 text-black font-bold' : (lv === 1 ? 'bg-emerald-700 text-white font-bold' : 'bg-[#cfbe9e] text-[#3b2f27]');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `px-1.5 py-0.5 border border-black text-[9.5px] cursor-pointer ${cls} ${isSel ? 'ring-2 ring-sky-500' : ''}`;
+      btn.textContent = `${info.icon}${k} ${cnt}/4`;
+      btn.onclick = () => {
+        selectedSynergyKey = (selectedSynergyKey === k) ? null : k;
+        sfx.hit();
+        renderSynergyAndDpsDrawer();
+      };
+      synList.appendChild(btn);
+    });
+
+    if (synDetail) {
+      if (selectedSynergyKey && SYNERGIES[selectedSynergyKey]) {
+        const info = SYNERGIES[selectedSynergyKey];
+        const lv = state.stats.synLevels[selectedSynergyKey] || 0;
+        const cnt = state.stats.synCounts[selectedSynergyKey] || 0;
+        synDetail.classList.remove('hidden');
+        synDetail.innerHTML = `
+          <div class="font-bold text-[#7a4b1e] mb-0.5">${info.icon} ${selectedSynergyKey} 시너지 (${cnt}/4)</div>
+          <div class="${lv >= 1 ? 'font-bold text-emerald-800' : 'opacity-65'}">• (2) ${info.bonus[0]}</div>
+          <div class="${lv >= 2 ? 'font-bold text-amber-800' : 'opacity-65'}">• (4) ${info.bonus[1]}</div>
+        `;
+      } else {
+        synDetail.classList.add('hidden');
+      }
     }
   }
 
