@@ -1029,6 +1029,7 @@ export function finishDragSession() {
         const effCost = getShopSlotEffectiveCost(slot);
         if (state.gold < effCost) { hooks.showToast('골드 부족!'); hooks.renderPrepScreen(); return; }
         state.gold -= effCost; slot.sold = true; slot.locked = false;
+        checkVendingFishRefund(effCost);
       } else if (d.sourceKind === 'bag') state.bagItems = state.bagItems.filter(x => x.uid !== d.uid);
       else if (d.sourceKind === 'storage') state.storageItems = state.storageItems.filter(x => x.uid !== d.uid);
 
@@ -1043,6 +1044,7 @@ export function finishDragSession() {
         const effCost = getShopSlotEffectiveCost(slot);
         if (state.gold < effCost) { hooks.showToast('골드 부족!'); hooks.renderPrepScreen(); return; }
         state.gold -= effCost; slot.sold = true; slot.locked = false;
+        checkVendingFishRefund(effCost);
       } else if (d.sourceKind === 'bag') state.bagItems = state.bagItems.filter(x => x.uid !== d.uid);
       else if (d.sourceKind === 'storage') state.storageItems = state.storageItems.filter(x => x.uid !== d.uid);
 

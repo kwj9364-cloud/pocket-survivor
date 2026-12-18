@@ -520,8 +520,6 @@ export function renderPrepScreen() {
   if ($('prepPopBadge')) $('prepPopBadge').textContent = `👥 ${usedPop}/${state.maxPop}`;
   if ($('prepGold')) $('prepGold').textContent = state.gold;
 
-  const wCnt = getEquippedWeapons().length;
-  const aCnt = state.bagItems.filter(it => ITEMS_BY_ID[it.id]?.allyType).length;
   if ($('bagTitleText')) {
     const wFull = mythicInfo.weapons >= MAX_MYTHIC_WEAPONS;
     const aFull = mythicInfo.allies >= MAX_MYTHIC_ALLIES;
@@ -721,6 +719,7 @@ function openMilestoneModal() {
 }
 
 function openRecipeModal() {
+  if ($('recipeModalTitle')) $('recipeModalTitle').textContent = `📜 전체 진화 조합표 (${RECIPES.length}종)`;
   const body = $('recipeBody');
   body.innerHTML = '';
   const ownedEntries = getAllOwnedEntries();
@@ -1133,6 +1132,7 @@ function initEvents() {
       if ($('codexBookCanvas')) $('codexBookCanvas').classList.remove('hidden');
     };
     if (bookImg.complete && bookImg.naturalWidth > 0) bookImg.onload();
+    else if (bookImg.complete) bookImg.onerror();
   }
   window.addEventListener('resize', () => {
     if ($('codexModal') && !$('codexModal').classList.contains('hidden')) fitCodexBookStage();
@@ -1180,8 +1180,29 @@ function initEvents() {
 
   $('copyResultBtn').onclick = () => {
     const txt = `[포켓 서바이버] W${state.wave}/${MAX_WAVES} · 처치 ${state.kills} · 골드 ${state.gold}G`;
-    navigator.clipboard?.writeText(txt);
-    showToast('📋 결과가 클립보드에 복사되었습니다!');
+    const copyFallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(txt).then(
+        () => showToast('📋 결과가 클립보드에 복사되었습니다!'),
+        () => showToast(copyFallback() ? '📋 결과가 클립보드에 복사되었습니다!' : '복사에 실패했습니다.')
+      );
+    } else {
+      showToast(copyFallback() ? '📋 결과가 클립보드에 복사되었습니다!' : '복사에 실패했습니다.');
+    }
   };
   $('restartBtn').onclick = () => {
     $('endOverlay').classList.add('hidden');

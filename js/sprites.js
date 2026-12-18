@@ -24,6 +24,26 @@ const SPRITE_FALLBACK_ALIAS = {
   elite_demon: 'dark_knight'
 };
 
+// 내장 16x16 도트 캐릭터·드랍용 색상 팔레트 (폴백 및 기본 아이콘 생성에 사용)
+const CHAR_PAL = {
+  h: '#6b4423',
+  s: '#f4c7a1',
+  S: '#d69f7e',
+  k: '#1a1412',
+  b: '#3b82f6',
+  w: '#f8fafc',
+  r: '#ef4444',
+  c: '#cbd5e1',
+  C: '#64748b',
+  y: '#facc15',
+  Y: '#ca8a04',
+  g: '#4ade80',
+  G: '#16a34a',
+  p: '#a855f7',
+  m: '#94a3b8',
+  a: '#38bdf8'
+};
+
 const RAW_CHAR_ART = {
   adventurer_idle: [
     "....hhhhhh......",
@@ -578,16 +598,6 @@ export const CUSTOM_SPRITE_MANIFEST = new Set([
   // 고대 성소(제단) & 전투 드랍 (4종)
   'drop_shrine', 'drop_coin', 'drop_meat', 'drop_chest'
 ]);
-
-// 개별 PNG가 아직 없는 전직/동료용 폴백 별칭 (본인 PNG가 로드되면 자동으로 본인 이미지 우선 사용)
-const SPRITE_FALLBACK_ALIAS = {
-  s_adventurer: 'adventurer_idle',
-  s_knight: 'knight',
-  s_archmage: 's_apprentice_mage',
-  s_rogue: 's_assassin',
-  s_berserker_lord: 's_berserker',
-  s_sheriff: 's_gunslinger'
-};
 
 // Phase 3: 커스텀 스프라이트 시트 매니페스트
 // 시트 이미지 파일을 ./assets/sprites/ 폴더에 배치한 뒤 enabled: true로 켜면 자동으로 격자 분할·여백 트림 후 등록됩니다.
