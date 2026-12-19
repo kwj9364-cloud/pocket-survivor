@@ -15,6 +15,12 @@
       radial-gradient(circle at 50% 0%, rgba(120, 74, 34, 0.22), transparent 65%),
       repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0 2px, transparent 2px 24px);
     color: #241810;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+  }
+  button:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
   }
   .px { image-rendering: pixelated; image-rendering: crisp-edges; }
 
@@ -100,7 +106,19 @@
   .free-token.selected { z-index: 12; filter: drop-shadow(0 0 5px #0284c7); }
   .free-token.can-evo { filter: drop-shadow(0 0 6px #7c3aed); }
   .free-token.can-merge { filter: drop-shadow(0 0 6px #d97706); }
+  .free-token.syn-highlight { z-index: 14; filter: drop-shadow(0 0 7px #facc15); }
+  .free-token.syn-highlight .free-token-body { box-shadow: 0 0 0 2.5px #facc15, 0 2px 0 rgba(0,0,0,0.45); }
   .free-token.buffed .free-token-body { box-shadow: 0 0 0 2px #0284c7, 0 2px 0 rgba(0,0,0,0.45); }
+  .free-token.shape-L .free-token-body {
+    clip-path: polygon(0 0, 54% 0, 54% 52%, 100% 52%, 100% 100%, 0 100%);
+  }
+  .touch-target {
+    min-width: 28px;
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
   .free-token-body {
     position: relative;
     width: 100%;
@@ -330,7 +348,7 @@
   <section id="screenTitle" class="min-h-screen flex items-center justify-center p-3">
     <div class="px-panel w-full max-w-2xl p-4 sm:p-5 space-y-4">
       <div class="text-center space-y-1">
-        <div class="inline-block px-2 py-0.5 bg-[#7a4b1e] text-[#fef3c7] border border-black text-[10px] font-bold">v10.3 · 12대 시너지 · 164종 도감</div>
+        <div class="inline-block px-2 py-0.5 bg-[#7a4b1e] text-[#fef3c7] border border-black text-[10px] font-bold">v10.6 · 12대 시너지 · 164종 도감</div>
         <h1 class="text-2xl sm:text-3xl font-bold text-[#3a2312] tracking-tight">🎒 포켓 서바이버</h1>
         <p class="text-xs text-[#594636]">자유 배치 진형판 · 자석 석판 공명 · 20웨이브 뱀서라이크 로그라이트</p>
         <div id="titleArchiveText" class="text-[11px] font-bold text-[#7a4b1e] pt-1">최고 0W · 처치 0 · 클리어 0회 · 도감 0/164</div>
@@ -367,8 +385,8 @@
           <span id="hudWave" class="px-1.5 py-0.5 bg-[#3b2f27] text-[#fde047] border border-black text-[11px]">W1/20</span>
           <span id="hudTimer" class="text-[11px] text-[#3a2312]">20s · 초원 투기장</span>
           <span class="px-1.5 py-0.5 bg-[#fef3c7] border border-black text-[#9c650c] text-[11px]">🪙 <b id="hudGold">10</b>G</span>
-          <button id="muteBtn" type="button" class="px-btn px-1.5 py-0.5 text-[11px]">🔊</button>
-          <button id="pauseBtn" type="button" class="px-btn px-2 py-0.5 text-[11px]">⏸️</button>
+          <button id="muteBtn" type="button" aria-label="음소거 전환" class="px-btn touch-target px-1.5 py-0.5 text-[11px]">🔊</button>
+          <button id="pauseBtn" type="button" aria-label="전투 일시정지" class="px-btn touch-target px-2 py-0.5 text-[11px]">⏸️</button>
         </div>
       </div>
 
@@ -403,35 +421,36 @@
   <!-- ===================================================================== -->
   <!-- SCREEN 3: 정비 & 상점 화면 -->
   <!-- ===================================================================== -->
-  <section id="screenPrep" class="hidden min-h-screen p-2 flex flex-col items-center">
-    <div class="w-full max-w-[1060px] space-y-2">
+  <section id="screenPrep" class="hidden min-h-screen lg:h-[100dvh] lg:overflow-hidden p-2 flex flex-col items-center">
+    <div class="w-full max-w-[1060px] flex flex-col gap-1.5 lg:h-full">
       <!-- 상단 정비 헤더 -->
-      <header class="px-panel p-2 flex flex-wrap items-center justify-between gap-2">
+      <header class="px-panel p-1.5 sm:p-2 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
         <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold">
           <span id="prepWaveBadge" class="px-2 py-0.5 bg-[#3b2f27] text-[#fde047] border border-black">W1 정비</span>
+          <span id="prepNextWaveBadge" class="px-2 py-0.5 bg-emerald-100 text-emerald-950 border border-black text-[10.5px]">🌿 초원 투기장</span>
           <span id="prepHpBadge" class="px-2 py-0.5 bg-rose-100 text-rose-900 border border-black">❤️105/105</span>
           <span id="prepPopBadge" class="px-2 py-0.5 bg-sky-100 text-sky-900 border border-black">👥 0/8</span>
           <span class="px-2 py-0.5 bg-amber-100 text-amber-900 border border-black">🪙 <b id="prepGold">10</b>G</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
-          <button id="prepRecipeBtn" type="button" class="px-btn px-2.5 py-1 text-xs">📜조합표</button>
-          <button id="prepCodexBtn" type="button" class="px-btn px-2.5 py-1 text-xs">📖도감책</button>
-          <button id="prepMuteBtn" type="button" class="px-btn px-2 py-1 text-xs">🔊</button>
+          <button id="prepRecipeBtn" type="button" aria-label="진화 조합표 열기" class="px-btn px-2.5 py-1 text-xs">📜조합표</button>
+          <button id="prepCodexBtn" type="button" aria-label="도감책 열기" class="px-btn px-2.5 py-1 text-xs">📖도감책</button>
+          <button id="prepMuteBtn" type="button" aria-label="음소거 전환" class="px-btn touch-target px-2 py-1 text-xs">🔊</button>
           <button id="nextWaveBtn" type="button" class="px-btn px-btn-gold px-3.5 py-1 text-xs font-bold">⚔️W1 출격</button>
         </div>
       </header>
 
       <!-- 메인 2단 그리드 -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
         <!-- 좌측: 진형판 + 보류 창고 -->
-        <div class="lg:col-span-7 space-y-2">
+        <div class="lg:col-span-7 flex flex-col gap-1.5 min-h-0">
           <!-- 자유 배치 진형판 -->
-          <div class="px-panel p-2 space-y-1.5">
-            <div class="flex flex-wrap items-center justify-between gap-1">
-              <div id="bagTitleText" class="text-xs font-bold text-[#3a2312]">⚔️ 진형판</div>
+          <div class="px-panel p-2 flex flex-col gap-1.5 flex-1 min-h-0">
+            <div class="flex flex-wrap items-center justify-between gap-1 shrink-0">
+              <div id="bagTitleText" class="text-xs font-bold text-[#3a2312]">⚔️ 진형판 · 신화 0/2</div>
               <button id="expandPopBtn" type="button" class="px-btn px-btn-gold px-2 py-0.5 text-[10px]">👥 인구수 +1</button>
             </div>
-            <div id="arenaBoard" class="relative w-full h-[290px] sm:h-[310px] overflow-hidden touch-none">
+            <div id="arenaBoard" class="relative w-full h-[265px] sm:h-[285px] lg:flex-1 lg:min-h-[230px] overflow-hidden touch-none">
               <div class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-15 text-[42px] font-bold text-[#4a3320]">⚔️</div>
               <svg id="buffLinesSvg" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
               <div id="arenaTokens" class="absolute inset-0 z-20"></div>
@@ -440,12 +459,15 @@
           </div>
 
           <!-- 보류 창고 -->
-          <div class="px-panel p-2 space-y-1.5">
-            <div class="flex items-center justify-between">
-              <div id="storageHeaderLabel" class="text-xs font-bold text-[#3a2312]">🎒 보류 창고 (0개 보관)</div>
-              <span class="text-[10px] text-[#594636]">인구수 미소모 · 조합 재료 보관용</span>
+          <div class="px-panel p-2 space-y-1 shrink-0">
+            <div class="flex items-center justify-between gap-1">
+              <div id="storageHeaderLabel" class="text-xs font-bold text-[#3a2312]">🎒 보류 창고 (0)</div>
+              <div class="flex items-center gap-1">
+                <button id="sortStorageTierBtn" type="button" aria-label="보류 창고 등급순 정렬" class="px-btn px-1.5 py-0.5 text-[9.5px]">↕등급순</button>
+                <button id="sortStorageNameBtn" type="button" aria-label="보류 창고 이름순 정렬" class="px-btn px-1.5 py-0.5 text-[9.5px]">↕이름순</button>
+              </div>
             </div>
-            <div id="storageBoard" class="relative w-full h-[126px] overflow-hidden touch-none">
+            <div id="storageBoard" class="relative w-full h-[112px] overflow-hidden touch-none">
               <div id="storageTokens" class="absolute inset-0 z-20"></div>
               <div id="storageSnapGuide" class="hidden"></div>
             </div>
@@ -453,19 +475,20 @@
         </div>
 
         <!-- 우측: 인스펙터 + 6칸 스마트 상점 + 시너지/DPS 서랍 -->
-        <div class="lg:col-span-5 space-y-2">
+        <div class="lg:col-span-5 flex flex-col gap-1.5 min-h-0">
           <!-- 인스펙터 & 조작 버튼 -->
-          <div class="px-panel p-2 space-y-2">
-            <div id="inspectorBox" class="h-[108px] overflow-y-auto flex items-start gap-2 bg-[#f5ecda] border border-[#8c7350] p-1.5"></div>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button id="rotateBtn" type="button" disabled class="px-btn py-1 text-[11px]">🔄회전(R)</button>
-              <button id="forgeWeaponBtn" type="button" disabled class="px-btn px-btn-gold py-1 text-[11px]">🔨연마</button>
-              <button id="sellSelectedBtn" type="button" disabled class="px-btn px-btn-red py-1 text-[11px]">💰판매</button>
+          <div class="px-panel p-2 space-y-1.5 shrink-0">
+            <div id="inspectorBox" class="h-[96px] overflow-y-auto flex items-start gap-2 bg-[#f5ecda] border border-[#8c7350] p-1.5"></div>
+            <div class="grid grid-cols-4 gap-1">
+              <button id="quickMoveBtn" type="button" disabled class="px-btn px-btn-green py-1 text-[10.5px]">📥창고로</button>
+              <button id="rotateBtn" type="button" disabled class="px-btn py-1 text-[10.5px]">🔄회전(R)</button>
+              <button id="forgeWeaponBtn" type="button" disabled class="px-btn px-btn-gold py-1 text-[10.5px]">🔨연마</button>
+              <button id="sellSelectedBtn" type="button" disabled class="px-btn px-btn-red py-1 text-[10.5px]">💰판매</button>
             </div>
           </div>
 
           <!-- 6칸 스마트 상점 -->
-          <div class="px-panel p-2 space-y-1.5">
+          <div class="px-panel p-2 space-y-1.5 shrink-0">
             <div class="flex items-center justify-between gap-1">
               <span id="shopHeaderRule" class="text-[11px] font-bold text-[#3a2312]">🛒 6칸 스마트 상점</span>
               <div class="flex items-center gap-1.5">
@@ -477,16 +500,16 @@
           </div>
 
           <!-- 시너지 / DPS 통계 서랍 -->
-          <div class="px-panel p-2 space-y-1.5">
-            <div class="flex items-center gap-1.5">
+          <div class="px-panel p-2 space-y-1.5 flex-1 min-h-0 flex flex-col">
+            <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2.5 py-0.5 text-[10px]">🎯 12대 시너지</button>
               <button type="button" data-ptab="dps" class="ptab-btn px-btn px-2.5 py-0.5 text-[10px]">📊 직전 피해량</button>
             </div>
-            <div id="drawerSyn" class="min-h-[62px] space-y-1.5">
+            <div id="drawerSyn" class="min-h-[58px] overflow-y-auto space-y-1.5">
               <div id="synergyList" class="flex flex-wrap gap-1"></div>
               <div id="synergyDetailBox" class="hidden bg-[#f5ecda] border border-[#8c7350] p-1.5 text-[10px] leading-snug text-[#2a1f18]"></div>
             </div>
-            <div id="drawerDps" class="hidden min-h-[62px] space-y-1 text-[10px]">
+            <div id="drawerDps" class="hidden min-h-[58px] overflow-y-auto space-y-1 text-[10px]">
               <div id="dmgMeterTotal" class="font-bold text-[#7a4b1e]">직전 총 0</div>
               <div id="dmgMeterList" class="max-h-24 overflow-y-auto space-y-0.5"></div>
             </div>
@@ -502,9 +525,10 @@
 
   <!-- 일시정지 오버레이 -->
   <div id="pauseOverlay" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-    <div class="px-panel w-full max-w-xs p-5 text-center space-y-3">
+    <div class="px-panel w-full max-w-sm p-4 text-center space-y-3">
       <h2 class="text-lg font-bold text-[#3a2312]">⏸️ 일시정지</h2>
-      <p class="text-xs text-[#594636]">WASD / 방향키 또는 화면 터치 드래그로 이동합니다.</p>
+      <p class="text-[11px] text-[#594636]">WASD / 방향키 또는 화면 터치 드래그로 이동합니다.</p>
+      <div id="pauseBuildSummary" class="bg-[#f5ecda] border border-[#8c7350] p-2.5 text-left text-[10.5px] space-y-1.5 max-h-48 overflow-y-auto"></div>
       <button id="resumeBtn" type="button" class="px-btn px-btn-gold w-full py-2 text-sm font-bold">▶️ 전투 재개</button>
     </div>
   </div>
@@ -543,7 +567,7 @@
   <div id="recipeModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
     <div class="px-panel w-full max-w-3xl max-h-[88vh] flex flex-col p-3 gap-2">
       <div class="flex items-center justify-between border-b border-[#8c7350] pb-1.5">
-        <h2 id="recipeModalTitle" class="text-sm font-bold text-[#3a2312]">📜 전체 진화 조합표 (108종)</h2>
+        <h2 id="recipeModalTitle" class="text-sm font-bold text-[#3a2312]">📜 전체 진화 조합표</h2>
         <button id="closeRecipeBtn" type="button" class="px-btn px-btn-red px-2.5 py-0.5 text-xs">✕ 닫기</button>
       </div>
       <div id="recipeBody" class="grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-y-auto pr-1"></div>
