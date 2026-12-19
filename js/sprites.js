@@ -523,12 +523,12 @@ export const CUSTOM_SPRITE_MANIFEST = new Set([
   // 4대 바이옴 보스 (4종)
   'boss_slime', 'boss_anubis', 'boss_ifrit', 'boss_mage',
 
-  // --- 아직 폴더에 미배치된 항목 (PNG 추가 후 주석 해제) ---
-  // 'tile_grass', 'tile_desert', 'tile_volcano', 'tile_abyss',
-  // 'prop_grass_bush', 'prop_grass_sign', 'prop_grass_stump', 'prop_grass_flowers',
-  // 'prop_desert_cactus', 'prop_desert_pillar', 'prop_desert_pot', 'prop_desert_tumbleweed',
-  // 'prop_volcano_rock', 'prop_volcano_brazier', 'prop_volcano_magma', 'prop_volcano_bones',
-  // 'prop_abyss_obelisk', 'prop_abyss_skulls', 'prop_abyss_candelabra', 'prop_abyss_rune',
+  // 4대 바이옴 바닥 타일 (4종) & 환경 구조물 (16종)
+  'tile_grass', 'tile_desert', 'tile_volcano', 'tile_abyss',
+  'prop_grass_bush', 'prop_grass_sign', 'prop_grass_stump', 'prop_grass_flowers',
+  'prop_desert_cactus', 'prop_desert_pillar', 'prop_desert_pot', 'prop_desert_tumbleweed',
+  'prop_volcano_rock', 'prop_volcano_brazier', 'prop_volcano_magma', 'prop_volcano_bones',
+  'prop_abyss_obelisk', 'prop_abyss_skulls', 'prop_abyss_candelabra', 'prop_abyss_rune',
 
   // 제단 & 드랍 (4종)
   'drop_shrine', 'drop_coin', 'drop_meat', 'drop_chest',
