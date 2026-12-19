@@ -419,6 +419,39 @@ function renderBoardTokens(containerEl, list, boardKind) {
         body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 right-0 bg-emerald-700 text-white text-[7px] font-bold px-0.5 leading-tight">${effPop}</span>`);
       }
     }
+
+    tok.appendChild(body);
+
+    if (canEvo) {
+      tok.insertAdjacentHTML('beforeend', `<span class="match-pill bg-[#7c3aed] text-white font-bold border border-black">✨진화</span>`);
+    } else if (canMerge) {
+      tok.insertAdjacentHTML('beforeend', `<span class="match-pill bg-[#d97706] text-white font-bold border border-black">★합성</span>`);
+    }
+
+    tok.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) return;
+      e.stopPropagation();
+      hideHoverTooltip();
+      startDragSession(e, boardKind, { uid: it.uid, item: it });
+    });
+    tok.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      quickTransferItem(boardKind, it.uid);
+    });
+    tok.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      quickTransferItem(boardKind, it.uid);
+    });
+    tok.addEventListener('pointerenter', (e) => {
+      if (!state.drag) showHoverTooltip(e.clientX, e.clientY, it.id);
+    });
+    tok.addEventListener('pointerleave', hideHoverTooltip);
+
+    containerEl.appendChild(tok);
+  });
+}
+
 function buildStarUpgradePreview(def, curStar = 1) {
   if (!def || curStar >= 3) return '';
   const nextStar = curStar + 1;

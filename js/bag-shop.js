@@ -549,6 +549,12 @@ export function savePrepCheckpoint() {
     altarUses: state.altarUses || 0,
     overdriveMode: !!state.overdriveMode,
     hp: state.player.hp,
+    bagItems: state.bagItems.map(({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct }) => ({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct })),
+    storageItems: state.storageItems.map(({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct }) => ({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct })),
+    shop: state.shop.map(s => ({ ...s }))
+  };
+  persistSave();
+}
 
 export function processWaveEndEconomyAndProducers() {
   const producedNames = [];
@@ -715,31 +721,6 @@ export function recalcStats(keepHpRatio = true) {
     const gs = st.gimmickStars.get('greed_king') || 1;
     const perItem = gs === 1 ? 0.08 : (gs === 2 ? 0.12 : 0.17);
     st.dmgPct += state.bagItems.length * perItem;
-  }
-
-    // v10: 무기·석판·유물·동료 모두 직업 시너지(cls) 합산!
-    if (def.cls && st.synCounts[def.cls] !== undefined) {
-      if (!uniqueSynIds.has(def.cls)) uniqueSynIds.set(def.cls, new Set());
-      uniqueSynIds.get(def.cls).add(it.id);
-    }
-
-    if (def.type === 'relic' && def.stat) {
-      const m = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
-      Object.entries(def.stat).forEach(([k, v]) => {
-        if (k === 'maxHp' || k === 'armor' || k === 'waveHeal' || k === 'waveGold' || k === 'rerollDisc' || k === 'buffDur') st[k] += Math.round(v * m);
-        else if (k === 'vamp') st.lifesteal += v * m;
-        else if (k === 'goldPct') st.goldBonus += v * m;
-        else if (st[k] !== undefined) st[k] += v * m;
-      });
-    }
-  });
-
-  // 가위바위보(삼위일체) & 탐욕왕(보유 아이템 비례) 보너스
-  if (st.gimmicks.has('rps') && hasMelee && hasRanged && hasMagic) {
-    st.dmgPct += 0.45;
-  }
-  if (st.gimmicks.has('greed_king')) {
-    st.dmgPct += state.bagItems.length * 0.08;
   }
 
   Object.keys(SYNERGIES).forEach(k => {
