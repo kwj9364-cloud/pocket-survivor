@@ -348,7 +348,7 @@
   <section id="screenTitle" class="min-h-screen flex items-center justify-center p-3">
     <div class="px-panel w-full max-w-2xl p-4 sm:p-5 space-y-4">
       <div class="text-center space-y-1">
-        <div class="inline-block px-2 py-0.5 bg-[#7a4b1e] text-[#fef3c7] border border-black text-[10px] font-bold">v10.7 · 12대 시너지 · 164종 도감</div>
+        <div class="inline-block px-2 py-0.5 bg-[#7a4b1e] text-[#fef3c7] border border-black text-[10px] font-bold">v10.8 · 12대 시너지 · 황금 제단 · 164종 도감</div>
         <h1 class="text-2xl sm:text-3xl font-bold text-[#3a2312] tracking-tight">🎒 포켓 서바이버</h1>
         <p class="text-xs text-[#594636]">자유 배치 진형판 · 자석 석판 공명 · 20웨이브 뱀서라이크 로그라이트</p>
         <div id="titleArchiveText" class="text-[11px] font-bold text-[#7a4b1e] pt-1">최고 0W · 처치 0 · 클리어 0회 · 도감 0/164</div>
@@ -433,9 +433,11 @@
           <span class="px-2 py-0.5 bg-amber-100 text-amber-900 border border-black">🪙 <b id="prepGold">10</b>G</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
+          <button id="prepAltarBtn" type="button" aria-label="황금 제단 열기" class="px-btn px-btn-purple px-2.5 py-1 text-xs">⛩️제단</button>
           <button id="prepRecipeBtn" type="button" aria-label="진화 조합표 열기" class="px-btn px-2.5 py-1 text-xs">📜조합표</button>
           <button id="prepCodexBtn" type="button" aria-label="도감책 열기" class="px-btn px-2.5 py-1 text-xs">📖도감책</button>
           <button id="prepMuteBtn" type="button" aria-label="음소거 전환" class="px-btn touch-target px-2 py-1 text-xs">🔊</button>
+          <button id="overdriveBtn" type="button" aria-label="위험도 도발 토글" class="px-btn px-2 py-1 text-xs">🔥도발 OFF</button>
           <button id="nextWaveBtn" type="button" class="px-btn px-btn-gold px-3.5 py-1 text-xs font-bold">⚔️W1 출격</button>
         </div>
       </header>
@@ -560,6 +562,18 @@
     <div class="px-panel w-full max-w-md p-4 space-y-3">
       <h2 id="milestoneTitle" class="text-base font-bold text-[#3a2312]">🎁 보스 돌파 마일스톤 보상</h2>
       <div id="milestoneChoices" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- 황금 제단 (골드 싱크) 모달 -->
+  <div id="altarModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="px-panel w-full max-w-md p-4 space-y-3">
+      <div class="flex items-center justify-between border-b border-[#8c7350] pb-1.5">
+        <h2 class="text-base font-bold text-[#3a2312]">⛩️ 황금 제단 (영구 축복)</h2>
+        <button id="closeAltarBtn" type="button" class="px-btn px-btn-red px-2 py-0.5 text-xs">✕ 닫기</button>
+      </div>
+      <div id="altarInfoText" class="text-[11px] text-[#594636] leading-snug">남는 골드를 바쳐 이번 런 동안 영구히 유지되는 축복이나 전설 장비를 획득합니다.</div>
+      <div id="altarChoices" class="space-y-2"></div>
     </div>
   </div>
 
