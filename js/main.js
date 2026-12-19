@@ -1,29 +1,184 @@
-// ... existing code ...
+// ============================================================================
+// js/main.js - v10.6 메인 컨트롤러 (UI · 오디오 · 정비 · 도감책 · 조합표 · 결산)
+// ============================================================================
+
 import {
-  MAX_WAVES, START_GOLD, START_POP, MAX_MYTHICS_PER_RUN,
-  MAX_MYTHIC_WEAPONS, MAX_MYTHIC_ALLIES, ELEMENT_TAGS, BIOMES,
-  calcPopUpgradeCost, getFreeItemDims, TIERS, SYNERGIES, CHARACTERS,
-  WEAPONS_LIST, RELICS_LIST, ITEMS_BY_ID, TOTAL_CODEX_ITEMS,
-  RECIPES, ENEMY_TYPES, ELITE_CODEX_LIST, evaluateRecipeMatch, findRecipeMaterials
+  MAX_WAVES, START_GOLD, START_POP, MAX_MYTHIC_WEAPONS,
+  ELEMENT_TAGS, BIOMES, calcPopUpgradeCost, getFreeItemDims,
+  TIERS, SYNERGIES, CHARACTERS, WEAPONS_LIST, RELICS_LIST,
+  ITEMS_BY_ID, TOTAL_CODEX_ITEMS, RECIPES, ENEMY_TYPES, ELITE_CODEX_LIST,
+  evaluateRecipeMatch, findRecipeMaterials
 } from './data.js';
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
   MAX_FORGE_LV, calcForgeCost, state, bindBagShopHooks, clamp,
   getEquippedWeapons, getUsedPop, getEffectivePopMap,
-  getOwnedMythicCount, getOwnedMythicInfo, getShopSlotEffectiveCost, getAllOwnedEntries,
-  getCodexItemStage,
-  makeItem, buyPopUpgrade, forgeSelectedWeapon, loadSaveData, persistSave, savePrepCheckpoint,
-  recalcStats, rollShop, toggleLockShop, buyShopItem,
-  craftRecipeFromModal, rotateSelectedItem,
-  quickTransferItem, sortStorageItems, canShopItemCombineWithOwned,
-  startDragSession, renderDragGhost, updateDragPreview, finishDragSession
+  getOwnedMythicInfo, getShopSlotEffectiveCost, getAllOwnedEntries,
+  getCodexItemStage, makeItem, buyPopUpgrade, forgeSelectedWeapon,
+  loadSaveData, persistSave, savePrepCheckpoint, recalcStats,
+  rollShop, toggleLockShop, buyShopItem, craftRecipeFromModal,
+  rotateSelectedItem, quickTransferItem, sortStorageItems,
+  canShopItemCombineWithOwned, grantItemToBagOrStorage,
+  startDragSession, renderDragGhost, updateDragPreview, finishDragSession, cancelActiveDrag
 } from './bag-shop.js';
 import {
-  keys, joy, resetJoy, bindCombatHooks, resizeBattleCanvas, stopBattleLoop, startWaveBattle, setBattlePaused
+  INT_W, INT_H, keys, joy, resetJoy, bindCombatHooks,
+  resizeBattleCanvas, stopBattleLoop, startWaveBattle, setBattlePaused
 } from './combat.js';
 
 const $ = id => document.getElementById(id);
-// ... existing code ...
+
+// ============================================================================
+// 1. Web Audio 신디사이저 효과음 (스로틀링 & 음소거 지원)
+// ============================================================================
+let audioCtx = null;
+let isMuted = false;
+const sfxLastTime = {};
+
+function ensureAudio() {
+  if (isMuted) return null;
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playTone(key, freq, endFreq, dur, type = 'square', vol = 0.06, throttleMs = 45) {
+  const nowMs = performance.now();
+  if (throttleMs > 0 && nowMs - (sfxLastTime[key] || 0) < throttleMs) return;
+  sfxLastTime[key] = nowMs;
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  try {
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur);
+  } catch (_) {}
+}
+
+const sfx = {
+  hit:    () => playTone('hit',    420, 260, 0.05, 'triangle', 0.05, 35),
+  snap:   () => playTone('snap',   660, 880, 0.04, 'sine',     0.05, 40),
+  shoot:  () => playTone('shoot',  540, 220, 0.06, 'square',   0.035, 55),
+  slash:  () => playTone('slash',  320, 140, 0.08, 'sawtooth', 0.04, 60),
+  coin:   () => playTone('coin',   880, 1320, 0.09, 'sine',    0.055, 45),
+  buy:    () => playTone('buy',    520, 780, 0.11, 'triangle', 0.06, 40),
+  merge:  () => { playTone('m1', 520, 780, 0.10, 'triangle', 0.07, 0); setTimeout(() => playTone('m2', 780, 1170, 0.14, 'sine', 0.07, 0), 80); },
+  evolve: () => { playTone('e1', 440, 660, 0.10, 'triangle', 0.07, 0); setTimeout(() => playTone('e2', 660, 990, 0.12, 'triangle', 0.07, 0), 85); setTimeout(() => playTone('e3', 990, 1320, 0.18, 'sine', 0.08, 0), 170); },
+  hurt:   () => playTone('hurt',   180, 75,  0.14, 'sawtooth', 0.08, 90),
+  rush:   () => playTone('rush',   260, 520, 0.18, 'sawtooth', 0.06, 120),
+  boss:   () => playTone('boss',   140, 62,  0.32, 'sawtooth', 0.09, 200),
+  boom:   () => playTone('boom',   130, 40,  0.22, 'sawtooth', 0.08, 90),
+  fever:  () => { playTone('f1', 660, 990, 0.12, 'sine', 0.07, 0); setTimeout(() => playTone('f2', 990, 1480, 0.22, 'sine', 0.08, 0), 110); }
+};
+
+function updateMuteButtons() {
+  const icon = isMuted ? '🔇' : '🔊';
+  if ($('muteBtn')) $('muteBtn').textContent = icon;
+  if ($('prepMuteBtn')) $('prepMuteBtn').textContent = icon;
+}
+
+function toggleMute() {
+  isMuted = !isMuted;
+  updateMuteButtons();
+  showToast(isMuted ? '🔇 효과음 꺼짐' : '🔊 효과음 켜짐', 1200);
+}
+
+// ============================================================================
+// 2. 토스트 · 골드 플래시 · 호버 툴팁
+// ============================================================================
+let toastTimer = null;
+function showToast(msg, dur = 2000) {
+  const el = $('globalToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), dur);
+}
+
+function triggerGoldFlash(msg) {
+  const ov = $('goldFlashOverlay');
+  if (ov) {
+    ov.classList.remove('hidden', 'px-flash');
+    void ov.offsetWidth;
+    ov.classList.add('px-flash');
+    setTimeout(() => ov.classList.add('hidden'), 450);
+  }
+  if (msg) showToast(msg, 2400);
+}
+
+function showHoverTooltip(clientX, clientY, itemId) {
+  const tip = $('dragPreviewTooltip');
+  const def = ITEMS_BY_ID[itemId];
+  if (!tip || !def) return;
+  const tier = TIERS[def.tier] || TIERS.common;
+  const elemBadge = def.elem && ELEMENT_TAGS[def.elem] ? ` · ${ELEMENT_TAGS[def.elem].icon}${def.elem}` : '';
+  const synBadge = def.cls && SYNERGIES[def.cls] ? `${SYNERGIES[def.cls].icon}${def.cls}` : '';
+  const statLine = def.type === 'weapon'
+    ? `⚔️${def.dmg} · ⏱️${def.cd}s · 📏${def.rng}`
+    : (def.dirSym ? `방향 ${def.dirSym} · 👥${def.popCost}` : `👥${def.popCost}`);
+
+  tip.innerHTML = `
+    <div class="font-bold text-[#fde047]">${def.name} <span class="text-[9px] font-normal text-[#cfbe9e]">[${tier.name}]</span></div>
+    <div class="text-[9px] text-amber-200">${synBadge}${elemBadge} · ${statLine}</div>
+    <div class="text-[9.5px] text-[#f5ecda] mt-0.5 leading-snug">${def.desc || ''}</div>
+  `;
+  tip.classList.remove('hidden');
+  const left = clamp(clientX + 14, 8, window.innerWidth - 235);
+  const top = clamp(clientY + 14, 8, window.innerHeight - 105);
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+}
+
+function hideHoverTooltip() {
+  const tip = $('dragPreviewTooltip');
+  if (tip) tip.classList.add('hidden');
+}
+
+// ============================================================================
+// 3. 화면 전환 · 타이틀 · 런 시작 & 이어하기
+// ============================================================================
+function setPhase(nextPhase) {
+  state.phase = nextPhase;
+  hideHoverTooltip();
+  cancelActiveDrag();
+
+  $('screenTitle').classList.toggle('hidden', nextPhase !== 'TITLE');
+  $('screenBattle').classList.toggle('hidden', nextPhase !== 'BATTLE');
+  $('screenPrep').classList.toggle('hidden', nextPhase !== 'PREP');
+
+  if (nextPhase === 'TITLE') {
+    stopBattleLoop();
+    $('endOverlay').classList.add('hidden');
+    $('pauseOverlay').classList.add('hidden');
+    renderTitleScreen();
+  } else if (nextPhase === 'BATTLE') {
+    resizeBattleCanvas();
+    renderBattleWeaponStrip();
+  } else if (nextPhase === 'PREP') {
+    stopBattleLoop();
+    renderPrepScreen();
+    if (state.pendingWaveClearModal && state.lastWaveReport) {
+      state.pendingWaveClearModal = false;
+      openWaveClearModal();
+    }
+  }
+}
+
 function renderTitleScreen() {
   const arc = state.saveData.archive;
   $('titleArchiveText').textContent = `최고 ${arc.bestWave}W · 처치 ${arc.totalKills} · 클리어 ${arc.clears}회 · 도감 ${arc.discovered.length}/${TOTAL_CODEX_ITEMS}`;
@@ -41,7 +196,7 @@ function renderTitleScreen() {
     const top = document.createElement('div');
     top.className = 'flex items-center gap-2';
     const c = document.createElement('canvas');
-    c.width = 28; c.height = 28; c.className = 'px w-7 h-7 bg-[#181310] border border-black shrink-0';
+    c.width = 40; c.height = 40; c.className = 'w-9 h-9 bg-[#181310] border border-black shrink-0';
     drawSpriteFit(c, SpriteEngine.getCharSprite(ch.spriteKey));
     top.appendChild(c);
     top.insertAdjacentHTML('beforeend', `<div class="min-w-0"><div class="text-xs font-bold ellipsis">${ch.name}</div><div class="text-[9.5px] font-bold text-[#7a4b1e] ellipsis">${ch.sub}</div></div>`);
@@ -51,7 +206,44 @@ function renderTitleScreen() {
     grid.appendChild(card);
   });
 }
-// ... existing code ...
+
+function startNewRun() {
+  const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
+  state.wave = 1;
+  state.gold = START_GOLD;
+  state.rerollCost = 3;
+  state.freeRerolls = 0;
+  state.kills = 0;
+  state.shopPity = 0;
+  state.maxPop = START_POP;
+  state.popUpgradedThisRound = false;
+  state.permDmgBonus = 0;
+  state.prepTab = 'syn';
+  state.lastWaveReport = null;
+  state.pendingMilestone = false;
+  state.pendingWaveClearModal = false;
+  state.nextUid = 1;
+  state.bagItems = [];
+  state.storageItems = [];
+  state.shop = [];
+  state.selection = null;
+  state.waveDmgMap = new Map();
+  state.totalRunDmgMap = new Map();
+
+  (ch.startItems || []).forEach((id, idx) => {
+    if (!ITEMS_BY_ID[id]) return;
+    const xPct = idx === 0 ? 44 : 58;
+    const yPct = 48;
+    state.bagItems.push(makeItem(id, 1, xPct, yPct, 0));
+  });
+
+  recalcStats(false);
+  rollShop(true);
+  savePrepCheckpoint();
+  sfx.buy();
+  setPhase('PREP');
+}
+
 function continueSavedRun() {
   const cp = state.saveData.checkpoint;
   if (!cp) return;
@@ -70,21 +262,162 @@ function continueSavedRun() {
   state.storageItems = (cp.storageItems || []).filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.xPct ?? 50, it.yPct ?? 50, it.rot || 0, it.evoTier || 0, it.forgeLv || 0, it.savedGold || 0, 1, true));
   state.shop = Array.isArray(cp.shop) ? cp.shop.filter(s => s && ITEMS_BY_ID[s.id]) : [];
   if (!state.shop.length) rollShop(true);
+  state.selection = null;
+  state.waveDmgMap = new Map();
+  state.totalRunDmgMap = new Map();
   recalcStats(false);
   if (cp.hp) state.player.hp = clamp(cp.hp, 1, state.player.maxHp);
   sfx.buy();
   setPhase('PREP');
 }
-// ... existing code ...
+
+function renderBattleWeaponStrip() {
+  const strip = $('battleWeaponStrip');
+  if (!strip) return;
+  strip.innerHTML = '';
+  const items = state.bagItems.filter(it => {
+    const d = ITEMS_BY_ID[it.id];
+    return d && (d.type === 'weapon' || d.allyType);
+  });
+  items.forEach(it => {
+    const def = ITEMS_BY_ID[it.id];
+    const pill = document.createElement('div');
+    pill.className = `px-panel px-1.5 py-0.5 flex items-center gap-1 shrink-0 text-[10px] ${TIERS[def.tier].cls}`;
+    const c = document.createElement('canvas');
+    c.width = 32; c.height = 32; c.className = 'w-5 h-5 shrink-0';
+    drawSpriteFit(c, SpriteEngine.getItemSprite(it.id));
+    pill.appendChild(c);
+    const lvTxt = it.forgeLv ? ` +${it.forgeLv}` : '';
+    pill.insertAdjacentHTML('beforeend', `<span class="font-bold">${def.name}${lvTxt}</span><span class="text-amber-700 font-bold">★${it.star}</span>`);
+    strip.appendChild(pill);
+  });
+}
+
+// ============================================================================
+// 4. 정비 화면 (진형판 · 보류 창고 · 버프선 · 인스펙터 · 6칸 상점 · 시너지/DPS)
+// ============================================================================
+let selectedSynergyKey = null;
+
+function getSelectedObject() {
+  if (!state.selection) return null;
+  if (state.selection.kind === 'bag') {
+    const it = state.bagItems.find(x => x.uid === state.selection.uid);
+    return it ? { ...it, isShop: false } : null;
+  }
+  if (state.selection.kind === 'storage') {
+    const it = state.storageItems.find(x => x.uid === state.selection.uid);
+    return it ? { ...it, isShop: false } : null;
+  }
+  if (state.selection.kind === 'shop') {
+    const slot = state.shop[state.selection.idx];
+    return (slot && !slot.sold) ? { id: slot.id, star: 1, rot: 0, isShop: true, cost: getShopSlotEffectiveCost(slot) } : null;
+  }
+  return null;
+}
+
+export function renderBuffLinesSvg() {
+  const svg = $('buffLinesSvg');
+  const board = $('arenaBoard');
+  if (!svg || !board) return;
+  const rect = board.getBoundingClientRect();
+  const bw = rect.width || 420;
+  const bh = rect.height || 280;
+  const links = (state.drag && state.drag.active && state.drag.previewLinks)
+    ? state.drag.previewLinks
+    : (state.stats.buffLinks || []);
+
+  let html = '';
+  links.forEach(l => {
+    const x1 = ((l.from.xPct ?? 50) / 100) * bw;
+    const y1 = ((l.from.yPct ?? 50) / 100) * bh;
+    const x2 = ((l.to.xPct ?? 50) / 100) * bw;
+    const y2 = ((l.to.yPct ?? 50) / 100) * bh;
+    const col = l.kind === 'amp' ? '#f59e0b' : '#0284c7';
+    html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="2.5" stroke-dasharray="5 3" stroke-opacity="0.82" />`;
+    html += `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="3.5" fill="${col}" />`;
+  });
+  svg.innerHTML = html;
+}
+
+function renderBoardTokens(containerEl, list, boardKind) {
+  if (!containerEl) return;
+  containerEl.innerHTML = '';
+
+  const selObj = getSelectedObject();
+  const mythicInfo = getOwnedMythicInfo();
+  const ownedEntries = getAllOwnedEntries();
+  const popMap = boardKind === 'bag' ? getEffectivePopMap(list) : null;
+  const buffedUids = new Set((state.stats.buffLinks || []).map(l => l.to.uid));
+
+  list.forEach(it => {
+    const def = ITEMS_BY_ID[it.id];
+    if (!def) return;
+    const dim = getFreeItemDims(def.shape, it.rot || 0);
+    const isSel = state.selection && state.selection.kind === boardKind && state.selection.uid === it.uid;
+    const isBuffed = boardKind === 'bag' && buffedUids.has(it.uid);
+
+    let canMerge = false, canEvo = false;
+    if (selObj && (!selObj.uid || selObj.uid !== it.uid)) {
+      if (selObj.id === it.id && (selObj.star || 1) === (it.star || 1) && (it.star || 1) < 3) canMerge = true;
+      if (evaluateRecipeMatch(selObj, it, mythicInfo, ownedEntries)) canEvo = true;
+    }
+
     const tok = document.createElement('div');
     const isSynHi = boardKind === 'bag' && selectedSynergyKey && def.cls === selectedSynergyKey;
     tok.className = `free-token ${def.shape === 'L' ? 'shape-L' : ''} ${isSel ? 'selected' : ''} ${isSynHi ? 'syn-highlight' : ''} ${canEvo ? 'can-evo' : (canMerge ? 'can-merge' : '')} ${isBuffed ? 'buffed' : ''}`;
     if (def.cls) tok.dataset.cls = def.cls;
-    tok.style.left = `${it.xPct}%`;
-    tok.style.top = `${it.yPct}%`;
+    tok.style.left = `${it.xPct ?? 50}%`;
+    tok.style.top = `${it.yPct ?? 50}%`;
     tok.style.width = `${dim.w}px`;
     tok.style.height = `${dim.h}px`;
-// ... existing code ...
+
+    const starGlow = it.star >= 3 ? 'star-3-glow' : (it.star === 2 ? 'star-2-glow' : '');
+    const body = document.createElement('div');
+    body.className = `free-token-body ${TIERS[def.tier].cls} ${starGlow} flex-col p-0.5`;
+
+    const rawSpr = SpriteEngine.getItemSprite(it.id);
+    const rotSpr = SpriteEngine.getRotatedSprite(rawSpr, it.rot || 0);
+    const c = document.createElement('canvas');
+    const cw = Math.max(36, Math.round(dim.w * 1.4));
+    const ch = Math.max(36, Math.round(dim.h * 1.1));
+    c.width = cw; c.height = ch;
+    c.style.width = '88%';
+    c.style.height = dim.h <= 46 ? '64%' : '70%';
+    c.style.objectFit = 'contain';
+    drawSpriteFit(c, rotSpr);
+    body.appendChild(c);
+
+    // 2줄 허용 토큰 이름 라벨 (고양이 방울 등 잘림 해결)
+    const lbl = document.createElement('div');
+    lbl.className = 'token-name-2line w-full text-center text-[7.5px] font-bold bg-black/70 text-[#fef3c7] px-0.5 mt-auto';
+    lbl.textContent = def.name;
+    body.appendChild(lbl);
+
+    // 좌상단 별 / 연마 / 저금통 배지
+    const badges = [];
+    if (it.star > 1) badges.push(`★${it.star}`);
+    if (it.forgeLv > 0) badges.push(`+${it.forgeLv}`);
+    if (it.savedGold > 0) badges.push(`+${it.savedGold}G`);
+    if (badges.length) {
+      body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 left-0 bg-black/80 text-[#fde047] text-[7.5px] font-bold px-0.5 leading-tight">${badges.join(' ')}</span>`);
+    }
+
+    // 우상단 실효 인구수 할인 표시 (할인 중이면 초록 강조)
+    if (boardKind === 'bag' && popMap) {
+      const effPop = popMap.get(it.uid) ?? def.popCost;
+      if (effPop < def.popCost) {
+        body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 right-0 bg-emerald-700 text-white text-[7px] font-bold px-0.5 leading-tight">${effPop}</span>`);
+      }
+    }
+
+    tok.appendChild(body);
+
+    if (canEvo) {
+      tok.insertAdjacentHTML('beforeend', `<span class="match-pill bg-[#7c3aed] text-white font-bold border border-black">✨진화</span>`);
+    } else if (canMerge) {
+      tok.insertAdjacentHTML('beforeend', `<span class="match-pill bg-[#d97706] text-white font-bold border border-black">★합성</span>`);
+    }
+
     tok.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       hideHoverTooltip();
@@ -109,7 +442,79 @@ function continueSavedRun() {
     containerEl.appendChild(tok);
   });
 }
-// ... existing code ...
+
+function renderInspector(obj) {
+  const box = $('inspectorBox');
+  if (!box || !obj || !ITEMS_BY_ID[obj.id]) return;
+  const def = ITEMS_BY_ID[obj.id];
+  const tier = TIERS[def.tier] || TIERS.common;
+  const synInfo = def.cls ? SYNERGIES[def.cls] : null;
+  const elemInfo = def.elem ? ELEMENT_TAGS[def.elem] : null;
+  const ownedEntries = getAllOwnedEntries();
+  const mythicInfo = getOwnedMythicInfo();
+
+  box.innerHTML = '';
+
+  const iconWrap = document.createElement('div');
+  iconWrap.className = `w-14 h-14 shrink-0 border-2 flex items-center justify-center ${tier.cls}`;
+  const cv = document.createElement('canvas');
+  cv.width = 56; cv.height = 56; cv.className = 'w-12 h-12';
+  drawSpriteFit(cv, SpriteEngine.getItemSprite(obj.id));
+  iconWrap.appendChild(cv);
+  box.appendChild(iconWrap);
+
+  const info = document.createElement('div');
+  info.className = 'flex-1 min-w-0 space-y-0.5 text-[10px] leading-snug';
+
+  const forgeTag = obj.forgeLv > 0 ? ` <span class="text-amber-700 font-bold">+${obj.forgeLv}</span>` : '';
+  const synTag = synInfo ? `<span class="px-1 bg-[#3b2f27] text-[#fef3c7] font-bold text-[9px]">${synInfo.icon}${def.cls}</span>` : '';
+  const elemBtnHtml = elemInfo
+    ? `<button type="button" data-elem="${def.elem}" class="elem-info-btn px-1 bg-sky-700 text-white font-bold text-[9px] cursor-pointer hover:brightness-110">${elemInfo.icon}${def.elem}?</button>`
+    : '';
+
+  const statLine = def.type === 'weapon'
+    ? `★${obj.star || 1} · 👥${def.popCost} · ⚔️${def.dmg} · ⏱️${def.cd}s · 📏${def.rng}`
+    : `★${obj.star || 1} · 👥${def.popCost}${def.dirSym ? ` · 방향(${def.dirSym})` : ''}${obj.savedGold ? ` · 🐷적립 +${obj.savedGold}G` : ''}`;
+
+  info.innerHTML = `
+    <div class="flex flex-wrap items-center gap-1">
+      <b class="text-[11.5px] text-[#241810]">${def.name}${forgeTag}</b>
+      <span class="px-1 text-[8.5px] font-bold ${tier.badge}">${tier.name}</span>
+      ${synTag}
+      ${elemBtnHtml}
+    </div>
+    <div class="text-[9.5px] font-bold text-[#6b421a]">${statLine}</div>
+    <div class="text-[9.5px] text-[#3b2f27]">${def.desc || ''}</div>
+  `;
+
+  // 관련 조합식 전부 표시 (즉시 제작 가능 항목은 초록색 강조)
+  const relRecipes = RECIPES.filter(r => r.mats.includes(obj.id) || r.res === obj.id);
+  if (relRecipes.length) {
+    const recWrap = document.createElement('div');
+    recWrap.className = 'pt-0.5 space-y-0.5';
+    relRecipes.forEach(r => {
+      const ready = !!findRecipeMaterials(r, ownedEntries, mythicInfo);
+      const matsTxt = r.mats.map(m => ITEMS_BY_ID[m]?.name || m).join(' + ');
+      const resName = ITEMS_BY_ID[r.res]?.name || r.res;
+      const line = document.createElement('div');
+      line.className = `text-[9px] font-bold ${ready ? 'text-emerald-700' : 'text-[#581c87]'}`;
+      line.textContent = `${ready ? '✅조합가능' : '✨진화'}: ${matsTxt} → ${resName}`;
+      recWrap.appendChild(line);
+    });
+    info.appendChild(recWrap);
+  }
+
+  info.querySelectorAll('.elem-info-btn').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const el = ELEMENT_TAGS[btn.dataset.elem];
+      if (el) showToast(`${el.icon} ${btn.dataset.elem}: ${el.desc}`, 2600);
+    };
+  });
+
+  box.appendChild(info);
+}
+
 export function renderPrepScreen() {
   recalcStats(true);
   const usedPop = getUsedPop();
@@ -137,6 +542,7 @@ export function renderPrepScreen() {
     $('bagTitleText').innerHTML = `⚔️ 진형판 · 신화 <span class="${wFull ? 'text-rose-700 font-extrabold' : ''}">⚔️${mythicInfo.weapons}/${MAX_MYTHIC_WEAPONS}</span>`;
   }
   if ($('shopHeaderRule')) $('shopHeaderRule').textContent = `🛒 6칸 스마트 상점`;
+
   const popCost = calcPopUpgradeCost(state.wave);
   const expBtn = $('expandPopBtn');
   if (expBtn) {
@@ -149,7 +555,7 @@ export function renderPrepScreen() {
   renderBoardTokens($('storageTokens'), state.storageItems, 'storage');
   renderBuffLinesSvg();
 
-  // v10 상점 6칸(2×3) 스마트 슬롯 렌더링
+  // 6칸 스마트 상점 렌더링
   const shopGrid = $('shopGrid');
   shopGrid.innerHTML = '';
   $('pityBadge').textContent = `천장 ${state.shopPity || 0}/4`;
@@ -171,6 +577,7 @@ export function renderPrepScreen() {
     const ringCls = isSel
       ? 'ring-2 ring-sky-500'
       : (shopCanEvo ? 'ring-2 ring-purple-500' : (shopCanMerge ? 'ring-2 ring-amber-500' : (shopCanAnyCombine ? 'ring-2 ring-emerald-500' : '')));
+
     const card = document.createElement('div');
     card.className = `p-1.5 border-2 relative flex flex-col items-center text-center cursor-pointer ${slot.sold ? 'bg-[#2a211c] border-[#594636] opacity-50' : `${TIERS[def.tier].cls} ${ringCls}`}`;
 
@@ -228,9 +635,10 @@ export function renderPrepScreen() {
   $('rerollBtn').disabled = state.freeRerolls <= 0 && state.gold < state.rerollCost;
   $('nextWaveBtn').textContent = `⚔️W${state.wave} 출격`;
 
-  const readyCnt = RECIPES.filter(r => findRecipeMaterials(r, getAllOwnedEntries(), mythicInfo)).length;
+  const readyCnt = RECIPES.filter(r => findRecipeMaterials(r, ownedEntriesForShop, mythicInfo)).length;
   $('prepRecipeBtn').textContent = readyCnt > 0 ? `📜조합표 (${readyCnt}✨)` : '📜조합표';
 
+  // 인스펙터 & 액션 버튼 갱신
   const selObj = getSelectedObject();
   const quickBtn = $('quickMoveBtn');
   const sellBtn = $('sellSelectedBtn');
@@ -287,14 +695,12 @@ export function renderPrepScreen() {
     if (selObj && selObj.isShop) {
       renderInspector(selObj);
     } else {
-      $('inspectorBox').innerHTML = `<div class="text-[10px] text-[#594636] mx-auto text-center">아이템 클릭·드래그 · <b>더블클릭/우클릭</b>으로 진형판↔창고 즉시 이동 · 무기 선택 시 <b>🔨연마</b>!</div>`;
+      $('inspectorBox').innerHTML = `<div class="text-[10px] text-[#594636] mx-auto my-auto text-center">아이템 클릭·드래그 · <b>더블클릭/우클릭</b>으로 진형판↔창고 즉시 이동 · 무기 선택 시 <b>🔨연마</b>!</div>`;
     }
   }
 
   renderSynergyAndDpsDrawer();
 }
-
-let selectedSynergyKey = null;
 
 function updateSynergyHighlights(hoverKey = null) {
   const activeKey = hoverKey || selectedSynergyKey;
@@ -309,6 +715,11 @@ function renderSynergyAndDpsDrawer() {
   const isSyn = state.prepTab === 'syn';
   if ($('drawerSyn')) $('drawerSyn').classList.toggle('hidden', !isSyn);
   if ($('drawerDps')) $('drawerDps').classList.toggle('hidden', isSyn);
+
+  document.querySelectorAll('.ptab-btn').forEach(btn => {
+    const active = btn.dataset.ptab === state.prepTab;
+    btn.classList.toggle('px-btn-gold', active);
+  });
 
   const synList = $('synergyList');
   const synDetail = $('synergyDetailBox');
@@ -366,38 +777,447 @@ function renderSynergyAndDpsDrawer() {
     }
     updateSynergyHighlights(null);
   }
-// ... existing code ...
-  // 관련 조합식 (제작법 & 재료 활용처 · 클릭 시 해당 도감 항목으로 즉시 점프)
-  recEl.innerHTML = '';
-  if (entry.kind === 'item') {
-    const madeBy = RECIPES.filter(r => r.res === entry.id);
-    const usedIn = RECIPES.filter(r => r.mats.includes(entry.id));
 
-    const mkLinkBtn = (id, label) =>
-      `<button type="button" data-jump-id="${id}" class="codex-jump-btn underline decoration-dotted font-bold text-[#5c2c0e] hover:text-amber-700 cursor-pointer">${label}</button>`;
-
-    if (madeBy.length) {
-      recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] font-bold text-[#7c2d12] border-t border-[#cbb896] pt-1.5">🔨 제작 공식 (클릭해 이동)</div>`);
-      madeBy.forEach(r => {
-        const txt = r.mats.map(m => mkLinkBtn(m, ITEMS_BY_ID[m]?.name || m)).join(' + ');
-        recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] bg-[#efe1c2] border border-[#b3996b] px-1.5 py-0.5">${txt} → <b>${entry.found ? entry.name : '???'}</b></div>`);
+  // 직전 웨이브 피해량 미터
+  const listEl = $('dmgMeterList');
+  const totEl = $('dmgMeterTotal');
+  if (listEl && totEl) {
+    const arr = [...(state.waveDmgMap || new Map()).entries()]
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1]);
+    const total = arr.reduce((s, [, v]) => s + v, 0);
+    totEl.textContent = `직전 웨이브 총 피해: ${Math.round(total).toLocaleString()}`;
+    listEl.innerHTML = '';
+    if (!arr.length) {
+      listEl.innerHTML = `<div class="text-[#594636]">전투를 마치면 무기별 피해량이 기록됩니다.</div>`;
+    } else {
+      arr.slice(0, 8).forEach(([wid, dmg]) => {
+        const pct = total > 0 ? Math.round((dmg / total) * 100) : 0;
+        const name = ITEMS_BY_ID[wid]?.name || wid;
+        listEl.insertAdjacentHTML('beforeend', `
+          <div class="flex items-center gap-1.5">
+            <span class="w-24 ellipsis font-bold">${name}</span>
+            <div class="flex-1 h-2.5 bg-[#d8c7a8] border border-[#594636] overflow-hidden">
+              <div class="h-full bg-amber-600" style="width:${pct}%"></div>
+            </div>
+            <span class="w-16 text-right font-bold">${Math.round(dmg).toLocaleString()}</span>
+          </div>
+        `);
       });
     }
-    if (usedIn.length) {
-      recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] font-bold text-[#581c87] border-t border-[#cbb896] pt-1.5">✨ 상위 진화 재료 (클릭해 이동)</div>`);
-      usedIn.slice(0, 6).forEach(r => {
-        const resDef = ITEMS_BY_ID[r.res];
-        const resKnown = getCodexItemStage(r.res) >= 1;
-        const txt = r.mats.map(m => mkLinkBtn(m, ITEMS_BY_ID[m]?.name || m)).join(' + ');
-        const resLabel = resKnown && resDef ? mkLinkBtn(r.res, resDef.name) : '<b>???</b>';
-        recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] bg-[#efe1c2] border border-[#b3996b] px-1.5 py-0.5">${txt} → ${resLabel}</div>`);
-      });
-    }
+  }
+}
 
-    recEl.querySelectorAll('.codex-jump-btn').forEach(btn => {
-      btn.onclick = () => jumpToCodexItem(btn.dataset.jumpId);
+// ============================================================================
+// 5. 웨이브 결산 · 보스 마일스톤 · 조합표 모달
+// ============================================================================
+function openWaveClearModal() {
+  const rep = state.lastWaveReport;
+  if (!rep) return;
+  $('waveClearTitle').textContent = `🎉 W${rep.clearedWave} 클리어!`;
+  const prodHtml = rep.producedNames?.length
+    ? `<div>• 🌾 생산 산출물: <b>${rep.producedNames.join(', ')}</b> (보류 창고)</div>` : '';
+  const piggyHtml = rep.piggyInterestTotal > 0
+    ? `<div>• 🐖 배부른 돼지저금통 적립: <b>+${rep.piggyInterestTotal}G</b></div>` : '';
+  const merchHtml = rep.merchantInterest > 0
+    ? `<div>• 💰 상인 시너지 이자: <b>+${rep.merchantInterest}G</b></div>` : '';
+  const bossWarn = rep.nextIsBoss
+    ? `<div class="mt-1 p-1.5 bg-rose-100 border border-rose-700 text-rose-900 font-bold">⚠️ 다음 웨이브(W${state.wave})는 보스전입니다!</div>` : '';
+
+  $('waveClearBody').innerHTML = `
+    <div>• 클리어 보상: <b>+${rep.clearGold}G</b> · 전리품/경제: <b>+${rep.lootGold}G</b></div>
+    <div>• 처치 수: <b>${rep.kills}마리</b> · 받은 피해: <b>${rep.damageTaken}</b> · 회복: <b>+${rep.healTotal} HP</b></div>
+    <div>• MVP 처치: <b>${rep.topKillName}</b> (${rep.topKillVal}킬)</div>
+    <div>• 최대 인구수 자동 확장: <b>👥 +1 (현재 ${state.maxPop})</b></div>
+    ${prodHtml}${piggyHtml}${merchHtml}${bossWarn}
+  `;
+  $('waveClearModal').classList.remove('hidden');
+}
+
+function openMilestoneModal() {
+  state.pendingMilestone = false;
+  $('milestoneTitle').textContent = `🎁 W${state.wave - 1} 보스 돌파 마일스톤 보상 (택 1)`;
+  const box = $('milestoneChoices');
+  box.innerHTML = '';
+
+  const legPool = [...WEAPONS_LIST, ...RELICS_LIST].filter(x => x.tier === 'legendary' && !x.evoOnly && x.shopPool !== false);
+  const randLeg = legPool[Math.floor(Math.random() * legPool.length)] || ITEMS_BY_ID['w_excalibur'];
+
+  const choices = [
+    {
+      title: '👥 진형 대확장 + 군자금',
+      desc: '최대 인구수 +1 & 보너스 골드 +12G 즉시 획득',
+      apply: () => { state.maxPop += 1; state.gold += 12; showToast('👥 인구수 +1 & +12G 획득!'); }
+    },
+    {
+      title: '⚔️ 영구 각성 + 완전 회복',
+      desc: '모든 공격력 영구 +15% & 체력 100% 회복',
+      apply: () => { state.permDmgBonus += 0.15; recalcStats(false); state.player.hp = state.player.maxHp; showToast('⚔️ 공격력 영구 +15% & 체력 완전 회복!'); }
+    },
+    {
+      title: `🌟 전설 보급: ${randLeg?.name || '전설 장비'}`,
+      desc: `[${randLeg?.name || '전설 장비'}] 지급 & 무료 리롤 +2회`,
+      apply: () => { if (randLeg) grantItemToBagOrStorage(randLeg.id, 1); state.freeRerolls += 2; showToast(`🌟 [${randLeg?.name}] & 무료 리롤 +2회 획득!`); }
+    }
+  ];
+
+  choices.forEach(ch => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'px-btn w-full p-2.5 text-left space-y-0.5';
+    btn.innerHTML = `<div class="text-xs font-bold text-[#3a2312]">${ch.title}</div><div class="text-[10px] font-normal text-[#594636]">${ch.desc}</div>`;
+    btn.onclick = () => {
+      ch.apply();
+      sfx.evolve();
+      $('milestoneModal').classList.add('hidden');
+      recalcStats(true);
+      savePrepCheckpoint();
+      renderPrepScreen();
+    };
+    box.appendChild(btn);
+  });
+
+  $('milestoneModal').classList.remove('hidden');
+}
+
+function openRecipeModal() {
+  $('recipeModalTitle').textContent = `📜 전체 진화 조합표 (${RECIPES.length}종)`;
+  const body = $('recipeBody');
+  body.innerHTML = '';
+
+  const owned = getAllOwnedEntries();
+  const mythicInfo = getOwnedMythicInfo();
+  const sorted = [...RECIPES].map(r => ({
+    r,
+    ready: !!findRecipeMaterials(r, owned, mythicInfo)
+  })).sort((a, b) => Number(b.ready) - Number(a.ready));
+
+  sorted.forEach(({ r, ready }) => {
+    const resDef = ITEMS_BY_ID[r.res];
+    if (!resDef) return;
+    const card = document.createElement('div');
+    card.className = `p-2 border-2 flex items-center justify-between gap-2 ${ready ? 'bg-emerald-50 border-emerald-600' : 'bg-[#f5ecda] border-[#8c7350]'}`;
+
+    const left = document.createElement('div');
+    left.className = 'flex-1 min-w-0 space-y-1';
+    const matsText = r.mats.map(m => ITEMS_BY_ID[m]?.name || m).join(' + ');
+    left.innerHTML = `
+      <div class="text-[10px] text-[#594636] leading-snug">${matsText}</div>
+      <div class="text-xs font-bold text-[#241810] flex items-center gap-1">
+        <span>→ ${resDef.name}</span>
+        <span class="px-1 text-[8.5px] ${TIERS[resDef.tier].badge}">${TIERS[resDef.tier].name}</span>
+      </div>
+    `;
+    card.appendChild(left);
+
+    const right = document.createElement('div');
+    right.className = 'flex items-center gap-1.5 shrink-0';
+    const c = document.createElement('canvas');
+    c.width = 48; c.height = 48; c.className = 'w-9 h-9 bg-[#ede8dc] border border-black';
+    drawSpriteFit(c, SpriteEngine.getItemSprite(r.res));
+    right.appendChild(c);
+
+    if (ready && state.phase === 'PREP') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'px-btn px-btn-purple px-2 py-1 text-[10px]';
+      btn.textContent = '✨조합';
+      btn.onclick = () => {
+        if (craftRecipeFromModal(r)) openRecipeModal();
+      };
+      right.appendChild(btn);
+    }
+    card.appendChild(right);
+    body.appendChild(card);
+  });
+
+  $('recipeModal').classList.remove('hidden');
+}
+
+// ============================================================================
+// 6. 13중 레이어 도감책 모달 (2단계 해금 · 몬스터 3분류 · 원소 사전 · 하이퍼링크 점프)
+// ============================================================================
+const CODEX_TABS = ['무기 도감', '석판 도감', '유물 도감', '몬스터 도감'];
+let codexTabIdx = 0;
+let codexTierFilter = 'all';
+let codexOnlyFound = false;
+let codexShowElemGuide = false;
+const codexSelectedIdx = [0, 0, 0, 0];
+const codexScrollMemory = [0, 0, 0, 0];
+let codexPulseTimer = null;
+
+function drawCodexFallbackBook() {
+  const c = $('codexBookCanvas');
+  if (!c) return;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, 255, 144);
+  g.fillStyle = '#24150d'; g.fillRect(6, 6, 243, 132);
+  g.fillStyle = '#5c3319'; g.fillRect(8, 8, 239, 128);
+  g.fillStyle = '#f2e4c4'; g.fillRect(16, 12, 110, 120);
+  g.fillStyle = '#ebd9b3'; g.fillRect(129, 12, 110, 120);
+  g.fillStyle = '#7c5229'; g.fillRect(126, 10, 3, 124);
+}
+
+function fitCodexStage() {
+  const st = $('codexBookStage');
+  if (!st) return;
+  const scale = Math.min((window.innerWidth - 20) / 765, (window.innerHeight - 20) / 432, 1.32);
+  st.style.transform = `scale(${Math.max(0.42, scale)})`;
+}
+
+function getCodexTabEntries(tabIdx) {
+  if (tabIdx === 0) {
+    return WEAPONS_LIST.map(it => {
+      const stage = getCodexItemStage(it.id);
+      return { kind: 'item', id: it.id, name: it.name, tier: it.tier, found: stage >= 1, stage, def: it };
     });
   }
+  if (tabIdx === 1) {
+    return RELICS_LIST.filter(it => it.shopCat === 'slab').map(it => {
+      const stage = getCodexItemStage(it.id);
+      return { kind: 'item', id: it.id, name: it.name, tier: it.tier, found: stage >= 1, stage, def: it };
+    });
+  }
+  if (tabIdx === 2) {
+    return RELICS_LIST.filter(it => it.shopCat !== 'slab').map(it => {
+      const stage = getCodexItemStage(it.id);
+      return { kind: 'item', id: it.id, name: it.name, tier: it.tier, found: stage >= 1, stage, def: it };
+    });
+  }
+  // 몬스터 탭: 일반 / 엘리트 / 보스 3분류
+  const normals = Object.entries(ENEMY_TYPES)
+    .filter(([, et]) => !et.isBoss)
+    .map(([id, et]) => ({ kind: 'monster', monRank: 'normal', id, frame: et.frames[0], name: et.name, found: true, et }));
+  const elites = ELITE_CODEX_LIST.map(el => ({
+    kind: 'monster', monRank: 'elite', id: el.id, frame: el.id, name: el.name, found: true,
+    et: ENEMY_TYPES[el.base] || ENEMY_TYPES.slime, customDesc: el.desc
+  }));
+  const bosses = Object.entries(ENEMY_TYPES)
+    .filter(([, et]) => et.isBoss)
+    .map(([id, et]) => ({ kind: 'monster', monRank: 'boss', id, frame: et.frames[0], name: et.name, found: true, et }));
+  return [...normals, ...elites, ...bosses];
+}
+
+function renderCodexBook(restoreScroll = true) {
+  const allEntries = getCodexTabEntries(codexTabIdx);
+  const filtered = allEntries.filter(e => {
+    if (codexOnlyFound && !e.found) return false;
+    if (codexTierFilter !== 'all') {
+      if (e.kind === 'monster' && e.monRank !== codexTierFilter) return false;
+      if (e.kind === 'item' && e.tier !== codexTierFilter) return false;
+    }
+    return true;
+  });
+
+  document.querySelectorAll('.cb-bookmark').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.dataset.tab) === codexTabIdx);
+  });
+
+  $('codexTabTitle').textContent = CODEX_TABS[codexTabIdx];
+  const discAll = state.saveData.archive.discovered.length;
+  const pct = Math.round((discAll / Math.max(1, TOTAL_CODEX_ITEMS)) * 100);
+  $('codexRateText').textContent = `수집률 ${pct}% (${discAll}/${TOTAL_CODEX_ITEMS})`;
+  $('codexOnlyFoundBtn').textContent = codexOnlyFound ? '발견만' : '전체 보기';
+
+  // 필터 바
+  const fBar = $('codexFilterBar');
+  fBar.innerHTML = '';
+  const filters = codexTabIdx === 3
+    ? [['all', '전체'], ['normal', '일반'], ['elite', '엘리트'], ['boss', '보스']]
+    : [['all', '전체'], ['common', '일반'], ['rare', '희귀'], ['unique', '유니크'], ['legendary', '전설'], ['mythic', '신화']];
+
+  filters.forEach(([key, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `px-1.5 py-0.5 border border-black font-bold cursor-pointer shrink-0 ${codexTierFilter === key ? 'bg-[#facc15] text-[#1b120c]' : 'bg-[#efe2c6] text-[#3b2f27]'}`;
+    b.textContent = label;
+    b.onclick = () => {
+      codexTierFilter = key;
+      codexSelectedIdx[codexTabIdx] = 0;
+      sfx.hit();
+      renderCodexBook(false);
+    };
+    fBar.appendChild(b);
+  });
+
+  // 좌측 30칸+ 겹침 슬롯 그리드
+  const grid = $('codexSlotGrid');
+  grid.innerHTML = '';
+  const cols = 6;
+  const rows = Math.max(5, Math.ceil(filtered.length / cols));
+  grid.style.height = `${rows * 45 + 6}px`;
+
+  if (codexSelectedIdx[codexTabIdx] >= filtered.length) {
+    codexSelectedIdx[codexTabIdx] = Math.max(0, filtered.length - 1);
+  }
+  const selIdx = codexSelectedIdx[codexTabIdx];
+
+  filtered.forEach((entry, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const slot = document.createElement('button');
+    slot.type = 'button';
+    const clsRank = entry.kind === 'monster' ? `mon-${entry.monRank}` : `tier-${entry.tier}`;
+    slot.className = `cb-slot ${clsRank} ${entry.found ? '' : 'undiscovered'} ${idx === selIdx ? 'selected' : ''}`;
+    slot.style.left = `${col * 45}px`;
+    slot.style.top = `${row * 45}px`;
+    slot.style.zIndex = idx === selIdx ? 6 : (1 + row);
+
+    const cv = document.createElement('canvas');
+    cv.width = 48; cv.height = 48;
+    const raw = entry.kind === 'monster'
+      ? SpriteEngine.getCharSprite(entry.frame)
+      : SpriteEngine.getItemSprite(entry.id);
+    drawSpriteFit(cv, entry.found ? raw : SpriteEngine.getDarkSilhouette(raw, '#261c15'));
+    slot.appendChild(cv);
+
+    if (entry.kind === 'item' && entry.stage >= 2) {
+      slot.insertAdjacentHTML('beforeend', `<span class="cb-master-star" title="2단계 마스터">★</span>`);
+    }
+
+    slot.onclick = () => {
+      codexSelectedIdx[codexTabIdx] = idx;
+      codexShowElemGuide = false;
+      sfx.hit();
+      renderCodexBook(false);
+    };
+    grid.appendChild(slot);
+  });
+
+  const cursor = $('codexCornerCursor');
+  if (filtered.length > 0) {
+    cursor.classList.remove('hidden');
+    cursor.style.left = `${(selIdx % cols) * 45}px`;
+    cursor.style.top = `${Math.floor(selIdx / cols) * 45}px`;
+  } else {
+    cursor.classList.add('hidden');
+  }
+
+  const foundInTab = allEntries.filter(e => e.found).length;
+  $('codexGridStatus').textContent = `발견 ${foundInTab} / ${allEntries.length}개`;
+
+  const vp = $('codexGridViewport');
+  if (vp && restoreScroll) vp.scrollTop = codexScrollMemory[codexTabIdx] || 0;
+
+  renderCodexDetail(filtered[selIdx] || null);
+}
+
+function renderCodexDetail(entry) {
+  const mag = $('codexMagCanvas');
+  const nameEl = $('codexDetailName');
+  const badgesEl = $('codexDetailBadges');
+  const statsEl = $('codexDetailStats');
+  const descEl = $('codexDetailDesc');
+  const recEl = $('codexDetailRecipes');
+
+  if (codexShowElemGuide) {
+    mag.getContext('2d').clearRect(0, 0, mag.width, mag.height);
+    nameEl.textContent = '🔥 7대 원소 속성 사전';
+    badgesEl.innerHTML = `<span class="px-1.5 py-0.5 bg-amber-600 text-white text-[9px] font-bold">전투 상태이상 가이드</span>`;
+    statsEl.textContent = '원소 무기는 적중 시 고유 상태이상을 부여합니다.';
+    descEl.innerHTML = Object.entries(ELEMENT_TAGS)
+      .map(([k, v]) => `<div class="mb-1"><b>${v.icon} ${k}</b>: ${v.desc}</div>`)
+      .join('');
+    recEl.innerHTML = '';
+    return;
+  }
+
+  if (!entry) {
+    mag.getContext('2d').clearRect(0, 0, mag.width, mag.height);
+    nameEl.textContent = '항목 없음';
+    badgesEl.innerHTML = '';
+    statsEl.textContent = '-';
+    descEl.textContent = '표시할 항목이 없습니다.';
+    recEl.innerHTML = '';
+    return;
+  }
+
+  const rawSpr = entry.kind === 'monster'
+    ? SpriteEngine.getCharSprite(entry.frame)
+    : SpriteEngine.getItemSprite(entry.id);
+  drawSpriteFit(mag, entry.found ? rawSpr : SpriteEngine.getDarkSilhouette(rawSpr, '#261c15'));
+
+  if (entry.kind === 'monster') {
+    const rankMeta = {
+      normal: { label: '일반', cls: 'bg-stone-600 text-white' },
+      elite:  { label: '엘리트', cls: 'bg-purple-700 text-white' },
+      boss:   { label: '보스', cls: 'bg-rose-600 text-white' }
+    }[entry.monRank] || { label: '일반', cls: 'bg-stone-600 text-white' };
+
+    nameEl.textContent = entry.name;
+    badgesEl.innerHTML = `<span class="px-1.5 py-0.5 text-[9px] font-bold ${rankMeta.cls}">${rankMeta.label}</span>`;
+    statsEl.textContent = `체력 ${entry.et.hp} · 공격 ${entry.et.dmg} · 속도 ${entry.et.spd} · 보상 ${entry.et.gold}G`;
+    descEl.textContent = entry.customDesc || (entry.et.isBoss
+      ? '각 바이옴의 5웨이브마다 출현하는 강력한 보스입니다. 체력 50% 이하에서 2페이즈로 각성합니다.'
+      : (entry.et.ranged ? '원거리 투사체를 발사하며 진형을 압박하는 몬스터입니다.' : '플레이어에게 빠르게 접근해 근접 공격을 가하는 몬스터입니다.'));
+    recEl.innerHTML = '';
+    return;
+  }
+
+  const def = entry.def;
+  const tier = TIERS[def.tier] || TIERS.common;
+  nameEl.textContent = entry.found ? entry.name : '??? (미발견)';
+
+  let badgeHtml = `<span class="px-1.5 py-0.5 text-[9px] font-bold ${tier.badge}">${tier.name}</span>`;
+  if (entry.found && def.cls && SYNERGIES[def.cls]) {
+    badgeHtml += `<span class="px-1.5 py-0.5 text-[9px] font-bold bg-[#3b2f27] text-[#fef3c7]">${SYNERGIES[def.cls].icon}${def.cls}</span>`;
+  }
+  if (entry.found && def.elem && ELEMENT_TAGS[def.elem]) {
+    badgeHtml += `<button type="button" data-elem="${def.elem}" class="codex-elem-btn px-1.5 py-0.5 text-[9px] font-bold bg-sky-700 text-white cursor-pointer">${ELEMENT_TAGS[def.elem].icon}${def.elem}?</button>`;
+  }
+  if (entry.stage >= 2) {
+    badgeHtml += `<span class="px-1.5 py-0.5 text-[9px] font-bold bg-amber-500 text-[#1b120c]">★마스터</span>`;
+  } else if (entry.stage === 1) {
+    badgeHtml += `<span class="px-1.5 py-0.5 text-[9px] font-bold bg-emerald-700 text-white">1단계 발견</span>`;
+  }
+  badgesEl.innerHTML = badgeHtml;
+  badgesEl.querySelectorAll('.codex-elem-btn').forEach(btn => {
+    btn.onclick = () => {
+      const el = ELEMENT_TAGS[btn.dataset.elem];
+      if (el) showToast(`${el.icon} ${btn.dataset.elem}: ${el.desc}`, 2600);
+    };
+  });
+
+  if (!entry.found) {
+    statsEl.textContent = '상점 구매 또는 진화 조합으로 발견하세요.';
+    descEl.textContent = '아직 기록되지 않은 미발견 항목입니다.';
+  } else {
+    statsEl.textContent = def.type === 'weapon'
+      ? `공격 ${def.dmg} · 쿨 ${def.cd}s · 사거리 ${def.rng} · 👥${def.popCost}`
+      : `👥${def.popCost}${def.dirSym ? ` · 방향(${def.dirSym})` : ''} · 사용 ${state.saveData.archive.usedCounts?.[entry.id] || 0}회`;
+    descEl.textContent = def.desc || '';
+  }
+
+  // 관련 조합식 (제작법 & 재료 활용처 · 클릭 시 해당 도감 항목으로 즉시 점프)
+  recEl.innerHTML = '';
+  const madeBy = RECIPES.filter(r => r.res === entry.id);
+  const usedIn = RECIPES.filter(r => r.mats.includes(entry.id));
+
+  const mkLinkBtn = (id, label) =>
+    `<button type="button" data-jump-id="${id}" class="codex-jump-btn underline decoration-dotted font-bold text-[#5c2c0e] hover:text-amber-700 cursor-pointer">${label}</button>`;
+
+  if (madeBy.length) {
+    recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] font-bold text-[#7c2d12] border-t border-[#cbb896] pt-1.5">🔨 제작 공식 (클릭해 이동)</div>`);
+    madeBy.forEach(r => {
+      const txt = r.mats.map(m => mkLinkBtn(m, ITEMS_BY_ID[m]?.name || m)).join(' + ');
+      recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] bg-[#efe1c2] border border-[#b3996b] px-1.5 py-0.5">${txt} → <b>${entry.found ? entry.name : '???'}</b></div>`);
+    });
+  }
+  if (usedIn.length) {
+    recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] font-bold text-[#581c87] border-t border-[#cbb896] pt-1.5">✨ 상위 진화 재료 (클릭해 이동)</div>`);
+    usedIn.slice(0, 6).forEach(r => {
+      const resDef = ITEMS_BY_ID[r.res];
+      const resKnown = getCodexItemStage(r.res) >= 1;
+      const txt = r.mats.map(m => mkLinkBtn(m, ITEMS_BY_ID[m]?.name || m)).join(' + ');
+      const resLabel = resKnown && resDef ? mkLinkBtn(r.res, resDef.name) : '<b>???</b>';
+      recEl.insertAdjacentHTML('beforeend', `<div class="text-[10px] bg-[#efe1c2] border border-[#b3996b] px-1.5 py-0.5">${txt} → ${resLabel}</div>`);
+    });
+  }
+
+  recEl.querySelectorAll('.codex-jump-btn').forEach(btn => {
+    btn.onclick = () => jumpToCodexItem(btn.dataset.jumpId);
+  });
 }
 
 function jumpToCodexItem(id) {
@@ -418,7 +1238,29 @@ function jumpToCodexItem(id) {
   sfx.hit();
   renderCodexBook(true);
 }
-// ... existing code ...
+
+function openCodexModal() {
+  drawCodexFallbackBook();
+  fitCodexStage();
+  codexShowElemGuide = false;
+  $('codexModal').classList.remove('hidden');
+  renderCodexBook(true);
+  clearInterval(codexPulseTimer);
+  codexPulseTimer = setInterval(() => {
+    const cur = $('codexCornerCursor');
+    if (cur) cur.classList.toggle('pulse');
+  }, 330);
+}
+
+function closeCodexModal() {
+  $('codexModal').classList.add('hidden');
+  clearInterval(codexPulseTimer);
+  codexPulseTimer = null;
+}
+
+// ============================================================================
+// 7. 일시정지 빌드 요약 & 게임 종료 MVP 결산 리포트
+// ============================================================================
 let lastEndCopyText = '';
 
 function renderPauseBuildSummary() {
@@ -504,7 +1346,21 @@ function endGame(victory) {
   `;
   $('endOverlay').classList.remove('hidden');
 }
-// ... existing code ...
+
+// ============================================================================
+// 8. 이벤트 바인딩 & 초기화
+// ============================================================================
+function bindEvents() {
+  // 타이틀
+  $('startRunBtn').onclick = startNewRun;
+  $('continueRunBtn').onclick = continueSavedRun;
+  $('titleCodexBtn').onclick = openCodexModal;
+
+  // 정비 화면
+  $('prepRecipeBtn').onclick = openRecipeModal;
+  $('prepCodexBtn').onclick = openCodexModal;
+  $('prepMuteBtn').onclick = toggleMute;
+  $('muteBtn').onclick = toggleMute;
   $('expandPopBtn').onclick = buyPopUpgrade;
   $('forgeWeaponBtn').onclick = forgeSelectedWeapon;
   $('rotateBtn').onclick = rotateSelectedItem;
@@ -512,11 +1368,67 @@ function endGame(victory) {
   $('nextWaveBtn').onclick = startWaveBattle;
   if ($('sortStorageTierBtn')) $('sortStorageTierBtn').onclick = () => sortStorageItems('tier');
   if ($('sortStorageNameBtn')) $('sortStorageNameBtn').onclick = () => sortStorageItems('name');
-// ... existing code ...
+
+  document.querySelectorAll('.ptab-btn').forEach(btn => {
+    btn.onclick = () => {
+      state.prepTab = btn.dataset.ptab;
+      sfx.hit();
+      renderSynergyAndDpsDrawer();
+    };
+  });
+
+  // 진형판/창고 빈 공간 클릭 시 선택 해제
+  ['arenaBoard', 'storageBoard'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.target === el || e.target.id === 'arenaTokens' || e.target.id === 'storageTokens') {
+        state.selection = null;
+        renderPrepScreen();
+      }
+    });
+  });
+
+  // 모달 닫기
+  $('closeRecipeBtn').onclick = () => $('recipeModal').classList.add('hidden');
+  $('closeWaveClearBtn').onclick = () => {
+    $('waveClearModal').classList.add('hidden');
+    if (state.pendingMilestone) openMilestoneModal();
+  };
+  $('closeCodexBtn').onclick = closeCodexModal;
+  $('codexOnlyFoundBtn').onclick = () => {
+    codexOnlyFound = !codexOnlyFound;
+    codexSelectedIdx[codexTabIdx] = 0;
+    sfx.hit();
+    renderCodexBook(false);
+  };
+  $('codexElemGuideBtn').onclick = () => {
+    codexShowElemGuide = !codexShowElemGuide;
+    sfx.hit();
+    renderCodexBook(false);
+  };
+  document.querySelectorAll('.cb-bookmark').forEach(btn => {
+    btn.onclick = () => {
+      const vp = $('codexGridViewport');
+      if (vp) codexScrollMemory[codexTabIdx] = vp.scrollTop;
+      codexTabIdx = Number(btn.dataset.tab);
+      codexTierFilter = 'all';
+      codexShowElemGuide = false;
+      sfx.hit();
+      renderCodexBook(true);
+    };
+  });
+  const cbImg = $('codexBookImg');
+  if (cbImg) {
+    cbImg.onload = () => cbImg.classList.remove('hidden');
+    if (cbImg.complete && cbImg.naturalWidth > 0) cbImg.classList.remove('hidden');
+  }
+
+  // 일시정지 & 결산
   $('pauseBtn').onclick = () => setPausedUi(true);
   $('resumeBtn').onclick = () => setPausedUi(false);
+  $('restartBtn').onclick = () => setPhase('TITLE');
 
-  // 창 전환 / 백그라운드 시 자동 일시정지 & 키 입력 초기화
   const autoPauseOnHide = () => {
     Object.keys(keys).forEach(k => { keys[k] = false; });
     resetJoy();
@@ -527,7 +1439,65 @@ function endGame(victory) {
 
   $('copyResultBtn').onclick = () => {
     const txt = lastEndCopyText || `[포켓 서바이버] W${state.wave}/${MAX_WAVES} · 처치 ${state.kills} · 골드 ${state.gold}G`;
-// ... existing code ...
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(txt).then(
+        () => showToast('📋 전투 결과 요약이 클립보드에 복사되었습니다!'),
+        () => showToast('복사에 실패했습니다.')
+      );
+    } else {
+      showToast(txt, 3000);
+    }
+  };
+
+  // 정비 화면 드래그 & 드롭 글로벌 포인터
+  window.addEventListener('pointermove', (e) => {
+    if (!state.drag || e.pointerId !== state.drag.pointerId) return;
+    state.drag.curX = e.clientX;
+    state.drag.curY = e.clientY;
+    if (!state.drag.active && Math.hypot(e.clientX - state.drag.startX, e.clientY - state.drag.startY) >= 6) {
+      state.drag.active = true;
+      hideHoverTooltip();
+    }
+    if (state.drag.active) {
+      renderDragGhost();
+      updateDragPreview();
+    }
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (state.drag && e.pointerId === state.drag.pointerId) finishDragSession();
+  });
+  window.addEventListener('pointercancel', (e) => {
+    if (state.drag && e.pointerId === state.drag.pointerId) cancelActiveDrag();
+  });
+
+  // 전투 캔버스 터치/마우스 가상 조이스틱
+  const gc = $('gameCanvas');
+  if (gc) {
+    const toCanvasPt = (e) => {
+      const r = gc.getBoundingClientRect();
+      return {
+        x: ((e.clientX - r.left) / Math.max(1, r.width)) * INT_W,
+        y: ((e.clientY - r.top) / Math.max(1, r.height)) * INT_H
+      };
+    };
+    gc.addEventListener('pointerdown', (e) => {
+      if (state.phase !== 'BATTLE' || state.paused) return;
+      const pt = toCanvasPt(e);
+      joy.active = true; joy.id = e.pointerId;
+      joy.sx = pt.x; joy.sy = pt.y; joy.cx = pt.x; joy.cy = pt.y;
+      gc.setPointerCapture?.(e.pointerId);
+    });
+    gc.addEventListener('pointermove', (e) => {
+      if (!joy.active || e.pointerId !== joy.id) return;
+      const pt = toCanvasPt(e);
+      joy.cx = pt.x; joy.cy = pt.y;
+    });
+    const endJoy = (e) => { if (joy.active && e.pointerId === joy.id) resetJoy(); };
+    gc.addEventListener('pointerup', endJoy);
+    gc.addEventListener('pointercancel', endJoy);
+  }
+
+  // 키보드 단축키
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     if (state.phase === 'PREP' && e.code === 'KeyR') {
@@ -553,5 +1523,43 @@ function endGame(victory) {
     }
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  window.addEventListener('resize', () => {
+    if (state.phase === 'PREP') renderBuffLinesSvg();
+    if (!$('codexModal').classList.contains('hidden')) fitCodexStage();
+  });
 }
-// ... existing code ...
+
+// 커스텀 PNG 지연 로드 완료 시 현재 화면 자동 갱신
+let spriteRedrawTimer = null;
+SpriteEngine.onCustomLoad = () => {
+  clearTimeout(spriteRedrawTimer);
+  spriteRedrawTimer = setTimeout(() => {
+    if (state.phase === 'TITLE') renderTitleScreen();
+    else if (state.phase === 'PREP') renderPrepScreen();
+    if (!$('codexModal').classList.contains('hidden')) renderCodexBook(false);
+  }, 120);
+};
+
+// ============================================================================
+// 9. 앱 부팅
+// ============================================================================
+bindBagShopHooks({
+  showToast,
+  triggerGoldFlash,
+  sfx,
+  renderPrepScreen,
+  renderBuffLinesSvg
+});
+
+bindCombatHooks({
+  setPhase,
+  showToast,
+  sfx,
+  endGame
+});
+
+loadSaveData();
+bindEvents();
+updateMuteButtons();
+setPhase('TITLE');

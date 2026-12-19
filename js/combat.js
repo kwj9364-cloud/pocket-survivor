@@ -1460,30 +1460,6 @@ function updateBattle(dt) {
       e.chillT -= dt;
       if (e.chillT <= 0) e.deepChill = false;
     }
-        }
-      }
-    } else {
-      const followAng = performance.now() * 0.0012 + idx * 1.3;
-      const gx = p.x + Math.cos(followAng) * 44, gy = p.y + Math.sin(followAng) * 44;
-      const da = Math.atan2(gy - al.y, gx - al.x);
-      if (Math.hypot(gx - al.x, gy - al.y) > 10) {
-        al.x = clamp(al.x + Math.cos(da) * al.spd * dt, ARENA_L + 12, ARENA_R - 12);
-        al.y = clamp(al.y + Math.sin(da) * al.spd * dt, ARENA_T + 12, ARENA_B - 12);
-      }
-    }
-  });
-
-  // 적 AI & 상태이상(화염·독·출혈·빙결) 업데이트
-  const hasBlackhole = state.stats.gimmicks.has('blackhole');
-  let bossRef = null;
-
-  for (let i = waveState.enemies.length - 1; i >= 0; i--) {
-    const e = waveState.enemies[i];
-    if (e.hp <= 0) { waveState.enemies.splice(i, 1); continue; }
-    if (e.isBoss) bossRef = e;
-    e.animT += dt * 6;
-    if (e.hitFlash > 0) e.hitFlash -= dt;
-    if (e.chillT > 0) e.chillT -= dt;
 
     if (e.burnT > 0) {
       e.burnT -= dt;
@@ -2128,6 +2104,10 @@ function renderBattle() {
     if (rw.swingT > 0) g.rotate(rw.swingAngle + Math.PI / 4);
     g.imageSmoothingEnabled = isHiRes;
     if (isHiRes) g.imageSmoothingQuality = 'high';
+    g.drawImage(wSpr, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
+    g.restore();
+  });
+
   // 투사체 렌더링 (신화/명작 등급 오라 트레일 지원)
   waveState.projectiles.forEach(pr => {
     const spr = VFX_SPRITES[pr.sprite] || VFX_SPRITES.arrow;

@@ -241,6 +241,163 @@ export function buyPopUpgrade() {
   if (state.gold < cost) {
     hooks.showToast(`골드 부족! (필요 ${cost}G · 돈템 빌드로 골드를 모아보세요)`);
     return false;
+  }
+  state.gold -= cost;
+  state.maxPop += 1;
+  state.popUpgradedThisRound = true;
+  hooks.sfx.buy();
+  hooks.showToast(`👥 최대 인구수 +1 증가! (현재 ${state.maxPop})`);
+  savePrepCheckpoint();
+  hooks.renderPrepScreen();
+  return true;
+}
+
+export function forgeSelectedWeapon() {
+  if (state.phase !== 'PREP' || !state.selection) return false;
+  const list = state.selection.kind === 'bag' ? state.bagItems : (state.selection.kind === 'storage' ? state.storageItems : null);
+  if (!list) return false;
+  const it = list.find(x => x.uid === state.selection.uid);
+  const def = it ? ITEMS_BY_ID[it.id] : null;
+  if (!it || !def || def.type !== 'weapon') return false;
+  const lv = it.forgeLv || 0;
+  if (lv >= MAX_FORGE_LV) {
+    hooks.showToast('이미 최대 연마(+5) 단계입니다!');
+    return false;
+  }
+  const cost = calcForgeCost(lv);
+  if (state.gold < cost) {
+    hooks.showToast(`연마 골드 부족! (필요 ${cost}G)`);
+    return false;
+  }
+  state.gold -= cost;
+  it.forgeLv = lv + 1;
+  hooks.sfx.merge();
+  hooks.showToast(`🔨 [${def.name}] +${it.forgeLv} 연마 성공! (공 +12%, 공속 +4%)`);
+  recalcStats(true);
+  savePrepCheckpoint();
+  hooks.renderPrepScreen();
+  return true;
+}
+
+export function rotateSelectedItem() {
+  if (state.phase !== 'PREP' || !state.selection) return false;
+  const list = state.selection.kind === 'bag' ? state.bagItems : (state.selection.kind === 'storage' ? state.storageItems : null);
+  if (!list) return false;
+  const it = list.find(x => x.uid === state.selection.uid);
+  const def = it ? ITEMS_BY_ID[it.id] : null;
+  if (!it || !def || def.shape === '1x1') return false;
+  it.rot = ((it.rot || 0) + 1) % 4;
+  hooks.sfx.hit();
+  recalcStats(true);
+  savePrepCheckpoint();
+  hooks.renderPrepScreen();
+  return true;
+}
+
+export function cancelActiveDrag() {
+  state.drag = null;
+  const ghost = $('dragGhost');
+  if (ghost) ghost.classList.add('hidden');
+  const aGuide = $('arenaSnapGuide');
+  if (aGuide) aGuide.classList.add('hidden');
+  const sGuide = $('storageSnapGuide');
+  if (sGuide) sGuide.classList.add('hidden');
+  hooks.renderBuffLinesSvg();
+}
+
+function resolveProbResult(defaultId, probRes) {
+  if (!Array.isArray(probRes) || !probRes.length) return defaultId;
+  let r = Math.random();
+  for (const p of probRes) {
+    r -= p.chance;
+    if (r <= 0 && ITEMS_BY_ID[p.id]) return p.id;
+  }
+  return defaultId;
+}
+
+function executeMerge(srcItem, targetIt) {
+  targetIt.star = Math.min(3, (targetIt.star || 1) + 1);
+  targetIt.evoTier = Math.max(targetIt.evoTier || 0, srcItem.evoTier || 0);
+  targetIt.forgeLv = Math.max(targetIt.forgeLv || 0, srcItem.forgeLv || 0);
+  targetIt.savedGold = (targetIt.savedGold || 0) + (srcItem.savedGold || 0);
+  recordDiscovery(targetIt.id, true, 2);
+  const def = ITEMS_BY_ID[targetIt.id];
+  hooks.sfx.merge();
+  hooks.showToast(`⭐ [${def?.name || targetIt.id}] ★${targetIt.star} 합성 성공!`);
+}
+
+function executeEvolutionOnBoard(targetBoard, targetIt, evo, srcItem) {
+  if (evo.thirdEntry) {
+    if (evo.thirdEntry.kind === 'bag') state.bagItems = state.bagItems.filter(x => x.uid !== evo.thirdEntry.uid);
+    else state.storageItems = state.storageItems.filter(x => x.uid !== evo.thirdEntry.uid);
+  }
+  const finalId = resolveProbResult(evo.id, evo.probRes);
+  const resDef = ITEMS_BY_ID[finalId];
+  const maxForge = Math.max(targetIt.forgeLv || 0, srcItem?.forgeLv || 0, evo.thirdEntry?.item?.forgeLv || 0);
+  targetIt.id = finalId;
+  targetIt.star = evo.inheritedStar || 1;
+  targetIt.evoTier = Math.max(targetIt.evoTier || 0, evo.evoTier || 1);
+  targetIt.forgeLv = resDef?.type === 'weapon' ? maxForge : 0;
+  targetIt.savedGold = 0;
+  targetIt.rot = 0;
+  recordDiscovery(finalId, true, 2);
+  state.selection = { kind: targetBoard, uid: targetIt.uid };
+  hooks.sfx.evolve();
+  if (resDef?.tier === 'mythic') {
+    hooks.triggerGoldFlash(`🌟 신화 진화 완성! [${resDef.name}] 탄생!`);
+  } else {
+    hooks.showToast(`✨ 진화 성공! [${resDef?.name || finalId}] ★${targetIt.star} 완성!`);
+  }
+}
+
+export function craftRecipeFromModal(rec) {
+  const match = findRecipeMaterials(rec, getAllOwnedEntries(), getOwnedMythicInfo());
+  if (!match) {
+    hooks.showToast('재료가 부족하거나 신화 무기 보유 상한(2개)에 도달했습니다.');
+    return false;
+  }
+  const first = match.used[0];
+  const maxForge = Math.max(...match.used.map(u => u.item.forgeLv || 0));
+  match.used.forEach(u => {
+    if (u.kind === 'bag') state.bagItems = state.bagItems.filter(x => x.uid !== u.uid);
+    else state.storageItems = state.storageItems.filter(x => x.uid !== u.uid);
+  });
+
+  const finalId = resolveProbResult(match.id, match.probRes);
+  const resDef = ITEMS_BY_ID[finalId];
+  const canBag = getUsedPop() + getIncomingPopCost(resDef) <= state.maxPop;
+  const targetBoard = canBag ? 'bag' : 'storage';
+  const spot = (first && first.kind === targetBoard)
+    ? { xPct: first.item.xPct ?? 50, yPct: first.item.yPct ?? 50 }
+    : findFreeBoardSpot(targetBoard, finalId, 0);
+
+  const created = makeItem(
+    finalId,
+    match.inheritedStar || 1,
+    spot.xPct,
+    spot.yPct,
+    0,
+    match.evoTier || 1,
+    resDef?.type === 'weapon' ? maxForge : 0,
+    0,
+    2
+  );
+  if (targetBoard === 'bag') state.bagItems.push(created);
+  else state.storageItems.push(created);
+
+  state.selection = { kind: targetBoard, uid: created.uid };
+  hooks.sfx.evolve();
+  if (resDef?.tier === 'mythic') {
+    hooks.triggerGoldFlash(`🌟 신화 진화 완성! [${resDef.name}] 탄생!`);
+  } else {
+    hooks.showToast(`✨ [${resDef?.name || finalId}] 제작 완료!`);
+  }
+  recalcStats(true);
+  savePrepCheckpoint();
+  hooks.renderPrepScreen();
+  return true;
+}
+
 function safeNum(val, fallback, min = 0, max = Infinity) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
@@ -626,8 +783,6 @@ export function canShopItemCombineWithOwned(itemId) {
   const mythicInfo = getOwnedMythicInfo();
   const virtualItem = { id: itemId, star: 1, uid: -777 };
   return ownedEntries.some(e => !!evaluateRecipeMatch(virtualItem, e.item, mythicInfo, ownedEntries));
-}
-  return weighted[0].it;
 }
 
 export function rollShop(isFree = false) {
