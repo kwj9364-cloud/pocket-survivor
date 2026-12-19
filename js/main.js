@@ -14,7 +14,8 @@ import {
   MAX_FORGE_LV, calcForgeCost, calcAltarCost, state, bindBagShopHooks, clamp,
   getEquippedWeapons, getUsedPop, getEffectivePopMap,
   getOwnedMythicInfo, getShopSlotEffectiveCost, getAllOwnedEntries,
-  getCodexItemStage, makeItem, buyPopUpgrade, toggleOverdriveMode, prayGoldenAltar, forgeSelectedWeapon,
+  getCodexItemStage, makeItem, buyPopUpgrade, toggleOverdriveMode,
+  getSupplyTierMeta, pickWaveScaledSupplyItem, prayGoldenAltar, forgeSelectedWeapon,
   loadSaveData, persistSave, savePrepCheckpoint, recalcStats,
   rollShop, toggleLockShop, buyShopItem, craftRecipeFromModal,
   rotateSelectedItem, quickTransferItem, sortStorageItems,
@@ -894,12 +895,13 @@ function openWaveClearModal() {
 
 function openMilestoneModal() {
   state.pendingMilestone = false;
-  $('milestoneTitle').textContent = `🎁 W${state.wave - 1} 보스 돌파 마일스톤 보상 (택 1)`;
+  const clearedWave = Math.max(1, state.wave - 1);
+  $('milestoneTitle').textContent = `🎁 W${clearedWave} 보스 돌파 마일스톤 보상 (택 1)`;
   const box = $('milestoneChoices');
   box.innerHTML = '';
 
-  const legPool = [...WEAPONS_LIST, ...RELICS_LIST].filter(x => x.tier === 'legendary' && !x.evoOnly && x.shopPool !== false);
-  const randLeg = legPool[Math.floor(Math.random() * legPool.length)] || ITEMS_BY_ID['w_excalibur'];
+  const supplyMeta = getSupplyTierMeta(clearedWave);
+  const randSupply = pickWaveScaledSupplyItem(clearedWave);
 
   const choices = [
     {
@@ -913,9 +915,13 @@ function openMilestoneModal() {
       apply: () => { state.permDmgBonus += 0.15; recalcStats(false); state.player.hp = state.player.maxHp; showToast('⚔️ 공격력 영구 +15% & 체력 완전 회복!'); }
     },
     {
-      title: `🌟 전설 보급: ${randLeg?.name || '전설 장비'}`,
-      desc: `[${randLeg?.name || '전설 장비'}] 지급 & 무료 리롤 +2회`,
-      apply: () => { if (randLeg) grantItemToBagOrStorage(randLeg.id, 1); state.freeRerolls += 2; showToast(`🌟 [${randLeg?.name}] & 무료 리롤 +2회 획득!`); }
+      title: `🌟 ${supplyMeta.label} 보급: ${randSupply?.name || '보급 장비'}`,
+      desc: `[${randSupply?.name || '보급 장비'}] 지급 & 무료 리롤 +2회`,
+      apply: () => {
+        if (randSupply) grantItemToBagOrStorage(randSupply.id, 1);
+        state.freeRerolls += 2;
+        showToast(`🌟 ${supplyMeta.label} [${randSupply?.name}] & 무료 리롤 +2회 획득!`);
+      }
     }
   ];
 
@@ -940,6 +946,7 @@ function openMilestoneModal() {
 
 function openAltarModal() {
   const cost = calcAltarCost(state.altarUses || 0);
+  const supplyMeta = getSupplyTierMeta(state.wave);
   $('altarInfoText').innerHTML = `현재 헌납 비용: <b class="text-amber-800">${cost}G</b> (보유 <b>${state.gold}G</b> · 누적 축복 ${state.altarUses || 0}회)<br>영구 보너스: 공 +${Math.round((state.permDmgBonus || 0) * 100)}% · 체력 +${state.permHpBonus || 0} · 치명 +${Math.round((state.permCritBonus || 0) * 100)}% · 공속 +${Math.round((state.permCdrBonus || 0) * 100)}%`;
   const box = $('altarChoices');
   box.innerHTML = '';
@@ -948,7 +955,7 @@ function openAltarModal() {
     { key: 'dmg',    title: '⚔️ 전쟁의 축복', desc: '모든 공격력 영구 +8% 증가' },
     { key: 'hp',     title: '❤️ 생명의 축복', desc: '최대 체력 영구 +22 & 즉시 22 회복' },
     { key: 'crit',   title: '⚡ 신속의 축복', desc: '치명타 확률 +5% & 공격속도 +4% 영구 증가' },
-    { key: 'legend', title: '🌟 전설의 기적', desc: '무작위 전설 무기/유물 1개 즉시 소환' }
+    { key: 'legend', title: supplyMeta.btnTitle, desc: supplyMeta.desc }
   ];
 
   opts.forEach(o => {

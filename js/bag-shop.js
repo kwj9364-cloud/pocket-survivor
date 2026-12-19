@@ -275,6 +275,42 @@ export function toggleOverdriveMode() {
   return state.overdriveMode;
 }
 
+// 웨이브 구간별 보급 등급 메타 (1~5W 고급 → 6~11W 유니크 → 12W+ 전설)
+export function getSupplyTierMeta(wave = state.wave) {
+  if (wave <= 5) {
+    return {
+      tier: 'rare',
+      label: '고급(희귀)',
+      btnTitle: '🌟 고급 보급',
+      desc: '무작위 고급(희귀) 무기/유물 1개 즉시 소환 (6W부터 유니크 해금)'
+    };
+  }
+  if (wave <= 11) {
+    return {
+      tier: 'unique',
+      label: '유니크',
+      btnTitle: '🌟 유니크 보급',
+      desc: '무작위 유니크 무기/유물 1개 즉시 소환 (12W부터 전설 해금)'
+    };
+  }
+  return {
+    tier: 'legendary',
+    label: '전설',
+    btnTitle: '🌟 전설의 기적',
+    desc: '무작위 전설 무기/유물 1개 즉시 소환'
+  };
+}
+
+// 웨이브에 맞는 단계적 보급 아이템 1종 무작위 추첨 (보스 마일스톤 · 황금 제단 공용)
+export function pickWaveScaledSupplyItem(wave = state.wave) {
+  const meta = getSupplyTierMeta(wave);
+  const allBase = [...WEAPONS_LIST, ...RELICS_LIST].filter(x => !x.evoOnly && x.shopPool !== false);
+  let pool = allBase.filter(x => x.tier === meta.tier);
+  if (!pool.length) pool = allBase.filter(x => x.tier === 'rare');
+  if (!pool.length) pool = allBase;
+  return pool[Math.floor(Math.random() * pool.length)] || ITEMS_BY_ID['greatbow'];
+}
+
 export function prayGoldenAltar(kind) {
   if (state.phase !== 'PREP') return false;
   const cost = calcAltarCost(state.altarUses || 0);
@@ -296,11 +332,11 @@ export function prayGoldenAltar(kind) {
     state.permCdrBonus = (state.permCdrBonus || 0) + 0.04;
     hooks.showToast('⛩️ 황금 제단 축복: 치명타 +5% & 공속 +4% 영구 획득!');
   } else if (kind === 'legend') {
-    const legPool = [...WEAPONS_LIST, ...RELICS_LIST].filter(x => x.tier === 'legendary' && !x.evoOnly && x.shopPool !== false);
-    const pick = legPool[Math.floor(Math.random() * legPool.length)] || ITEMS_BY_ID['w_excalibur'];
+    const meta = getSupplyTierMeta(state.wave);
+    const pick = pickWaveScaledSupplyItem(state.wave);
     if (pick) {
       grantItemToBagOrStorage(pick.id, 1);
-      hooks.triggerGoldFlash(`🌟 황금 제단 기적! 전설 [${pick.name}] 획득!`);
+      hooks.triggerGoldFlash(`🌟 황금 제단 축복! ${meta.label} [${pick.name}] 획득!`);
     }
   }
 
