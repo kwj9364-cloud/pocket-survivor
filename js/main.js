@@ -11,10 +11,10 @@ import {
 } from './data.js';
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
-  MAX_FORGE_LV, calcForgeCost, state, bindBagShopHooks, clamp,
+  MAX_FORGE_LV, calcForgeCost, calcAltarCost, state, bindBagShopHooks, clamp,
   getEquippedWeapons, getUsedPop, getEffectivePopMap,
   getOwnedMythicInfo, getShopSlotEffectiveCost, getAllOwnedEntries,
-  getCodexItemStage, makeItem, buyPopUpgrade, forgeSelectedWeapon,
+  getCodexItemStage, makeItem, buyPopUpgrade, toggleOverdriveMode, prayGoldenAltar, forgeSelectedWeapon,
   loadSaveData, persistSave, savePrepCheckpoint, recalcStats,
   rollShop, toggleLockShop, buyShopItem, craftRecipeFromModal,
   rotateSelectedItem, quickTransferItem, sortStorageItems,
@@ -218,6 +218,11 @@ function startNewRun() {
   state.maxPop = START_POP;
   state.popUpgradedThisRound = false;
   state.permDmgBonus = 0;
+  state.permHpBonus = 0;
+  state.permCritBonus = 0;
+  state.permCdrBonus = 0;
+  state.altarUses = 0;
+  state.overdriveMode = false;
   state.prepTab = 'syn';
   state.lastWaveReport = null;
   state.pendingMilestone = false;
@@ -257,6 +262,11 @@ function continueSavedRun() {
   state.maxPop = cp.maxPop || START_POP;
   state.popUpgradedThisRound = !!cp.popUpgradedThisRound;
   state.permDmgBonus = cp.permDmgBonus || 0;
+  state.permHpBonus = cp.permHpBonus || 0;
+  state.permCritBonus = cp.permCritBonus || 0;
+  state.permCdrBonus = cp.permCdrBonus || 0;
+  state.altarUses = cp.altarUses || 0;
+  state.overdriveMode = !!cp.overdriveMode;
   state.nextUid = 1;
   state.bagItems = (cp.bagItems || []).filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.xPct ?? 50, it.yPct ?? 50, it.rot || 0, it.evoTier || 0, it.forgeLv || 0, it.savedGold || 0, 1, true));
   state.storageItems = (cp.storageItems || []).filter(it => it && ITEMS_BY_ID[it.id]).map(it => makeItem(it.id, it.star || 1, it.xPct ?? 50, it.yPct ?? 50, it.rot || 0, it.evoTier || 0, it.forgeLv || 0, it.savedGold || 0, 1, true));
@@ -409,38 +419,38 @@ function renderBoardTokens(containerEl, list, boardKind) {
         body.insertAdjacentHTML('beforeend', `<span class="absolute top-0 right-0 bg-emerald-700 text-white text-[7px] font-bold px-0.5 leading-tight">${effPop}</span>`);
       }
     }
-
-    tok.appendChild(body);
-
-    if (canEvo) {
-      tok.insertAdjacentHTML('beforeend', `<span class="match-pill bg-[#7c3aed] text-white font-bold border border-black">✨진화</span>`);
-    } else if (canMerge) {
-      tok.insertAdjacentHTML('beforeend', `<span class="match-pill bg-[#d97706] text-white font-bold border border-black">★합성</span>`);
-    }
-
-    tok.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      hideHoverTooltip();
-      if (e.button === 2) return;
-      startDragSession(e, boardKind, { uid: it.uid, item: it });
-    });
-    tok.addEventListener('dblclick', (e) => {
-      e.stopPropagation();
-      hideHoverTooltip();
-      quickTransferItem(boardKind, it.uid);
-    });
-    tok.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      hideHoverTooltip();
-      quickTransferItem(boardKind, it.uid);
-    });
-    tok.addEventListener('pointerenter', (e) => {
-      if (!state.drag) showHoverTooltip(e.clientX, e.clientY, it.id);
-    });
-    tok.addEventListener('pointerleave', hideHoverTooltip);
-    containerEl.appendChild(tok);
-  });
+function buildStarUpgradePreview(def, curStar = 1) {
+  if (!def || curStar >= 3) return '';
+  const nextStar = curStar + 1;
+  const curM = curStar === 1 ? 1.0 : 1.65;
+  const nextM = nextStar === 2 ? 1.65 : 2.40;
+  if (def.type === 'weapon') {
+    const curDmg = Math.round(def.dmg * curM);
+    const nextDmg = Math.round(def.dmg * nextM);
+    return `★${curStar}→★${nextStar} 합성 시: 기본 피해 ${curDmg} → ${nextDmg} (+${Math.round((nextM / curM - 1) * 100)}%)`;
+  }
+  const parts = [];
+  if (def.dirBuff) {
+    if (def.dirBuff.dmgPct) parts.push(`공+${Math.round(def.dirBuff.dmgPct * 100 * curM)}%→+${Math.round(def.dirBuff.dmgPct * 100 * nextM)}%`);
+    if (def.dirBuff.cdrPct) parts.push(`공속+${Math.round(def.dirBuff.cdrPct * 100 * curM)}%→+${Math.round(def.dirBuff.cdrPct * 100 * nextM)}%`);
+    if (def.dirBuff.crit) parts.push(`치명+${Math.round(def.dirBuff.crit * 100 * curM)}%→+${Math.round(def.dirBuff.crit * 100 * nextM)}%`);
+    if (def.dirBuff.vamp) parts.push(`흡혈+${Math.round(def.dirBuff.vamp * 100 * curM)}%→+${Math.round(def.dirBuff.vamp * 100 * nextM)}%`);
+    if (def.dirBuff.copyRight) parts.push(`복제위력 ${curStar === 1 ? '70%→90%' : '90%→115%'}`);
+  }
+  if (def.stat) {
+    if (def.stat.dmgPct) parts.push(`공+${Math.round(def.stat.dmgPct * 100 * curM)}%→+${Math.round(def.stat.dmgPct * 100 * nextM)}%`);
+    if (def.stat.maxHp) parts.push(`HP+${Math.round(def.stat.maxHp * curM)}→+${Math.round(def.stat.maxHp * nextM)}`);
+    if (def.stat.crit) parts.push(`치명+${Math.round(def.stat.crit * 100 * curM)}%→+${Math.round(def.stat.crit * 100 * nextM)}%`);
+    if (def.stat.cdrPct) parts.push(`공속+${Math.round(def.stat.cdrPct * 100 * curM)}%→+${Math.round(def.stat.cdrPct * 100 * nextM)}%`);
+    if (def.stat.goldPct) parts.push(`골드+${Math.round(def.stat.goldPct * 100 * curM)}%→+${Math.round(def.stat.goldPct * 100 * nextM)}%`);
+  }
+  if (def.gimmick && !parts.length) {
+    parts.push('고유 기믹 효과 대폭 강화');
+  }
+  if (Array.isArray(def.produces) && def.produces.length) {
+    parts.push(nextStar === 2 ? '35% 확률 추가 생산' : '확정 +1 추가 생산');
+  }
+  return parts.length ? `★${curStar}→★${nextStar} 합성 시: ${parts.slice(0, 3).join(' · ')}` : '';
 }
 
 function renderInspector(obj) {
@@ -459,7 +469,7 @@ function renderInspector(obj) {
   iconWrap.className = `w-14 h-14 shrink-0 border-2 flex items-center justify-center ${tier.cls}`;
   const cv = document.createElement('canvas');
   cv.width = 56; cv.height = 56; cv.className = 'w-12 h-12';
-  drawSpriteFit(cv, SpriteEngine.getItemSprite(obj.id));
+  drawSpriteFit(cv, SpriteEngine.getItemSprite(obj.id), { diagonal: def.type === 'weapon' });
   iconWrap.appendChild(cv);
   box.appendChild(iconWrap);
 
@@ -475,6 +485,7 @@ function renderInspector(obj) {
   const statLine = def.type === 'weapon'
     ? `★${obj.star || 1} · 👥${def.popCost} · ⚔️${def.dmg} · ⏱️${def.cd}s · 📏${def.rng}`
     : `★${obj.star || 1} · 👥${def.popCost}${def.dirSym ? ` · 방향(${def.dirSym})` : ''}${obj.savedGold ? ` · 🐷적립 +${obj.savedGold}G` : ''}`;
+  const starPreview = buildStarUpgradePreview(def, obj.star || 1);
 
   info.innerHTML = `
     <div class="flex flex-wrap items-center gap-1">
@@ -485,6 +496,7 @@ function renderInspector(obj) {
     </div>
     <div class="text-[9.5px] font-bold text-[#6b421a]">${statLine}</div>
     <div class="text-[9.5px] text-[#3b2f27]">${def.desc || ''}</div>
+    ${starPreview ? `<div class="text-[9px] font-bold text-amber-800 bg-amber-100/80 px-1 py-0.5 border border-amber-400/60">⭐ ${starPreview}</div>` : ''}
   `;
 
   // 관련 조합식 전부 표시 (즉시 제작 가능 항목은 초록색 강조)
@@ -603,7 +615,7 @@ export function renderPrepScreen() {
 
       const c = document.createElement('canvas');
       c.width = 56; c.height = 56; c.className = 'w-9 h-9 mt-2.5';
-      drawSpriteFit(c, SpriteEngine.getItemSprite(slot.id));
+      drawSpriteFit(c, SpriteEngine.getItemSprite(slot.id), { diagonal: def.type === 'weapon' });
       card.appendChild(c);
 
       card.insertAdjacentHTML('beforeend', `<div class="text-[9.5px] font-bold w-full ellipsis mt-0.5">${def.name}</div>`);
@@ -633,7 +645,20 @@ export function renderPrepScreen() {
 
   $('rerollBtn').textContent = state.freeRerolls > 0 ? `🎲리롤 (무료 ${state.freeRerolls})` : `🎲리롤 (${state.rerollCost}G)`;
   $('rerollBtn').disabled = state.freeRerolls <= 0 && state.gold < state.rerollCost;
-  $('nextWaveBtn').textContent = `⚔️W${state.wave} 출격`;
+  $('nextWaveBtn').textContent = `${state.overdriveMode ? '🔥' : '⚔️'}W${state.wave} 출격`;
+
+  const odBtn = $('overdriveBtn');
+  if (odBtn) {
+    odBtn.textContent = state.overdriveMode ? '🔥도발 ON' : '🔥도발 OFF';
+    odBtn.className = state.overdriveMode
+      ? 'px-btn px-btn-red px-2 py-1 text-xs font-bold'
+      : 'px-btn px-2 py-1 text-xs';
+  }
+  const altarBtn = $('prepAltarBtn');
+  if (altarBtn) {
+    const aCost = calcAltarCost(state.altarUses || 0);
+    altarBtn.textContent = `⛩️제단(${aCost}G)`;
+  }
 
   const readyCnt = RECIPES.filter(r => findRecipeMaterials(r, ownedEntriesForShop, mythicInfo)).length;
   $('prepRecipeBtn').textContent = readyCnt > 0 ? `📜조합표 (${readyCnt}✨)` : '📜조합표';
@@ -878,6 +903,40 @@ function openMilestoneModal() {
   });
 
   $('milestoneModal').classList.remove('hidden');
+}
+
+function openAltarModal() {
+  const cost = calcAltarCost(state.altarUses || 0);
+  $('altarInfoText').innerHTML = `현재 헌납 비용: <b class="text-amber-800">${cost}G</b> (보유 <b>${state.gold}G</b> · 누적 축복 ${state.altarUses || 0}회)<br>영구 보너스: 공 +${Math.round((state.permDmgBonus || 0) * 100)}% · 체력 +${state.permHpBonus || 0} · 치명 +${Math.round((state.permCritBonus || 0) * 100)}% · 공속 +${Math.round((state.permCdrBonus || 0) * 100)}%`;
+  const box = $('altarChoices');
+  box.innerHTML = '';
+
+  const opts = [
+    { key: 'dmg',    title: '⚔️ 전쟁의 축복', desc: '모든 공격력 영구 +8% 증가' },
+    { key: 'hp',     title: '❤️ 생명의 축복', desc: '최대 체력 영구 +22 & 즉시 22 회복' },
+    { key: 'crit',   title: '⚡ 신속의 축복', desc: '치명타 확률 +5% & 공격속도 +4% 영구 증가' },
+    { key: 'legend', title: '🌟 전설의 기적', desc: '무작위 전설 무기/유물 1개 즉시 소환' }
+  ];
+
+  opts.forEach(o => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.disabled = state.gold < cost;
+    btn.className = 'px-btn w-full p-2.5 text-left flex items-center justify-between gap-2';
+    btn.innerHTML = `
+      <div>
+        <div class="text-xs font-bold text-[#3a2312]">${o.title}</div>
+        <div class="text-[10px] font-normal text-[#594636]">${o.desc}</div>
+      </div>
+      <span class="px-2 py-0.5 bg-amber-200 border border-black text-[10px] font-bold text-amber-950 shrink-0">🪙 ${cost}G</span>
+    `;
+    btn.onclick = () => {
+      if (prayGoldenAltar(o.key)) openAltarModal();
+    };
+    box.appendChild(btn);
+  });
+
+  $('altarModal').classList.remove('hidden');
 }
 
 function openRecipeModal() {
@@ -1136,7 +1195,7 @@ function renderCodexDetail(entry) {
   const rawSpr = entry.kind === 'monster'
     ? SpriteEngine.getCharSprite(entry.frame)
     : SpriteEngine.getItemSprite(entry.id);
-  drawSpriteFit(mag, entry.found ? rawSpr : SpriteEngine.getDarkSilhouette(rawSpr, '#261c15'));
+  drawSpriteFit(mag, entry.found ? rawSpr : SpriteEngine.getDarkSilhouette(rawSpr, '#261c15'), { diagonal: entry.kind === 'item' && entry.def?.type === 'weapon' });
 
   if (entry.kind === 'monster') {
     const rankMeta = {
@@ -1357,6 +1416,9 @@ function bindEvents() {
   $('titleCodexBtn').onclick = openCodexModal;
 
   // 정비 화면
+  if ($('prepAltarBtn')) $('prepAltarBtn').onclick = openAltarModal;
+  if ($('closeAltarBtn')) $('closeAltarBtn').onclick = () => $('altarModal').classList.add('hidden');
+  if ($('overdriveBtn')) $('overdriveBtn').onclick = toggleOverdriveMode;
   $('prepRecipeBtn').onclick = openRecipeModal;
   $('prepCodexBtn').onclick = openCodexModal;
   $('prepMuteBtn').onclick = toggleMute;
@@ -1510,6 +1572,10 @@ function bindEvents() {
       }
       if ($('recipeModal') && !$('recipeModal').classList.contains('hidden')) {
         $('recipeModal').classList.add('hidden');
+        return;
+      }
+      if ($('altarModal') && !$('altarModal').classList.contains('hidden')) {
+        $('altarModal').classList.add('hidden');
         return;
       }
       if ($('waveClearModal') && !$('waveClearModal').classList.contains('hidden')) {

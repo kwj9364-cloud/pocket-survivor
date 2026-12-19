@@ -562,6 +562,7 @@ class SpriteManager {
     this.cache = new Map();
     this.rotatedCache = new Map();
     this.cutoutCache = new WeakMap();
+    this.battleMipCache = new WeakMap();
     this.loadedCustom = new Set();
     this.failedCustom = new Set();
     this.onCustomLoad = null;
@@ -726,11 +727,58 @@ class SpriteManager {
     this.cutoutCache.set(srcCanvas, out);
     return out;
   }
+
+  // 고해상도 커스텀 PNG를 인게임 크기(24~56px)로 한 번에 축소할 때 생기는 깨짐/자글거림 방지용 다단계 축소(Mipmap) 캐시
+  getBattleSprite(srcCanvas, dw, dh) {
+    if (!srcCanvas || !srcCanvas._isCustom) return srcCanvas;
+    const sw = srcCanvas.width || 16;
+    const sh = srcCanvas.height || 16;
+    if (sw <= Math.max(48, dw * 1.5) && sh <= Math.max(48, dh * 1.5)) return srcCanvas;
+
+    const tw = Math.max(1, Math.round(dw));
+    const th = Math.max(1, Math.round(dh));
+    const key = `${tw}x${th}`;
+    let perSrc = this.battleMipCache.get(srcCanvas);
+    if (!perSrc) {
+      perSrc = new Map();
+      this.battleMipCache.set(srcCanvas, perSrc);
+    }
+    if (perSrc.has(key)) return perSrc.get(key);
+
+    // 2배 이상 큰 이미지는 절반씩 단계적으로 축소해 선명도 보존
+    let cur = srcCanvas;
+    let cw = sw, ch = sh;
+    while (cw * 0.5 > tw * 1.25 && ch * 0.5 > th * 1.25) {
+      const nw = Math.max(tw, Math.round(cw * 0.5));
+      const nh = Math.max(th, Math.round(ch * 0.5));
+      const step = document.createElement('canvas');
+      step.width = nw;
+      step.height = nh;
+      const sctx = step.getContext('2d');
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(cur, 0, 0, nw, nh);
+      cur = step;
+      cw = nw;
+      ch = nh;
+    }
+
+    const out = document.createElement('canvas');
+    out.width = tw;
+    out.height = th;
+    const octx = out.getContext('2d');
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(cur, 0, 0, tw, th);
+    out._isCustom = true;
+    perSrc.set(key, out);
+    return out;
+  }
 }
 
 export const SpriteEngine = new SpriteManager();
 
-export function drawSpriteFit(canvas, src) {
+export function drawSpriteFit(canvas, src, opts = {}) {
   if (!canvas || !src) return;
   const ctx = canvas.getContext('2d');
   const sw = src.width || 16;
@@ -740,10 +788,28 @@ export function drawSpriteFit(canvas, src) {
   ctx.imageSmoothingEnabled = isHiRes;
   if (isHiRes) ctx.imageSmoothingQuality = 'high';
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const aspect = Math.max(sw / Math.max(1, sh), sh / Math.max(1, sw));
+  if (opts.diagonal && aspect >= 1.55) {
+    // 길쭉한 무기(검·창·지팡이 등)를 45도 대각선으로 배치해 슬롯을 꽉 채움
+    const diagAvail = (Math.min(canvas.width, canvas.height) - 4) * 1.18;
+    const scale = Math.min(diagAvail / Math.max(sw, sh), (Math.min(canvas.width, canvas.height) * 0.55) / Math.min(sw, sh));
+    const dw = Math.max(1, Math.round(sw * scale));
+    const dh = Math.max(1, Math.round(sh * scale));
+    const drawSrc = isHiRes ? SpriteEngine.getBattleSprite(src, dw, dh) : src;
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(sw >= sh ? -Math.PI / 4 : Math.PI / 4);
+    ctx.drawImage(drawSrc, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+    return;
+  }
+
   const scale = Math.min((canvas.width - 2) / sw, (canvas.height - 2) / sh);
   const dw = Math.max(1, Math.round(sw * scale));
   const dh = Math.max(1, Math.round(sh * scale));
   const dx = Math.floor((canvas.width - dw) / 2);
   const dy = Math.floor((canvas.height - dh) / 2);
-  ctx.drawImage(src, dx, dy, dw, dh);
+  const drawSrc = isHiRes ? SpriteEngine.getBattleSprite(src, dw, dh) : src;
+  ctx.drawImage(drawSrc, dx, dy, dw, dh);
 }

@@ -13,7 +13,11 @@ const $ = id => document.getElementById(id);
 
 export const MAX_FORGE_LV = 5;
 export function calcForgeCost(forgeLv = 0) {
-  return 8 + forgeLv * 6;
+  return 10 + forgeLv * 8;
+}
+
+export function calcAltarCost(uses = 0) {
+  return 18 + uses * 14;
 }
 
 export const state = {
@@ -29,6 +33,11 @@ export const state = {
   maxPop: START_POP,
   popUpgradedThisRound: false,
   permDmgBonus: 0,
+  permHpBonus: 0,
+  permCritBonus: 0,
+  permCdrBonus: 0,
+  altarUses: 0,
+  overdriveMode: false,
   prepTab: 'syn',
   lastWaveReport: null,
   pendingMilestone: false,
@@ -251,6 +260,58 @@ export function buyPopUpgrade() {
   return true;
 }
 
+export function toggleOverdriveMode() {
+  if (state.phase !== 'PREP') return false;
+  state.overdriveMode = !state.overdriveMode;
+  hooks.sfx.hit();
+  hooks.showToast(
+    state.overdriveMode
+      ? '🔥 도발 모드 ON! (적 방어력 +25% · 전투 코인 보상 +35%)'
+      : '🛡️ 도발 모드 OFF (기본 난이도)',
+    2200
+  );
+  savePrepCheckpoint();
+  hooks.renderPrepScreen();
+  return state.overdriveMode;
+}
+
+export function prayGoldenAltar(kind) {
+  if (state.phase !== 'PREP') return false;
+  const cost = calcAltarCost(state.altarUses || 0);
+  if (state.gold < cost) {
+    hooks.showToast(`골드가 부족합니다! (제단 헌납 ${cost}G)`);
+    return false;
+  }
+  state.gold -= cost;
+  state.altarUses = (state.altarUses || 0) + 1;
+
+  if (kind === 'dmg') {
+    state.permDmgBonus += 0.08;
+    hooks.showToast('⛩️ 황금 제단 축복: 모든 공격력 영구 +8%!');
+  } else if (kind === 'hp') {
+    state.permHpBonus = (state.permHpBonus || 0) + 22;
+    hooks.showToast('⛩️ 황금 제단 축복: 최대 체력 영구 +22 & 회복!');
+  } else if (kind === 'crit') {
+    state.permCritBonus = (state.permCritBonus || 0) + 0.05;
+    state.permCdrBonus = (state.permCdrBonus || 0) + 0.04;
+    hooks.showToast('⛩️ 황금 제단 축복: 치명타 +5% & 공속 +4% 영구 획득!');
+  } else if (kind === 'legend') {
+    const legPool = [...WEAPONS_LIST, ...RELICS_LIST].filter(x => x.tier === 'legendary' && !x.evoOnly && x.shopPool !== false);
+    const pick = legPool[Math.floor(Math.random() * legPool.length)] || ITEMS_BY_ID['w_excalibur'];
+    if (pick) {
+      grantItemToBagOrStorage(pick.id, 1);
+      hooks.triggerGoldFlash(`🌟 황금 제단 기적! 전설 [${pick.name}] 획득!`);
+    }
+  }
+
+  hooks.sfx.evolve();
+  recalcStats(kind !== 'hp');
+  if (kind === 'hp') state.player.hp = Math.min(state.player.maxHp, state.player.hp + 22);
+  savePrepCheckpoint();
+  hooks.renderPrepScreen();
+  return true;
+}
+
 export function forgeSelectedWeapon() {
   if (state.phase !== 'PREP' || !state.selection) return false;
   const list = state.selection.kind === 'bag' ? state.bagItems : (state.selection.kind === 'storage' ? state.storageItems : null);
@@ -452,6 +513,11 @@ export function loadSaveData() {
           shopPity: Math.round(safeNum(cp.shopPity, 0, 0, 4)),
           maxPop: Math.round(safeNum(cp.maxPop, START_POP, START_POP, 99)),
           permDmgBonus: safeNum(cp.permDmgBonus, 0, 0, 10),
+          permHpBonus: Math.round(safeNum(cp.permHpBonus, 0, 0, 9999)),
+          permCritBonus: safeNum(cp.permCritBonus, 0, 0, 2),
+          permCdrBonus: safeNum(cp.permCdrBonus, 0, 0, 2),
+          altarUses: Math.round(safeNum(cp.altarUses, 0, 0, 99)),
+          overdriveMode: !!cp.overdriveMode,
           hp: safeNum(cp.hp, 100, 1, 99999),
           bagItems: sanitizeSavedItems(cp.bagItems),
           storageItems: sanitizeSavedItems(cp.storageItems),
@@ -476,13 +542,13 @@ export function savePrepCheckpoint() {
     rerollCost: state.rerollCost, freeRerolls: state.freeRerolls, kills: state.kills,
     shopPity: state.shopPity, maxPop: state.maxPop,
     popUpgradedThisRound: state.popUpgradedThisRound,
-    permDmgBonus: state.permDmgBonus, hp: state.player.hp,
-    bagItems: state.bagItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, forgeLv:it.forgeLv || 0, savedGold:it.savedGold || 0, xPct:it.xPct, yPct:it.yPct })),
-    storageItems: state.storageItems.map(it => ({ id:it.id, star:it.star, rot:it.rot || 0, evoTier:it.evoTier || 0, forgeLv:it.forgeLv || 0, savedGold:it.savedGold || 0, xPct:it.xPct, yPct:it.yPct })),
-    shop: state.shop.map(s => ({ ...s }))
-  };
-  persistSave();
-}
+    permDmgBonus: state.permDmgBonus,
+    permHpBonus: state.permHpBonus || 0,
+    permCritBonus: state.permCritBonus || 0,
+    permCdrBonus: state.permCdrBonus || 0,
+    altarUses: state.altarUses || 0,
+    overdriveMode: !!state.overdriveMode,
+    hp: state.player.hp,
 
 export function processWaveEndEconomyAndProducers() {
   const producedNames = [];
@@ -492,9 +558,9 @@ export function processWaveEndEconomyAndProducers() {
   const fixedWaveGold = state.stats.waveGold || 0;
   if (fixedWaveGold > 0) state.gold += fixedWaveGold;
 
-  // 상인 4시너지: 보유 골드 10% 추가 이자 (인플레이션 방지 상한 +15G)
+  // 상인 4시너지: 보유 골드 10% 추가 이자 (인플레이션 방지 상한 +12G)
   if (state.stats.merchantInterest > 0 && state.gold > 0) {
-    merchantInterest = Math.min(15, Math.max(1, Math.round(state.gold * state.stats.merchantInterest)));
+    merchantInterest = Math.min(12, Math.max(1, Math.round(state.gold * state.stats.merchantInterest)));
     state.gold += merchantInterest;
   }
 
@@ -503,25 +569,29 @@ export function processWaveEndEconomyAndProducers() {
   state.bagItems.forEach(it => {
     const def = ITEMS_BY_ID[it.id];
     if (!def) return;
+    const star = it.star || 1;
 
     if (def.gimmick === 'fat_piggy') {
-      // 배부른 돼지저금통: 보유 골드 25% 복리 적립 (웨이브당 최대 +25G 상한)
-      const interest = Math.min(25, Math.max(2, Math.round(state.gold * 0.25)));
+      // 배부른 돼지저금통: 보유 골드 15% 단리 적립 (★1: 15G / ★2: 20G / ★3: 28G 상한)
+      const cap = star === 1 ? 15 : (star === 2 ? 20 : 28);
+      const interest = Math.min(cap, Math.max(2, Math.round(state.gold * 0.15)));
       it.savedGold = (it.savedGold || 0) + interest;
       piggyInterestTotal += interest;
     }
 
     if (def.gimmick === 'gambler_coin') {
       if (Math.random() < 0.5) {
-        state.gold += 8;
+        const gGain = star === 1 ? 8 : (star === 2 ? 13 : 20);
+        state.gold += gGain;
         state.freeRerolls += 1;
-        gamblerGold += 8;
+        gamblerGold += gGain;
       }
     }
 
     if (Array.isArray(def.produces) && def.produces.length) {
+      const starBonusCount = star >= 3 ? 1 : (star === 2 && Math.random() < 0.35 ? 1 : 0);
       const bonusCount = (extraProdChance > 0 && Math.random() < extraProdChance) ? 1 : 0;
-      const count = (def.prodCount || 1) + bonusCount;
+      const count = (def.prodCount || 1) + bonusCount + starBonusCount;
       for (let c = 0; c < count; c++) {
         if (state.storageItems.length >= 36) break;
         let pickId = def.produces[Math.floor(Math.random() * def.produces.length)];
@@ -572,15 +642,15 @@ export function recalcStats(keepHpRatio = true) {
   const prevRatio = state.player.maxHp > 0 ? clamp(state.player.hp / state.player.maxHp, 0, 1) : 1;
 
   const st = {
-    maxHp: ch.hp, spd: ch.spd, armor: ch.armor || 0, waveHeal: 0, waveGold: 0,
-    dmgPct: state.permDmgBonus, cdrPct: 0,
-    crit: 0.05 + (ch.critBonus || 0), critDmg: 1.75, lifesteal: 0,
+    maxHp: ch.hp + (state.permHpBonus || 0), spd: ch.spd, armor: ch.armor || 0, waveHeal: 0, waveGold: 0,
+    dmgPct: state.permDmgBonus || 0, cdrPct: state.permCdrBonus || 0,
+    crit: 0.05 + (ch.critBonus || 0) + (state.permCritBonus || 0), critDmg: 1.75, lifesteal: 0,
     goldBonus: (ch.goldMult || 1) - 1, luck: 0, rerollDisc: 0,
     rngPct: 0, aoePct: 0, elemDmgPct: 0, spdPct: 0, projSpdPct: 0, buffDur: 0,
     bonusProj: 0, pierce: 0, knockback: 1.0,
     allyDmgPct: 0, allyCdrPct: 0, allyCrit: 0.12, allyVamp: 0,
     prodSellBonus: 0, extraProdChance: 0, foodStartHaste: false, merchantInterest: 0,
-    gimmicks: new Set(),
+    gimmicks: new Set(), gimmickStars: new Map(),
     synCounts: {}, synLevels: {}, slotBuffs: new Map(), buffLinks: [], relicLinkCounts: new Map()
   };
   Object.keys(SYNERGIES).forEach(k => { st.synCounts[k] = 0; st.synLevels[k] = 0; });
@@ -591,19 +661,61 @@ export function recalcStats(keepHpRatio = true) {
   state.bagItems.forEach(it => {
     const def = ITEMS_BY_ID[it.id];
     if (!def) return;
-    if (def.gimmick) st.gimmicks.add(def.gimmick);
-    if (def.gimmick === 'archer_mark') { st.pierce += 2; st.critDmg += 0.45; }
-    if (def.gimmick === 'merc_contract') { st.allyDmgPct += 0.25; }
-    if (def.gimmick === 'blood_contract') { st.allyDmgPct += 0.40; st.allyVamp += 0.08; }
-    if (def.gimmick === 'guild_master') { st.allyDmgPct += Math.floor(state.gold / 10) * 0.06; }
+    const star = it.star || 1;
+    if (def.type === 'weapon') {
+      if (def.style === 'melee') hasMelee = true;
+      else if (def.cls === '마법사' || def.elem !== 'none') hasMagic = true;
+      else hasRanged = true;
+    }
+    if (def.gimmick) {
+      st.gimmicks.add(def.gimmick);
+      st.gimmickStars.set(def.gimmick, Math.max(st.gimmickStars.get(def.gimmick) || 0, star));
+    }
+    if (def.gimmick === 'archer_mark') {
+      st.pierce += (star === 1 ? 2 : (star === 2 ? 3 : 4));
+      st.critDmg += (star === 1 ? 0.45 : (star === 2 ? 0.70 : 1.00));
+    }
+    if (def.gimmick === 'merc_contract') {
+      st.allyDmgPct += (star === 1 ? 0.25 : (star === 2 ? 0.40 : 0.60));
+    }
+    if (def.gimmick === 'blood_contract') {
+      st.allyDmgPct += (star === 1 ? 0.40 : (star === 2 ? 0.60 : 0.85));
+      st.allyVamp += (star === 1 ? 0.08 : (star === 2 ? 0.12 : 0.16));
+    }
+    if (def.gimmick === 'guild_master') {
+      const rate = star === 1 ? 0.06 : (star === 2 ? 0.09 : 0.13);
+      st.allyDmgPct += Math.min(1.8, Math.floor(state.gold / 10) * rate);
+    }
 
     st.slotBuffs.set(it.uid, { dmgPct:0, cdrPct:0, crit:0, bonusProj:0, vamp:0, pierce:0, philoAmp:false });
 
-    if (def.type === 'weapon') {
-      if (def.style === 'melee') hasMelee = true;
-      if (def.style === 'proj' || def.style === 'boom') hasRanged = true;
-      if (def.cls === '마법사') hasMagic = true;
+    // v10: 무기·석판·유물·동료 모두 직업 시너지(cls) 합산!
+    if (def.cls && st.synCounts[def.cls] !== undefined) {
+      if (!uniqueSynIds.has(def.cls)) uniqueSynIds.set(def.cls, new Set());
+      uniqueSynIds.get(def.cls).add(it.id);
     }
+
+    if (def.type === 'relic' && def.stat) {
+      const m = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
+      Object.entries(def.stat).forEach(([k, v]) => {
+        if (k === 'maxHp' || k === 'armor' || k === 'waveHeal' || k === 'waveGold' || k === 'rerollDisc' || k === 'buffDur') st[k] += Math.round(v * m);
+        else if (k === 'vamp') st.lifesteal += v * m;
+        else if (k === 'goldPct') st.goldBonus += v * m;
+        else if (st[k] !== undefined) st[k] += v * m;
+      });
+    }
+  });
+
+  // 가위바위보(삼위일체) & 탐욕왕(보유 아이템 비례) 보너스 (성급 스케일링 반영)
+  if (st.gimmicks.has('rps') && hasMelee && hasRanged && hasMagic) {
+    const rs = st.gimmickStars.get('rps') || 1;
+    st.dmgPct += (rs === 1 ? 0.45 : (rs === 2 ? 0.70 : 1.00));
+  }
+  if (st.gimmicks.has('greed_king')) {
+    const gs = st.gimmickStars.get('greed_king') || 1;
+    const perItem = gs === 1 ? 0.08 : (gs === 2 ? 0.12 : 0.17);
+    st.dmgPct += state.bagItems.length * perItem;
+  }
 
     // v10: 무기·석판·유물·동료 모두 직업 시너지(cls) 합산!
     if (def.cls && st.synCounts[def.cls] !== undefined) {
@@ -688,8 +800,11 @@ export function recalcStats(keepHpRatio = true) {
     if (rDef.dirBuff.vamp)   sb.vamp += rDef.dirBuff.vamp * starM * ampM;
     if (rDef.dirBuff.pierce) sb.pierce += rDef.dirBuff.pierce;
     if (rDef.dirBuff.bonusProj) sb.bonusProj += rDef.dirBuff.bonusProj;
-    if (rDef.gimmick === 'philo_stone') sb.philoAmp = true;
+    if (rDef.dirBuff.philoAmp) sb.philoAmp = true;
   });
+
+  // 골드 획득 배율 인플레이션 상한 (+100%, 최대 2배)
+  st.goldBonus = clamp(st.goldBonus, 0, 1.0);
 
   state.stats = st;
   state.player.maxHp = Math.max(40, Math.round(st.maxHp));
@@ -708,9 +823,12 @@ export function getShopSlotEffectiveCost(slot) {
   if (!slot) return 0;
   let cost = slot.cost || 0;
   const hasGreed = state.bagItems.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'greed_king');
-  const hasMasterKey = state.bagItems.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'master_key');
+  const masterKeyStar = state.bagItems.reduce((mx, it) => ITEMS_BY_ID[it.id]?.gimmick === 'master_key' ? Math.max(mx, it.star || 1) : mx, 0);
   if (hasGreed) cost = Math.round(cost * 1.2);
-  if (hasMasterKey && slot.locked) cost = Math.max(1, cost - 2);
+  if (masterKeyStar > 0 && slot.locked) {
+    const disc = masterKeyStar === 1 ? 2 : (masterKeyStar === 2 ? 3 : 5);
+    cost = Math.max(1, cost - disc);
+  }
   return cost;
 }
 
@@ -795,7 +913,7 @@ export function rollShop(isFree = false) {
         return false;
       }
       state.gold -= state.rerollCost;
-      state.rerollCost = Math.min(15, state.rerollCost + 1);
+      state.rerollCost = Math.min(25, state.rerollCost + 2);
     }
     hooks.sfx.hit();
   }
@@ -835,11 +953,14 @@ export function toggleLockShop(idx) {
 }
 
 function checkVendingFishRefund(cost) {
-  const hasFish = state.bagItems.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'vending_fish');
-  if (hasFish && Math.random() < 0.25) {
-    state.gold += cost;
-    hooks.sfx.coin();
-    hooks.showToast(`🧲 자판기 낚시 성공! +${cost}G 전액 환급!`);
+  const fishStar = state.bagItems.reduce((mx, it) => ITEMS_BY_ID[it.id]?.gimmick === 'vending_fish' ? Math.max(mx, it.star || 1) : mx, 0);
+  if (fishStar > 0) {
+    const chance = fishStar === 1 ? 0.25 : (fishStar === 2 ? 0.35 : 0.48);
+    if (Math.random() < chance) {
+      state.gold += cost;
+      hooks.sfx.coin();
+      hooks.showToast(`🧲 자판기 낚시(★${fishStar}) 성공! +${cost}G 전액 환급!`);
+    }
   }
 }
 
