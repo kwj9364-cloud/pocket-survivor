@@ -3,11 +3,11 @@
 // ============================================================================
 
 import {
-  START_GOLD, START_POP, SAVE_KEY, SAVE_SCHEMA_VERSION, MAX_MYTHICS_PER_RUN,
-  MAX_MYTHIC_WEAPONS, MAX_MYTHIC_ALLIES, calcPopUpgradeCost,
+  START_GOLD, START_POP, SAVE_KEY, SAVE_SCHEMA_VERSION, calcPopUpgradeCost,
   getFreeItemDims, TIERS, SYNERGIES, CHARACTERS, WEAPONS_LIST, RELICS_LIST,
   ITEMS_BY_ID, RECIPES, MERC_MATERIAL_IDS, evaluateRecipeMatch, findRecipeMaterials
 } from './data.js';
+import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import { SpriteEngine } from './sprites.js';
 
 const $ = id => document.getElementById(id);
@@ -514,8 +514,9 @@ export function processWaveEndEconomyAndProducers() {
 
     if (def.gimmick === 'gambler_coin') {
       if (Math.random() < 0.5) {
-        state.gold += 6;
-        gamblerGold += 6;
+        state.gold += 8;
+        state.freeRerolls += 1;
+        gamblerGold += 8;
       }
     }
 
@@ -710,7 +711,7 @@ export function getShopSlotEffectiveCost(slot) {
   const hasGreed = state.bagItems.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'greed_king');
   const hasMasterKey = state.bagItems.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'master_key');
   if (hasGreed) cost = Math.round(cost * 1.2);
-  if (hasMasterKey && slot.locked) cost = Math.max(1, cost - 1);
+  if (hasMasterKey && slot.locked) cost = Math.max(1, cost - 2);
   return cost;
 }
 
@@ -995,10 +996,10 @@ export function renderDragGhost() {
   if (def.shape === 'L') box.style.clipPath = 'polygon(0 0, 54% 0, 54% 52%, 100% 52%, 100% 100%, 0 100%)';
 
   const c = document.createElement('canvas');
-  c.className = 'px';
-  c.width = rotSpr.width; c.height = rotSpr.height;
+  c.width = Math.max(40, Math.round(dim.w * 1.4));
+  c.height = Math.max(40, Math.round(dim.h * 1.4));
   c.style.width = '88%'; c.style.height = '88%'; c.style.objectFit = 'contain';
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(rotSpr, 0, 0);
+  drawSpriteFit(c, rotSpr);
   box.appendChild(c);
   ghost.appendChild(box);
 }

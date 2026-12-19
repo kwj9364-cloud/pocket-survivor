@@ -1,13 +1,10 @@
 // ============================================================================
-// js/data.js - v10.6 전체 게임 데이터 (12대 시너지, 무기 65종, 석판/유물/용병, 조합표 90종)
+// js/data.js - v10.7 전체 게임 데이터 (12대 시너지, 무기 65종, 석판/유물/용병, 조합표 90종)
 // ============================================================================
 
-export const GRID_N = 6;
 export const MAX_WAVES = 20;
 export const START_GOLD = 10;
 export const START_POP = 8;
-export const TEMP_SLOTS = 6;
-export const MAX_MYTHICS_PER_RUN = 2;       // 하위 호환 유지 (신화 무기 상한)
 export const MAX_MYTHIC_WEAPONS = 2;        // 신화 무기 보유 상한
 export const MAX_MYTHIC_ALLIES = Infinity;  // 소환 동료·성물 보유 상한 무제한
 export const CD_SCALE = 1.4;
@@ -311,7 +308,7 @@ const RELIC_TUPLES = [
   ['r_skull',         '해골',           'rare',   '암살자', 'none',  '💀', { crit:0.08 },                null, '치명타 +8% · 사형선고/해골 지팡이 재료', { shopCat:'special' }],
   ['r_blood_vial',    '피가 담긴 병',   'rare',   '암살자', 'none',  '🩸', { vamp:0.04 },                null, '흡혈 +4% · 결재완료/흡혈 송곳니 재료', { shopCat:'special' }],
   ['r_chicken',       '닭',             'rare',   '생산',   'none',  '🐔', { spdPct:0.06 },              null, '[생산] 매 웨이브 보류 창고에 달걀 생산!', { produces:['r_egg'], shopCat:'special' }],
-  ['r_master_key',    '만능 열쇠',      'rare',   '상인',   'none',  '🔑', { crit:0.10, luck:0.08 },     null, '치명 +10%, 행운 +8% · 잠긴 상점 슬롯 1G 할인', { gimmick:'master_key', shopCat:'special' }],
+  ['r_master_key',    '만능 열쇠',      'rare',   '상인',   'none',  '🔑', { crit:0.10, luck:0.08 },     null, '치명 +10%, 행운 +8% · 잠긴 상점 슬롯 2G 할인', { gimmick:'master_key', shopCat:'special' }],
 
   // === 생산 전용 산출물 (6종 · 상점 미판매) ===
   ['r_apple',         '황금빛 사과',    'common', '음식',   'none',  '🍎', { waveHeal:10 },              null, '[나무 생산품] 웨이브 회복 +10 · 실피드/아침식사 재료', { shopPool:false, sellPrice:4, isProduct:true }],
@@ -344,7 +341,7 @@ const RELIC_TUPLES = [
   ['r_buldak',        '불닭',           'rare',   '음식',   'none',  '🔥', { elemDmgPct:0.20 },          null, '[화염 기믹] 모든 원거리 투사체에 화염 추가 피해 +25% & 확정 화상!', { evoOnly:true, gimmick:'buldak' }],
   ['r_stimulant',     '각성제',         'unique', '음식',   'none',  '💉', { spdPct:0.32, cdrPct:0.35, vamp:0.06, waveHeal:15 }, null, '[극한 각성] 이속 +32%, 공속 +35%, 흡혈 +6% + 체력 재생!', { evoOnly:true }],
   ['r_loaded_dice',   '사기주사위',     'unique', '상인',   'none',  '🎰', { crit:0.14, luck:0.20, goldPct:0.15 }, null, '[조작] 치명 +14%, 행운 +20%, 전투 코인·고기 드랍률 대폭 보정!', { evoOnly:true, gimmick:'loaded_dice' }],
-  ['r_gambler_coin',  '도박사의 동전',  'rare',   '상인',   'none',  '🪙', { luck:0.08 },                null, '[도박] 웨이브 종료 시 50% 확률로 +6G / 50% 확률로 0G', { evoOnly:true, gimmick:'gambler_coin' }],
+  ['r_gambler_coin',  '도박사의 동전',  'rare',   '상인',   'none',  '🪙', { luck:0.08 },                null, '[하이리스크] 웨이브 종료 시 50% 확률로 +8G & 무료 리롤 +1 / 50% 꽝', { evoOnly:true, gimmick:'gambler_coin' }],
   ['r_rps',           '가위바위보',     'unique', '투척',   'none',  '✌️', { crit:0.08 },                null, '[삼위일체] 근접·원거리·마법 무기 동시 장착 시 전체 공격력 +45%!', { evoOnly:true, gimmick:'rps' }],
   ['r_contract_kill', '암살의뢰서',     'unique', '암살자', 'none',  '🎯', { crit:0.12 },                null, '[표적 암살] 보스 및 엘리트 몬스터 대상 추가 피해 +35%!', { evoOnly:true, gimmick:'contract_kill' }],
   ['r_greed_king',    '탐욕왕',         'legendary','상인', 'none',  '🤴', { goldPct:0.35 },             null, '[하이리스크] 상점 가격 +20%, 보유 아이템 1개당 모든 피해량 +8%!', { evoOnly:true, gimmick:'greed_king' }],
@@ -582,7 +579,7 @@ export const ELITE_CODEX_LIST = [
 function isMythicCapReached(resDef, ownedMythicInfo) {
   if (!resDef || resDef.tier !== 'mythic') return false;
   if (typeof ownedMythicInfo === 'number') {
-    return resDef.type === 'weapon' && ownedMythicInfo >= MAX_MYTHICS_PER_RUN;
+    return resDef.type === 'weapon' && ownedMythicInfo >= MAX_MYTHIC_WEAPONS;
   }
   if (ownedMythicInfo && typeof ownedMythicInfo === 'object') {
     if (resDef.type === 'weapon') return (ownedMythicInfo.weapons || 0) >= MAX_MYTHIC_WEAPONS;
