@@ -14,9 +14,35 @@ const $ = id => document.getElementById(id);
 export const INT_W = 768;
 export const INT_H = 432;
 const ARENA_L = 16, ARENA_R = 752, ARENA_T = 54, ARENA_B = 416;
+const MAX_ALLY_PROJ = 140;
+const MAX_ENEMY_PROJ = 80;
 
 let bCtx = null;
 let battleRaf = null, lastTs = 0, hitStop = 0, shakeT = 0, shakeMag = 0;
+
+function vibrate(ms) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch (_) {}
+}
+
+function pushProjectile(pr) {
+  const isEnemy = !!pr.enemyProj;
+  const limit = isEnemy ? MAX_ENEMY_PROJ : MAX_ALLY_PROJ;
+  let cnt = 0, firstIdx = -1;
+  for (let i = 0; i < waveState.projectiles.length; i++) {
+    if (!!waveState.projectiles[i].enemyProj === isEnemy) {
+      if (firstIdx === -1) firstIdx = i;
+      cnt++;
+    }
+  }
+  if (cnt >= limit && firstIdx !== -1) {
+    waveState.projectiles.splice(firstIdx, 1);
+  }
+  waveState.projectiles.push(pr);
+}
 
 export const keys = {};
 export const joy = { active:false, id:null, sx:0, sy:0, cx:0, cy:0 };
@@ -25,6 +51,7 @@ export function resetJoy() { joy.active = false; joy.id = null; }
 let waveState = {
   timer: 20, maxTimer: 20, spawnAcc: 0, waveGold: 0, waveHealGained: 0, waveKills: 0,
   bossSpawned: false, bossClearBonus: 0,
+  bossBannerT: 0, bossBannerName: '', phase2PulseT: 0,
   feverMode: false, feverSpawnAcc: 0,
   hitCounter: 0,
   throwShotCount: 0, gunShotCount: 0, engShotCount: 0,
@@ -108,6 +135,17 @@ export function resizeBattleCanvas() {
 
 export function stopBattleLoop() {
   if (battleRaf) { cancelAnimationFrame(battleRaf); battleRaf = null; }
+}
+
+// 일시정지 절전 제어: 일시정지 시 rAF 중단, 재개 시 안전하게 루프 재시작
+export function setBattlePaused(paused) {
+  state.paused = !!paused;
+  if (state.paused) {
+    stopBattleLoop();
+  } else if (state.phase === 'BATTLE' && !battleRaf) {
+    lastTs = performance.now();
+    battleRaf = requestAnimationFrame(battleLoop);
+  }
 }
 
 function addFloatText(x, y, text, color = '#ffffff', isBig = false) {
@@ -366,6 +404,7 @@ export function startWaveBattle() {
   waveState = {
     timer: wCfg.dur, maxTimer: wCfg.dur, spawnAcc: 0, waveGold: 0, waveHealGained: 0, waveKills: 0,
     bossSpawned: false, bossClearBonus: wCfg.boss ? (8 + state.wave) : 0,
+    bossBannerT: 0, bossBannerName: '', phase2PulseT: 0,
     feverMode: false, feverSpawnAcc: 0,
     hitCounter: 0,
     throwShotCount: 0, gunShotCount: 0, engShotCount: 0,
@@ -390,7 +429,7 @@ export function startWaveBattle() {
       const cdr = clamp(state.stats.cdrPct + sb.cdrPct + forgeCdrBonus, 0, 0.78);
       const effCd = Math.max(0.14, def.cd * (1 - cdr));
       return {
-        uid: w.uid, id: w.id, star: w.star, def, isCopy: !!w.isCopy,
+        uid: w.uid, id: w.id, star: w.star, evoTier: w.evoTier || 0, def, isCopy: !!w.isCopy,
         cdTimer: (idx * 0.14) % effCd, effCd,
         dmg: def.dmg * starMult * evoDmgMult * forgeDmgMult * classMult * elemMult * copyMult * (1 + state.stats.dmgPct + sb.dmgPct),
         crit: clamp(state.stats.crit + (def.crit || 0) + sb.crit + evoCritBonus, 0, 0.95),
@@ -408,9 +447,12 @@ export function startWaveBattle() {
 
   if (wCfg.boss) {
     waveState.bossSpawned = true;
+    waveState.bossBannerT = 1.6;
+    waveState.bossBannerName = ENEMY_TYPES[wCfg.boss]?.name || '보스';
     spawnEnemy(wCfg.boss, { isBoss: true });
     hooks.sfx.boss();
-    hooks.showToast('👹 보스 출현! 3대 패턴을 피하며 빠르게 처치하면 💰피버 타임 돌입!', 2400);
+    vibrate(40);
+    hooks.showToast(`👹 ${waveState.bossBannerName} 출현! 고유 패턴을 피하며 빠르게 처치하면 💰피버 타임 돌입!`, 2400);
   }
 
   hooks.setPhase('BATTLE');
@@ -460,7 +502,7 @@ function spawnEnemy(typeKey, opts = {}) {
     burnT: 0, burnDps: 0, burnWid: null,
     poisonT: 0, poisonDps: 0, poisonStacks: 0, poisonWid: null,
     bleedT: 0, bleedDps: 0, bleedWid: null,
-    chillT: 0, shootT: 1.4 + Math.random(),
+    chillT: 0, deepChill: false, shootT: 1.4 + Math.random(),
     chargeState: 'chase', chargeCd: 2.0 + Math.random() * 1.5, chargeT: 0, chargeAng: 0, chargeDist: 195, chargeTraveled: 0,
     phase2: false, bossPatternT: 1.8, patternIdx: 0, spiralOff: 0
   });
@@ -485,6 +527,9 @@ function onEnemyKilled(e) {
     waveState.feverMode = true;
     waveState.timer = Math.max(waveState.timer, 7.5);
     waveState.hazards = [];
+    hitStop = 0.075;
+    shakeT = 0.30; shakeMag = 4.2;
+    vibrate(55);
     const bonus = waveState.bossClearBonus || (8 + state.wave);
     state.gold += bonus;
     waveState.waveGold += bonus;
@@ -493,12 +538,18 @@ function onEnemyKilled(e) {
     hooks.showToast(`🎉 보스 토벌! 남은 시간 동안 💰 골드 피버 타임 돌입!`, 2600);
   }
 
-  const dropCoinChance = (e.isElite || e.isGolden || e.isBoss) ? 1.0 : 0.16;
+  // 행운(luck) & 사기주사위(loaded_dice) 전투 코인·고기 드랍률 연동
+  const luck = state.stats.luck || 0;
+  const hasLoadedDice = state.stats.gimmicks.has('loaded_dice');
+  const dropCoinChance = (e.isElite || e.isGolden || e.isBoss)
+    ? 1.0
+    : clamp(0.16 + luck * 0.45 + (hasLoadedDice ? 0.14 : 0), 0.16, 0.70);
   if (Math.random() < dropCoinChance) {
     const val = Math.max(1, Math.round(e.gold * (1 + state.stats.goldBonus)));
     waveState.drops.push({ kind: 'coin', x: e.x, y: e.y, val, life: 14 });
   }
-  if (e.isBoss || Math.random() < 0.025) {
+  const meatChance = clamp(0.025 + luck * 0.08 + (hasLoadedDice ? 0.03 : 0), 0.025, 0.16);
+  if (e.isBoss || Math.random() < meatChance) {
     const healVal = Math.max(10, Math.round(state.player.maxHp * 0.12));
     waveState.drops.push({ kind: 'meat', x: e.x + 8, y: e.y, val: healVal, life: 16 });
   }
@@ -546,12 +597,20 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
   recordDamage(wid, dmg, wasKilled);
 
   // 칙령: 10번째 타격 시 화면 전체 적에게 300% 광역 도장!
-  if (isStampHit && hasDecree) {
-    waveState.enemies.forEach(ae => {
-      if (ae !== e && ae.hp > 0) {
-        damageEnemy(ae, rawDmg, 1.0, 'r_decree', { skipStamp: true, forceCrit: true });
-      }
-    });
+  if (isStampHit) {
+    waveState.slashes.push({ x: e.x, y: e.y, ang: 0, r: hasDecree ? 64 : 38, vfxType: 'stamp', life: 0.28, maxLife: 0.28 });
+    if (hasDecree) {
+      waveState.enemies.forEach(ae => {
+        if (ae !== e && ae.hp > 0) {
+          damageEnemy(ae, rawDmg, 1.0, 'r_decree', { skipStamp: true, forceCrit: true });
+        }
+      });
+    }
+  }
+
+  if (opts.hitStopDur) {
+    hitStop = Math.max(hitStop, opts.hitStopDur);
+    vibrate(20);
   }
 
   // 암살자 4시너지: 치명타 발동 시 25% 확률로 무기 쿨타임 즉시 초기화
@@ -562,9 +621,13 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
   // 마법사 4시너지: 마법 적중 시 20% 확률로 마력 연쇄 폭발
   if (!opts.isChainProc && state.stats.synLevels['마법사'] >= 2 && ITEMS_BY_ID[wid]?.cls === '마법사' && Math.random() < 0.20) {
     waveState.slashes.push({ x: e.x, y: e.y, ang: 0, r: 46, vfxType: 'shockwave', life: 0.16, maxLife: 0.16 });
+    const r2 = 48 * 48;
     waveState.enemies.forEach(ae => {
-      if (ae !== e && ae.hp > 0 && Math.hypot(ae.x - e.x, ae.y - e.y) <= 48) {
-        damageEnemy(ae, dmg * 0.55, 0, wid, { isChainProc: true, skipStamp: true });
+      if (ae !== e && ae.hp > 0) {
+        const dx = ae.x - e.x, dy = ae.y - e.y;
+        if (dx * dx + dy * dy <= r2) {
+          damageEnemy(ae, dmg * 0.55, 0, wid, { isChainProc: true, skipStamp: true });
+        }
       }
     });
   }
@@ -576,7 +639,7 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
     e.y = clamp(e.y + Math.sin(ang) * kbAmt, ARENA_T + e.r, ARENA_B - e.r);
   }
 
-  // 현자의 돌(philoAmp) 2배 상태이상 위력 반영 + 독/출혈 완전 분리
+  // 현자의 돌(philoAmp) 2배 상태이상 위력 반영 (화상·독·출혈 + 빙결 시간·둔화율 강화)
   const dotMult = opts.philoAmp ? 2.0 : 1.0;
   if (opts.elem === '화염') {
     e.burnT = 2.6;
@@ -584,7 +647,8 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
     e.burnWid = wid;
   }
   if (opts.elem === '빙결' || opts.slow) {
-    e.chillT = Math.max(e.chillT, 2.4);
+    e.chillT = Math.max(e.chillT, 2.4 * dotMult);
+    if (opts.philoAmp) e.deepChill = true;
   }
   if (opts.elem === '독') {
     e.poisonT = 3.0;
@@ -627,7 +691,7 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
     if (opts.necro) {
       waveState.allies.push({
         uid: 99000 + Math.random(), id: 's_necromancer', allyType: 'mini_skel',
-        x: e.x, y: e.y, cdTimer: 0.4, animT: 0,
+        x: e.x, y: e.y, cdTimer: 0.4, animT: 0, life: 12.0,
         style: 'melee', dmg: Math.max(14, Math.round(rawDmg * 0.55)), baseDmg: 14,
         cd: 0.8, rng: 42, spd: 165, col: '#e2e8f0'
       });
@@ -636,59 +700,146 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
   }
 }
 
+// 4대 보스 고유 패턴 차별화 (킹 슬라임 / 아누비스 / 이프리트 / 심연의 대마법사)
 function triggerBossPattern(boss, p) {
   const pat = boss.patternIdx % 3;
   boss.patternIdx++;
   const angToP = Math.atan2(p.y - boss.y, p.x - boss.x);
+  const p2 = !!boss.phase2;
 
+  if (boss.typeKey === 'boss_slime') {
+    if (pat === 0) {
+      // 점프 도약 + 충격파 & 슬라임 분열 소환
+      const jumpDist = Math.min(130, Math.hypot(p.x - boss.x, p.y - boss.y) * 0.65);
+      boss.x = clamp(boss.x + Math.cos(angToP) * jumpDist, ARENA_L + boss.r, ARENA_R - boss.r);
+      boss.y = clamp(boss.y + Math.sin(angToP) * jumpDist, ARENA_T + boss.r, ARENA_B - boss.r);
+      waveState.slashes.push({ x: boss.x, y: boss.y, ang: 0, r: 86, vfxType: 'shockwave', life: 0.28, maxLife: 0.28 });
+      hooks.sfx.boom();
+      shakeT = 0.2; shakeMag = 3.0;
+      const splitCnt = p2 ? 3 : 2;
+      for (let m = 0; m < splitCnt && waveState.enemies.length < 30; m++) spawnEnemy('slime');
+    } else if (pat === 1) {
+      // 점액 장판 투하
+      const zones = p2 ? 5 : 3;
+      hooks.sfx.rush();
+      for (let z = 0; z < zones && waveState.hazards.length < 16; z++) {
+        const hx = z === 0 ? p.x : clamp(boss.x + (Math.random() - 0.5) * 240, ARENA_L + 40, ARENA_R - 40);
+        const hy = z === 0 ? p.y : clamp(boss.y + (Math.random() - 0.5) * 180, ARENA_T + 40, ARENA_B - 40);
+        waveState.hazards.push({ x: hx, y: hy, r: p2 ? 40 : 34, delay: 1.0, maxDelay: 1.0, dmg: Math.round(boss.dmg * 1.15), exploded: false, fadeT: 0 });
+      }
+    } else {
+      // 전방위 점액탄
+      const cnt = p2 ? 12 : 8;
+      boss.spiralOff += 0.35;
+      hooks.sfx.shoot();
+      for (let i = 0; i < cnt; i++) {
+        const a = (Math.PI * 2 / cnt) * i + boss.spiralOff;
+        pushProjectile({ enemyProj: true, x: boss.x, y: boss.y, vx: Math.cos(a) * 135, vy: Math.sin(a) * 135, dmg: boss.dmg, sprite: 'ebullet', life: 3.0, hitSet: new Set() });
+      }
+    }
+    return;
+  }
+
+  if (boss.typeKey === 'boss_anubis') {
+    if (pat === 0) {
+      // 아누비스 모래폭풍 돌풍 + 횡단 탄막
+      if (waveState.envState) {
+        waveState.envState.windT = 2.8;
+        waveState.envState.windDir = p.x >= boss.x ? 1 : -1;
+      }
+      hooks.sfx.rush();
+      const rays = p2 ? 7 : 5;
+      for (let i = 0; i < rays; i++) {
+        const off = ((i / (rays - 1)) - 0.5) * 0.85;
+        const a = angToP + off;
+        pushProjectile({ enemyProj: true, x: boss.x, y: boss.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, dmg: boss.dmg, sprite: 'ebullet', life: 2.9, hitSet: new Set() });
+      }
+    } else if (pat === 1) {
+      // 사막의 저주 직선 장판 4~6연쇄
+      const steps = p2 ? 6 : 4;
+      hooks.sfx.rush();
+      for (let z = 0; z < steps && waveState.hazards.length < 16; z++) {
+        const dist = 55 + z * 54;
+        const hx = clamp(boss.x + Math.cos(angToP) * dist, ARENA_L + 36, ARENA_R - 36);
+        const hy = clamp(boss.y + Math.sin(angToP) * dist, ARENA_T + 36, ARENA_B - 36);
+        waveState.hazards.push({ x: hx, y: hy, r: 34, delay: 0.75 + z * 0.12, maxDelay: 0.75 + z * 0.12, dmg: Math.round(boss.dmg * 1.2), exploded: false, fadeT: 0 });
+      }
+    } else {
+      // 사막 군단 소환 + 십자 탄막
+      hooks.sfx.shoot();
+      for (let i = 0; i < (p2 ? 12 : 8); i++) {
+        const a = (Math.PI * 2 / (p2 ? 12 : 8)) * i + angToP;
+        pushProjectile({ enemyProj: true, x: boss.x, y: boss.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, dmg: boss.dmg, sprite: 'ebullet', life: 2.8, hitSet: new Set() });
+      }
+      if (waveState.enemies.length < 28) spawnEnemy(p2 ? 'mummy' : 'scorpion');
+    }
+    return;
+  }
+
+  if (boss.typeKey === 'boss_ifrit') {
+    if (pat === 0) {
+      // 이프리트 용암 고리: 플레이어 주변 원형 장판 포위
+      const ringCnt = p2 ? 7 : 5;
+      hooks.sfx.boom();
+      for (let z = 0; z < ringCnt && waveState.hazards.length < 18; z++) {
+        const a = (Math.PI * 2 / ringCnt) * z + boss.spiralOff;
+        const hx = clamp(p.x + Math.cos(a) * 74, ARENA_L + 36, ARENA_R - 36);
+        const hy = clamp(p.y + Math.sin(a) * 74, ARENA_T + 36, ARENA_B - 36);
+        waveState.hazards.push({ x: hx, y: hy, r: 34, delay: p2 ? 0.9 : 1.05, maxDelay: p2 ? 0.9 : 1.05, dmg: Math.round(boss.dmg * 1.2), exploded: false, fadeT: 0 });
+      }
+    } else if (pat === 1) {
+      // 화염 폭풍 나선탄
+      const cnt = p2 ? 14 : 10;
+      boss.spiralOff += 0.42;
+      hooks.sfx.shoot();
+      for (let i = 0; i < cnt; i++) {
+        const a = (Math.PI * 2 / cnt) * i + boss.spiralOff;
+        pushProjectile({ enemyProj: true, x: boss.x, y: boss.y, vx: Math.cos(a) * 165, vy: Math.sin(a) * 165, dmg: boss.dmg, sprite: 'fire', life: 3.1, hitSet: new Set() });
+      }
+    } else {
+      // 화염 고속 산탄 + 화염 박쥐 증원
+      const rays = p2 ? 6 : 4;
+      hooks.sfx.shoot();
+      for (let i = 0; i < rays; i++) {
+        const off = ((i / (rays - 1)) - 0.5) * 0.65;
+        const a = angToP + off;
+        pushProjectile({ enemyProj: true, x: boss.x, y: boss.y, vx: Math.cos(a) * 195, vy: Math.sin(a) * 195, dmg: boss.dmg, sprite: 'fire', life: 2.6, hitSet: new Set() });
+      }
+      if (waveState.enemies.length < 28) spawnEnemy('fire_bat');
+    }
+    return;
+  }
+
+  // boss_mage (심연의 대마법사)
   if (pat === 0) {
-    const cnt = boss.phase2 ? 12 : 8;
-    boss.spiralOff += 0.35;
-    hooks.sfx.shoot();
-    for (let i = 0; i < cnt; i++) {
-      if (waveState.projectiles.length > 90) break;
-      const a = (Math.PI * 2 / cnt) * i + boss.spiralOff;
-      const spd = boss.phase2 ? 155 : 130;
-      waveState.projectiles.push({
-        enemyProj: true, x: boss.x, y: boss.y,
-        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-        dmg: boss.dmg, sprite: 'ebullet', life: 3.2, hitSet: new Set()
-      });
+    // 심연 포탈 2~3개 강제 전개
+    hooks.sfx.rush();
+    const pCnt = p2 ? 3 : 2;
+    for (let k = 0; k < pCnt && waveState.envState && waveState.envState.portals.length < 4; k++) {
+      const px = clamp(p.x + (Math.random() - 0.5) * 260, ARENA_L + 60, ARENA_R - 60);
+      const py = clamp(p.y + (Math.random() - 0.5) * 180, ARENA_T + 50, ARENA_B - 50);
+      waveState.envState.portals.push({ x: px, y: py, life: 4.0, fireT: 0.7 });
     }
   } else if (pat === 1) {
-    const zones = boss.phase2 ? 5 : 3;
-    hooks.sfx.rush();
-    for (let z = 0; z < zones; z++) {
-      if (waveState.hazards.length > 14) break;
-      const hx = z === 0 ? p.x : clamp(p.x + (Math.random() - 0.5) * 200, ARENA_L + 40, ARENA_R - 40);
-      const hy = z === 0 ? p.y : clamp(p.y + (Math.random() - 0.5) * 160, ARENA_T + 40, ARENA_B - 40);
-      waveState.hazards.push({
-        x: hx, y: hy, r: boss.phase2 ? 38 : 34,
-        delay: boss.phase2 ? 0.95 : 1.1, maxDelay: boss.phase2 ? 0.95 : 1.1,
-        dmg: Math.round(boss.dmg * 1.15), exploded: false, fadeT: 0
-      });
+    // 이중 나선 공허 탄막
+    const cnt = p2 ? 14 : 10;
+    boss.spiralOff += 0.5;
+    hooks.sfx.shoot();
+    for (let i = 0; i < cnt; i++) {
+      const a = (Math.PI * 2 / cnt) * i + boss.spiralOff;
+      pushProjectile({ enemyProj: true, x: boss.x, y: boss.y, vx: Math.cos(a) * 155, vy: Math.sin(a) * 155, dmg: boss.dmg, sprite: 'void', life: 3.3, hitSet: new Set() });
     }
   } else {
-    const rays = boss.phase2 ? 5 : 3;
-    const spread = boss.phase2 ? 0.65 : 0.42;
-    hooks.sfx.shoot();
-    for (let i = 0; i < rays; i++) {
-      if (waveState.projectiles.length > 90) break;
-      const off = ((i / (rays - 1)) - 0.5) * spread;
-      const a = angToP + off;
-      waveState.projectiles.push({
-        enemyProj: true, x: boss.x, y: boss.y,
-        vx: Math.cos(a) * 175, vy: Math.sin(a) * 175,
-        dmg: boss.dmg, sprite: 'ebullet', life: 2.8, hitSet: new Set()
-      });
+    // 정밀 조준 공허 폭격 장판 + 추적 5발탄
+    hooks.sfx.boom();
+    for (let z = 0; z < (p2 ? 5 : 3) && waveState.hazards.length < 18; z++) {
+      const hx = z === 0 ? p.x : clamp(p.x + (Math.random() - 0.5) * 170, ARENA_L + 40, ARENA_R - 40);
+      const hy = z === 0 ? p.y : clamp(p.y + (Math.random() - 0.5) * 140, ARENA_T + 40, ARENA_B - 40);
+      waveState.hazards.push({ x: hx, y: hy, r: 38, delay: 0.9, maxDelay: 0.9, dmg: Math.round(boss.dmg * 1.25), exploded: false, fadeT: 0 });
     }
-    if (boss.phase2 && waveState.enemies.length < 28) {
-      const mPool = boss.typeKey === 'boss_slime' ? ['slime', 'goblin']
-        : boss.typeKey === 'boss_anubis' ? ['scorpion', 'mummy']
-        : boss.typeKey === 'boss_ifrit' ? ['fire_bat', 'lava_golem']
-        : ['abyss_eye', 'dark_knight'];
-      spawnEnemy(mPool[0]);
-      spawnEnemy(mPool[1]);
+    for (let i = 0; i < 5; i++) {
+      const a = angToP + ((i / 4) - 0.5) * 0.55;
+      pushProjectile({ enemyProj: true, x: boss.x, y: boss.y, vx: Math.cos(a) * 185, vy: Math.sin(a) * 185, dmg: boss.dmg, sprite: 'ebullet', life: 2.8, hitSet: new Set() });
     }
   }
 }
@@ -702,6 +853,7 @@ function fireWeapon(rw) {
   rw.cdTimer = rw.effCd;
   const baseAng = target ? Math.atan2(target.y - state.player.y, target.x - state.player.x) : (state.player.facing >= 0 ? 0 : Math.PI);
   rw.swingT = 0.16; rw.swingAngle = baseAng;
+  const auraTier = def.tier === 'mythic' ? 3 : (rw.evoTier || 0);
 
   // 축복의 종: 발사 시 주변 아군 회복 파동
   if (def.healPulse) {
@@ -722,18 +874,17 @@ function fireWeapon(rw) {
     waveState.throwShotCount++;
     if (state.stats.synLevels['투척'] >= 2 && waveState.throwShotCount % 4 === 0) {
       for (let k = 0; k < 8; k++) {
-        if (waveState.projectiles.length > 98) break;
         const fa = (Math.PI * 2 / 8) * k;
-        waveState.projectiles.push({
+        pushProjectile({
           x: state.player.x, y: state.player.y,
           vx: Math.cos(fa) * 290, vy: Math.sin(fa) * 290,
-          dmg: rw.dmg * 0.85, crit: rw.crit, wid: rw.id, elem: def.elem,
+          dmg: rw.dmg * 0.85, crit: rw.crit, wid: rw.id, elem: def.elem, auraTier,
           sprite: 'spin', pierce: 2, life: 1.1, hitSet: new Set(), rw
         });
       }
     }
     if (state.stats.gimmicks.has('bomb_pouch') && waveState.throwShotCount % 3 === 0) {
-      waveState.projectiles.push({
+      pushProjectile({
         x: state.player.x, y: state.player.y,
         vx: Math.cos(baseAng) * 260, vy: Math.sin(baseAng) * 260,
         dmg: rw.dmg * 1.15, crit: rw.crit, wid: 'r_bomb_pouch', elem: '화염',
@@ -746,10 +897,10 @@ function fireWeapon(rw) {
   if (def.cls === '총잡이') {
     waveState.gunShotCount++;
     if (state.stats.synLevels['총잡이'] >= 2 && waveState.gunShotCount % 5 === 0) {
-      waveState.projectiles.push({
+      pushProjectile({
         x: state.player.x, y: state.player.y,
         vx: Math.cos(baseAng) * 460, vy: Math.sin(baseAng) * 460,
-        dmg: rw.dmg * 2.0, crit: rw.crit, wid: rw.id,
+        dmg: rw.dmg * 2.0, crit: rw.crit, wid: rw.id, auraTier: Math.max(2, auraTier),
         sprite: 'beam', pierce: 4, life: 1.3, hitSet: new Set(), rw
       });
     }
@@ -759,10 +910,10 @@ function fireWeapon(rw) {
   if (def.cls === '공학자') {
     waveState.engShotCount++;
     if (state.stats.synLevels['공학자'] >= 2 && waveState.engShotCount % 4 === 0) {
-      waveState.projectiles.push({
+      pushProjectile({
         x: state.player.x, y: state.player.y,
         vx: Math.cos(baseAng) * 240, vy: Math.sin(baseAng) * 240,
-        dmg: rw.dmg * 1.15, crit: rw.crit, wid: rw.id, elem: '화염',
+        dmg: rw.dmg * 1.15, crit: rw.crit, wid: rw.id, elem: '화염', auraTier,
         homing: true, explode: 36, sprite: 'fire', pierce: 0, life: 1.8, hitSet: new Set(), rw
       });
     }
@@ -775,17 +926,18 @@ function fireWeapon(rw) {
     waveState.slashes.push({
       x: state.player.x + Math.cos(baseAng) * (effRange * 0.45),
       y: state.player.y + Math.sin(baseAng) * (effRange * 0.45),
-      ang: baseAng, r: effRange, elem: def.elem,
+      ang: baseAng, r: effRange, elem: def.elem, auraTier,
       vfxType, life: 0.20, maxLife: 0.20
     });
     for (const e of waveState.enemies) {
       if (e.hp <= 0) continue;
       const dx = e.x - state.player.x, dy = e.y - state.player.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist <= effRange + e.r) {
+      const maxD = effRange + e.r;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= maxD * maxD) {
         let diff = Math.abs(Math.atan2(dy, dx) - baseAng);
         if (diff > Math.PI) diff = 2 * Math.PI - diff;
-        if (diff <= 1.25 || dist < 18) {
+        if (diff <= 1.25 || d2 < 324) {
           damageEnemy(e, rw.dmg, rw.crit, rw.id, {
             kb: def.kb || 14, elem: def.elem, slow: def.slow,
             vamp: rw.vamp, philoAmp: rw.philoAmp, chillCritBonus: def.chillCritBonus, rw
@@ -797,12 +949,11 @@ function fireWeapon(rw) {
     hooks.sfx.slash();
     const cnt = Math.max(6, rw.projCount + 4);
     for (let i = 0; i < cnt; i++) {
-      if (waveState.projectiles.length > 98) break;
       const a = (Math.PI * 2 / cnt) * i + performance.now() * 0.002;
-      waveState.projectiles.push({
+      pushProjectile({
         x: state.player.x, y: state.player.y,
         vx: Math.cos(a) * 155, vy: Math.sin(a) * 155,
-        dmg: rw.dmg, crit: rw.crit, wid: rw.id, elem: def.elem, slow: def.slow,
+        dmg: rw.dmg, crit: rw.crit, wid: rw.id, elem: def.elem, slow: def.slow, auraTier,
         sprite: def.vfx || 'ice', pierce: (def.pierce || 0) + state.stats.pierce + rw.pierceBonus,
         philoAmp: rw.philoAmp, life: 0.65, hitSet: new Set(), rw
       });
@@ -816,7 +967,7 @@ function fireWeapon(rw) {
       hitChain.add(cur);
       damageEnemy(cur, rw.dmg * Math.pow(0.85, c), rw.crit, rw.id, { elem: def.elem, philoAmp: rw.philoAmp, rw });
       waveState.slashes.push({
-        x: cur.x, y: cur.y, ang: 0, r: 34, elem: def.elem,
+        x: cur.x, y: cur.y, ang: 0, r: 34, elem: def.elem, auraTier,
         vfxType: def.vfx === 'orbital' ? 'orbital' : 'bolt', life: 0.16, maxLife: 0.16
       });
       let nxt = null, bestD = 125 * 125;
@@ -834,14 +985,13 @@ function fireWeapon(rw) {
     const hasBuldak = state.stats.gimmicks.has('buldak');
     const spdMult = 1.55 * (1 + (state.stats.projSpdPct || 0));
     for (let i = 0; i < cnt; i++) {
-      if (waveState.projectiles.length > 98) break;
       const offset = cnt === 1 ? 0 : ((i / (cnt - 1)) - 0.5) * spread;
       const a = baseAng + offset;
       const spd = (def.spd || 220) * spdMult;
-      waveState.projectiles.push({
+      pushProjectile({
         x: state.player.x, y: state.player.y,
         vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-        dmg: rw.dmg * (hasBuldak ? 1.25 : 1.0), crit: rw.crit, wid: rw.id,
+        dmg: rw.dmg * (hasBuldak ? 1.25 : 1.0), crit: rw.crit, wid: rw.id, auraTier,
         elem: hasBuldak ? '화염' : def.elem, slow: def.slow,
         homing: def.homing, explode: def.explode ? def.explode * 1.55 * (1 + (state.stats.aoePct || 0)) : 0,
         sprite: def.vfx || 'arrow',
@@ -863,6 +1013,7 @@ function hurtPlayer(rawDmg) {
   waveState.damageTaken += dmg;
   state.player.invuln = 0.65;
   shakeT = 0.16; shakeMag = 2.5;
+  vibrate(25);
   hooks.sfx.hurt();
   addFloatText(state.player.x, state.player.y - 10, `-${dmg}`, '#ef4444');
 
@@ -881,11 +1032,11 @@ function hurtPlayer(rawDmg) {
     const near = findNearestEnemy(state.player.x, state.player.y, 240);
     if (near) {
       const a = Math.atan2(near.y - state.player.y, near.x - state.player.x);
-      waveState.projectiles.push({
+      pushProjectile({
         x: state.player.x, y: state.player.y,
         vx: Math.cos(a) * 380, vy: Math.sin(a) * 380,
         dmg: Math.max(18, Math.round(dmg * 1.5 + state.stats.armor * 4)),
-        crit: 0.2, wid: 'r_mirror_shield', elem: '신성',
+        crit: 0.2, wid: 'r_mirror_shield', elem: '신성', auraTier: 2,
         sprite: 'beam', pierce: 3, life: 1.0, hitSet: new Set()
       });
     }
@@ -907,7 +1058,9 @@ function hurtPlayer(rawDmg) {
       state.player.revived = true;
       state.player.hp = Math.round(state.player.maxHp * 0.50);
       state.player.invuln = 1.6;
+      hitStop = 0.08;
       shakeT = 0.35; shakeMag = 4.5;
+      vibrate(65);
       hooks.sfx.evolve();
       waveState.slashes.push({ x: state.player.x, y: state.player.y, ang: 0, r: 140, vfxType: 'shockwave', life: 0.30, maxLife: 0.30 });
       waveState.enemies.forEach(e => {
@@ -987,6 +1140,8 @@ function completeShrineCapture(sh) {
 function updateBattle(dt) {
   if (hitStop > 0) { hitStop -= dt; return; }
   if (shakeT > 0) shakeT -= dt;
+  if (waveState.bossBannerT > 0) waveState.bossBannerT -= dt;
+  if (waveState.phase2PulseT > 0) waveState.phase2PulseT -= dt;
 
   waveState.timer -= dt;
   if (waveState.timer <= 0) { finishWave(); return; }
@@ -1143,9 +1298,8 @@ function updateBattle(dt) {
           pt.fireT = 1.4;
           const baseA = performance.now() * 0.002;
           for (let k = 0; k < 4; k++) {
-            if (waveState.projectiles.length > 90) break;
             const a = baseA + (Math.PI / 2) * k;
-            waveState.projectiles.push({
+            pushProjectile({
               enemyProj: true, x: pt.x, y: pt.y,
               vx: Math.cos(a) * 140, vy: Math.sin(a) * 140,
               dmg: Math.max(10, Math.round(8 + state.wave * 0.8)),
@@ -1172,11 +1326,13 @@ function updateBattle(dt) {
         const a = t ? Math.atan2(t.y - p.y, t.x - p.x) : rw.burstAng;
         const spd = (rw.def.spd || 360) * 1.55;
         hooks.sfx.shoot();
-        waveState.projectiles.push({
+        pushProjectile({
           x: p.x, y: p.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
           dmg: rw.dmg * (isLast ? (rw.def.finalMult || 3.0) : 1.0),
           crit: isLast ? 1.0 : rw.crit,
           forceCrit: isLast && !!rw.def.finalCrit,
+          hitStopDur: isLast ? 0.045 : 0,
+          auraTier: isLast ? 3 : 1,
           wid: rw.id, sprite: isLast ? 'beam' : 'bullet',
           pierce: isLast ? 3 : state.stats.pierce,
           life: 1.4, hitSet: new Set(), rw
@@ -1201,15 +1357,21 @@ function updateBattle(dt) {
     });
     waveState.enemies.forEach(e => {
       if (e.hp <= 0 || orb.hitCdMap.has(e)) return;
-      if (Math.hypot(e.x - ox, e.y - oy) <= e.r + 12) {
+      const dx = e.x - ox, dy = e.y - oy, hr = e.r + 12;
+      if (dx * dx + dy * dy <= hr * hr) {
         orb.hitCdMap.set(e, 0.35);
         damageEnemy(e, orb.dmg, state.stats.crit, orb.wid, { elem: '공허' });
       }
     });
   });
 
-  // 용병 동료 AI 업데이트
-  waveState.allies.forEach((al, idx) => {
+  // 용병 동료 AI 업데이트 (미니 해골 수명 12초 자연 순환 제어)
+  for (let idx = waveState.allies.length - 1; idx >= 0; idx--) {
+    const al = waveState.allies[idx];
+    if (al.life !== undefined) {
+      al.life -= dt;
+      if (al.life <= 0) { waveState.allies.splice(idx, 1); continue; }
+    }
     al.animT += dt * 7;
     al.cdTimer -= dt;
     const target = findNearestEnemy(al.x, al.y, 290);
@@ -1261,10 +1423,9 @@ function updateBattle(dt) {
           hooks.sfx.shoot();
           const cnt = al.cnt || 1;
           for (let k = 0; k < cnt; k++) {
-            if (waveState.projectiles.length > 98) break;
             const off = cnt === 1 ? 0 : ((k / (cnt - 1)) - 0.5) * 0.28;
             const a = ang + off;
-            waveState.projectiles.push({
+            pushProjectile({
               x: al.x, y: al.y, vx: Math.cos(a) * 290, vy: Math.sin(a) * 290,
               dmg: al.dmg, crit: aCrit, wid: al.id, elem: al.elem,
               homing: al.homing, explode: al.explode || 0, necro: al.necro, isAlly: true,
@@ -1272,6 +1433,33 @@ function updateBattle(dt) {
               life: 1.4, hitSet: new Set()
             });
           }
+        }
+      }
+    } else {
+      const followAng = performance.now() * 0.0012 + idx * 1.3;
+      const gx = p.x + Math.cos(followAng) * 44, gy = p.y + Math.sin(followAng) * 44;
+      const da = Math.atan2(gy - al.y, gx - al.x);
+      if (Math.hypot(gx - al.x, gy - al.y) > 10) {
+        al.x = clamp(al.x + Math.cos(da) * al.spd * dt, ARENA_L + 12, ARENA_R - 12);
+        al.y = clamp(al.y + Math.sin(da) * al.spd * dt, ARENA_T + 12, ARENA_B - 12);
+      }
+    }
+  }
+
+  // 적 AI & 상태이상(화염·독·출혈·빙결) 업데이트
+  const hasBlackhole = state.stats.gimmicks.has('blackhole');
+  let bossRef = null;
+
+  for (let i = waveState.enemies.length - 1; i >= 0; i--) {
+    const e = waveState.enemies[i];
+    if (e.hp <= 0) { waveState.enemies.splice(i, 1); continue; }
+    if (e.isBoss) bossRef = e;
+    e.animT += dt * 6;
+    if (e.hitFlash > 0) e.hitFlash -= dt;
+    if (e.chillT > 0) {
+      e.chillT -= dt;
+      if (e.chillT <= 0) e.deepChill = false;
+    }
         }
       }
     } else {
@@ -1324,7 +1512,7 @@ function updateBattle(dt) {
 
     const ang = Math.atan2(p.y - e.y, p.x - e.x);
     const dist = Math.hypot(p.x - e.x, p.y - e.y);
-    const spdMult = e.chillT > 0 ? 0.58 : 1.0;
+    const spdMult = e.chillT > 0 ? (e.deepChill ? 0.40 : 0.58) : 1.0;
 
     if (hasBlackhole && !e.isBoss && dist > 38 && dist < 175) {
       e.x = clamp(e.x + Math.cos(ang) * 48 * dt, ARENA_L + e.r, ARENA_R - e.r);
@@ -1336,7 +1524,9 @@ function updateBattle(dt) {
         e.phase2 = true;
         e.spd *= 1.25;
         e.bossPatternT = 0.8;
+        waveState.phase2PulseT = 1.4;
         shakeT = 0.25; shakeMag = 3.5;
+        vibrate(50);
         hooks.sfx.boss();
         hooks.showToast('🔥 보스 2페이즈 각성! 패턴이 빨라지고 증원이 출현합니다!', 2200);
         const p2Pool = e.typeKey === 'boss_slime' ? ['slime', 'bat', 'goblin']
@@ -1400,7 +1590,7 @@ function updateBattle(dt) {
       e.shootT -= dt;
       if (e.shootT <= 0) {
         e.shootT = e.isElite ? 1.7 : 2.3;
-        waveState.projectiles.push({
+        pushProjectile({
           enemyProj: true, x: e.x, y: e.y,
           vx: Math.cos(ang) * 165, vy: Math.sin(ang) * 165,
           dmg: e.dmg, sprite: 'ebullet', life: 2.4, hitSet: new Set()
@@ -1460,7 +1650,8 @@ function updateBattle(dt) {
     }
 
     if (pr.enemyProj) {
-      if (Math.hypot(p.x - pr.x, p.y - pr.y) < 11) {
+      const dx = p.x - pr.x, dy = p.y - pr.y;
+      if (dx * dx + dy * dy < 121) {
         hurtPlayer(pr.dmg);
         waveState.projectiles.splice(i, 1);
       }
@@ -1469,21 +1660,26 @@ function updateBattle(dt) {
 
     for (const e of waveState.enemies) {
       if (e.hp <= 0 || pr.hitSet.has(e)) continue;
-      if (Math.hypot(e.x - pr.x, e.y - pr.y) <= e.r + 8) {
+      const dx = e.x - pr.x, dy = e.y - pr.y, hr = e.r + 8;
+      if (dx * dx + dy * dy <= hr * hr) {
         pr.hitSet.add(e);
         // 궁수 4시너지: 관통할 때마다 피해량 +20% 누적
         const pierceMult = (pr.isArcher && state.stats.synLevels['궁수'] >= 2) ? (1 + (pr.pierceHits || 0) * 0.20) : 1.0;
         pr.pierceHits = (pr.pierceHits || 0) + 1;
         damageEnemy(e, pr.dmg * pierceMult, pr.crit, pr.wid, {
           kb: 3, elem: pr.elem, slow: pr.slow, necro: pr.necro,
-          isAlly: !!pr.isAlly, forceCrit: !!pr.forceCrit,
+          isAlly: !!pr.isAlly, forceCrit: !!pr.forceCrit, hitStopDur: pr.hitStopDur || 0,
           killGoldChance: pr.killGoldChance || 0, philoAmp: !!pr.philoAmp, rw: pr.rw
         });
         if (pr.explode) {
-          waveState.slashes.push({ x: pr.x, y: pr.y, ang: 0, r: pr.explode, vfxType: 'shockwave', life: 0.18, maxLife: 0.18 });
+          waveState.slashes.push({ x: pr.x, y: pr.y, ang: 0, r: pr.explode, auraTier: pr.auraTier || 0, vfxType: 'shockwave', life: 0.18, maxLife: 0.18 });
+          const ex2 = pr.explode * pr.explode;
           for (const ae of waveState.enemies) {
-            if (ae !== e && ae.hp > 0 && Math.hypot(ae.x - pr.x, ae.y - pr.y) <= pr.explode) {
-              damageEnemy(ae, pr.dmg * 0.55, 0, pr.wid, { elem: pr.elem, isAlly: !!pr.isAlly, skipStamp: true });
+            if (ae !== e && ae.hp > 0) {
+              const adx = ae.x - pr.x, ady = ae.y - pr.y;
+              if (adx * adx + ady * ady <= ex2) {
+                damageEnemy(ae, pr.dmg * 0.55, 0, pr.wid, { elem: pr.elem, isAlly: !!pr.isAlly, skipStamp: true });
+              }
             }
           }
         }
@@ -1749,19 +1945,39 @@ function renderBattle() {
   waveState.slashes.forEach(sl => {
     const progress = 1 - (sl.life / sl.maxLife);
     const alpha = clamp(sl.life / sl.maxLife, 0, 1);
-    const vfxImg = VFX_SPRITES[sl.vfxType] || VFX_SPRITES.slash;
 
     g.save();
     g.globalAlpha = alpha * 0.92;
     g.translate(Math.round(sl.x), Math.round(sl.y));
 
-    if (sl.vfxType === 'shockwave') {
-      const sz = Math.round(sl.r * (0.75 + progress * 1.15));
-      g.drawImage(vfxImg, -Math.round(sz / 2), -Math.round(sz / 2), sz, sz);
+    if (sl.vfxType === 'stamp') {
+      // 결재완료 · 칙령 붉은 도장 파동 이펙트
+      const r = Math.round(sl.r * (0.75 + progress * 0.4));
+      g.strokeStyle = '#ef4444';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(0, 0, r, 0, Math.PI * 2);
+      g.stroke();
+      g.fillStyle = 'rgba(225, 29, 72, 0.25)';
+      g.fill();
+      g.font = 'bold 12px monospace';
+      g.textAlign = 'center';
+      g.fillStyle = '#fecdd3';
+      g.fillText('決裁', 0, 4);
     } else {
-      g.rotate(sl.ang + (progress - 0.5) * 0.7);
-      const sz = Math.round(sl.r * (0.95 + progress * 0.45));
-      g.drawImage(vfxImg, -Math.round(sz / 2), -Math.round(sz / 2), sz, sz);
+      const vfxImg = VFX_SPRITES[sl.vfxType] || VFX_SPRITES.slash;
+      if (sl.auraTier >= 2) {
+        g.shadowColor = sl.auraTier >= 3 ? '#f43f5e' : '#facc15';
+        g.shadowBlur = sl.auraTier >= 3 ? 12 : 7;
+      }
+      if (sl.vfxType === 'shockwave') {
+        const sz = Math.round(sl.r * (0.75 + progress * 1.15));
+        g.drawImage(vfxImg, -Math.round(sz / 2), -Math.round(sz / 2), sz, sz);
+      } else {
+        g.rotate(sl.ang + (progress - 0.5) * 0.7);
+        const sz = Math.round(sl.r * (0.95 + progress * 0.45));
+        g.drawImage(vfxImg, -Math.round(sz / 2), -Math.round(sz / 2), sz, sz);
+      }
     }
     g.restore();
   });
@@ -1863,6 +2079,19 @@ function renderBattle() {
   });
 
   const p = state.player;
+  // 블랙홀 보유 시 중력 끌어당김 파동 링 연출
+  if (state.stats.gimmicks && state.stats.gimmicks.has('blackhole')) {
+    const bhPhase = 1 - ((performance.now() * 0.0012) % 1);
+    g.save();
+    g.beginPath();
+    g.arc(p.x, p.y, 40 + bhPhase * 130, 0, Math.PI * 2);
+    g.strokeStyle = `rgba(168, 85, 247, ${0.15 + (1 - bhPhase) * 0.28})`;
+    g.lineWidth = 2;
+    g.setLineDash([6, 6]);
+    g.stroke();
+    g.restore();
+  }
+
   if (!(p.invuln > 0 && Math.floor(p.invuln * 20) % 2 === 0)) {
     const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
     const spr = getSafeCutoutSprite(SpriteEngine.getCharSprite(ch.spriteKey));
@@ -1899,16 +2128,16 @@ function renderBattle() {
     if (rw.swingT > 0) g.rotate(rw.swingAngle + Math.PI / 4);
     g.imageSmoothingEnabled = isHiRes;
     if (isHiRes) g.imageSmoothingQuality = 'high';
-    g.drawImage(wSpr, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
-    g.restore();
-  });
-
-  // 투사체 렌더링
+  // 투사체 렌더링 (신화/명작 등급 오라 트레일 지원)
   waveState.projectiles.forEach(pr => {
     const spr = VFX_SPRITES[pr.sprite] || VFX_SPRITES.arrow;
-    const sz = pr.enemyProj ? 14 : (pr.sprite === 'beam' ? 22 : 16);
+    const sz = pr.enemyProj ? 14 : (pr.sprite === 'beam' ? 22 : (pr.auraTier >= 3 ? 19 : 16));
     g.save();
     g.translate(Math.round(pr.x), Math.round(pr.y));
+    if (!pr.enemyProj && pr.auraTier >= 2) {
+      g.shadowColor = pr.auraTier >= 3 ? '#f43f5e' : '#facc15';
+      g.shadowBlur = pr.auraTier >= 3 ? 10 : 6;
+    }
     if (pr.sprite === 'spin' || pr.boomerang) g.rotate(performance.now() * 0.015);
     else g.rotate(Math.atan2(pr.vy, pr.vx));
     g.drawImage(spr, -Math.round(sz / 2), -Math.round(sz / 2), sz, sz);
@@ -1947,16 +2176,46 @@ function renderBattle() {
     g.fillStyle = 'rgba(255,255,255,0.5)';
     g.beginPath(); g.arc(joy.cx, joy.cy, 11, 0, Math.PI * 2); g.fill();
   }
+
+  // 보스 2페이즈 각성 화면 붉은 펄스
+  if (waveState.phase2PulseT > 0) {
+    const pulseA = clamp(waveState.phase2PulseT / 1.4, 0, 1) * 0.35;
+    g.strokeStyle = `rgba(225, 29, 72, ${pulseA})`;
+    g.lineWidth = 14;
+    g.strokeRect(7, 7, INT_W - 14, INT_H - 14);
+  }
+
+  // 보스 출현 중앙 경고 네임플레이트 (1.6초)
+  if (waveState.bossBannerT > 0) {
+    const ba = clamp(waveState.bossBannerT < 0.35 ? waveState.bossBannerT / 0.35 : 1, 0, 1);
+    g.save();
+    g.globalAlpha = ba;
+    g.fillStyle = 'rgba(24, 12, 14, 0.84)';
+    g.fillRect(0, INT_H / 2 - 30, INT_W, 60);
+    g.fillStyle = '#e11d48';
+    g.fillRect(0, INT_H / 2 - 30, INT_W, 3);
+    g.fillRect(0, INT_H / 2 + 27, INT_W, 3);
+    g.textAlign = 'center';
+    g.font = 'bold 11px monospace';
+    g.fillStyle = '#fda4af';
+    g.fillText('⚠ WARNING · BOSS APPEARANCE ⚠', INT_W / 2, INT_H / 2 - 8);
+    g.font = 'bold 20px monospace';
+    g.fillStyle = '#fde047';
+    g.fillText(`👹 ${waveState.bossBannerName}`, INT_W / 2, INT_H / 2 + 16);
+    g.restore();
+  }
+
   g.restore();
 }
 
 function battleLoop(ts) {
-  if (state.phase !== 'BATTLE') return;
+  if (state.phase !== 'BATTLE' || state.paused) {
+    battleRaf = null;
+    return;
+  }
   const dt = Math.min(0.05, (ts - lastTs) / 1000);
   lastTs = ts;
-  if (!state.paused) {
-    updateBattle(dt);
-    renderBattle();
-  }
+  updateBattle(dt);
+  renderBattle();
   battleRaf = requestAnimationFrame(battleLoop);
 }
