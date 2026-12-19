@@ -8,7 +8,6 @@ import {
   ITEMS_BY_ID, RECIPES, MERC_MATERIAL_IDS, evaluateRecipeMatch, findRecipeMaterials
 } from './data.js';
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
-import { SpriteEngine } from './sprites.js';
 
 const $ = id => document.getElementById(id);
 
