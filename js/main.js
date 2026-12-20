@@ -647,7 +647,8 @@ export function renderPrepScreen() {
       : (shopCanEvo ? 'ring-2 ring-purple-500' : (shopCanMerge ? 'ring-2 ring-amber-500' : (shopCanAnyCombine ? 'ring-2 ring-emerald-500' : '')));
 
     const card = document.createElement('div');
-    card.className = `p-1.5 border-2 relative flex flex-col items-center text-center cursor-pointer ${slot.sold ? 'bg-[#2a211c] border-[#594636] opacity-50' : `${TIERS[def.tier].cls} ${ringCls}`}`;
+    // 모든 상점 카드(판매 완료 포함)를 h-full로 고정해 구매·리롤 시 레이아웃 흔들림 방지
+    card.className = `h-full p-1 border-2 relative flex flex-col items-center text-center overflow-hidden cursor-pointer ${slot.sold ? 'bg-[#2a211c] border-[#594636] opacity-50' : `${TIERS[def.tier].cls} ${ringCls}`}`;
 
     if (!slot.sold) {
       const lockBtn = document.createElement('button');
@@ -670,15 +671,15 @@ export function renderPrepScreen() {
       }
 
       const c = document.createElement('canvas');
-      c.width = 56; c.height = 56; c.className = 'w-9 h-9 mt-2.5';
+      c.width = 56; c.height = 56; c.className = 'w-9 h-9 mt-2 shrink-0';
       drawSpriteFit(c, SpriteEngine.getItemSprite(slot.id), { diagonal: def.type === 'weapon' });
       card.appendChild(c);
 
-      card.insertAdjacentHTML('beforeend', `<div class="text-[9.5px] font-bold w-full ellipsis mt-0.5">${def.name}</div>`);
+      card.insertAdjacentHTML('beforeend', `<div class="text-[9.5px] leading-tight font-bold w-full ellipsis mt-0.5">${def.name}</div>`);
 
       const buyBtn = document.createElement('button');
       const priceColor = effCost < slot.cost ? 'text-emerald-900' : (effCost > slot.cost ? 'text-rose-900' : '');
-      buyBtn.className = `px-btn px-btn-gold w-full py-0.5 text-[9.5px] mt-1 ${priceColor}`;
+      buyBtn.className = `px-btn px-btn-gold w-full py-0.5 text-[9.5px] leading-tight mt-auto shrink-0 whitespace-nowrap overflow-hidden text-ellipsis ${priceColor}`;
       buyBtn.textContent = effCost !== slot.cost ? `🪙 ${effCost}G (${slot.cost})` : `🪙 ${effCost}G`;
       buyBtn.disabled = state.gold < effCost;
       buyBtn.onclick = (e) => { e.stopPropagation(); buyShopItem(idx); };
@@ -694,7 +695,7 @@ export function renderPrepScreen() {
       });
       card.addEventListener('pointerleave', hideHoverTooltip);
     } else {
-      card.innerHTML = `<div class="h-[74px] flex items-center justify-center text-[10px] font-bold text-[#a89476]">SOLD OUT</div>`;
+      card.innerHTML = `<div class="h-full w-full flex items-center justify-center text-[10px] font-bold text-[#a89476]">SOLD OUT</div>`;
     }
     shopGrid.appendChild(card);
   });
@@ -825,7 +826,7 @@ function renderSynergyAndDpsDrawer() {
         const isSel = selectedSynergyKey === k;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `px-1.5 py-0.5 text-[10px] font-bold border border-black cursor-pointer ${
+        btn.className = `px-1.5 py-0.5 leading-none text-[9.5px] font-bold border border-black cursor-pointer ${
           lv >= 2 ? 'bg-amber-400 text-[#1b120c]' : (lv >= 1 ? 'bg-emerald-600 text-white' : 'bg-[#efe2c6] text-[#3b2f27]')
         } ${isSel ? 'ring-2 ring-sky-500' : ''}`;
         btn.textContent = `${info.icon}${k} ${cnt}/4`;
