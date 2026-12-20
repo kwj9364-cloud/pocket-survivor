@@ -2,116 +2,43 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>포켓 서바이버: 백팩 에볼루션</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🎒</text></svg>">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css">
 <script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css">
 <style>
-  body {
-    font-family: 'Galmuri9', 'Galmuri11', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', ui-monospace, monospace;
-    background-color: #1c1511;
-    background-image:
-      radial-gradient(circle at 50% 0%, rgba(120, 74, 34, 0.22), transparent 65%),
-      repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0 2px, transparent 2px 24px);
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #14100d;
     color: #241810;
+    font-family: 'Galmuri11', 'Inter', system-ui, -apple-system, sans-serif;
     overscroll-behavior: none;
     touch-action: manipulation;
-  }
-  button:focus-visible, [tabindex]:focus-visible {
-    outline: 2px solid #38bdf8;
-    outline-offset: 2px;
-  }
-  .px { image-rendering: pixelated; image-rendering: crisp-edges; }
-
-  /* 13중 레이어 도감책 UI (255x144 기준 3배 확대 = 765x432) */
-  .codex-book-stage {
-    position: relative;
-    width: 765px;
-    height: 432px;
-    transform-origin: center center;
-    font-family: 'Galmuri9', 'Galmuri11', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', ui-monospace, monospace;
     user-select: none;
-  }
-  .cb-layer { position: absolute; inset: 0; pointer-events: none; }
-  .cb-l1 { z-index: 1; overflow: hidden; border-radius: 6px; }
-  .cb-l2 { z-index: 2; }
-  .cb-l3 { z-index: 3; }
-  .cb-l4 { z-index: 4; background: linear-gradient(90deg, transparent 48.5%, rgba(28,16,8,0.22) 50%, transparent 51.5%); }
-  .cb-l5 { z-index: 5; }
-  .cb-l6 { z-index: 6; }
-  .cb-l9 { z-index: 9; }
-  .cb-l10 { z-index: 10; }
-  .cb-l11 { z-index: 11; }
-  .cb-l12 { z-index: 12; background: radial-gradient(circle at center, transparent 64%, rgba(20,12,6,0.25) 100%); }
-  .cb-l13 { z-index: 13; }
-  .cb-interactive { pointer-events: auto; }
-
-  /* UI 패널 · 버튼 · 고대비 양피지 디자인 */
-  .px-panel {
-    background: linear-gradient(180deg, #f6eedb 0%, #eadbc0 100%);
-    color: #241810;
-    border: 2px solid #4a3525;
-    border-radius: 4px;
-    box-shadow: inset 0 2px 0 rgba(255,255,255,0.65), inset 0 -2px 0 rgba(90,62,36,0.18), 0 4px 0 rgba(0,0,0,0.48);
-  }
-  .px-btn {
-    background: linear-gradient(180deg, #efe2c6 0%, #dcc79e 100%);
-    color: #241810;
-    border: 2px solid #3b2a1e;
-    border-radius: 3px;
-    font-weight: 700;
-    cursor: pointer;
-    box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 0 #1b120c;
-  }
-  .px-btn:hover:not(:disabled) { filter: brightness(1.06); }
-  .px-btn:active:not(:disabled) { transform: translateY(1px); }
-  .px-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .px-btn-gold { background: linear-gradient(180deg, #facc15 0%, #d97706 100%); color: #1b120c; border-color: #713f12; }
-  .px-btn-green { background: linear-gradient(180deg, #22c55e 0%, #15803d 100%); color: #ffffff; border-color: #14532d; }
-  .px-btn-red { background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%); color: #ffffff; border-color: #7f1d1d; }
-  .px-btn-purple { background: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%); color: #ffffff; border-color: #4c1d95; }
-
-  /* 진형판 & 보류창고 보드게임 격자 텍스처 (원목 액자 + 전술 매트) */
-  #arenaBoard {
-    background-color: #cdb68c !important;
-    background-image:
-      radial-gradient(circle at center, rgba(255, 248, 225, 0.34) 0%, transparent 66%),
-      linear-gradient(to right, rgba(74, 52, 32, 0.16) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(74, 52, 32, 0.16) 1px, transparent 1px),
-      radial-gradient(circle, rgba(74, 52, 32, 0.25) 1.5px, transparent 1.5px);
-    background-size: 100% 100%, 32px 32px, 32px 32px, 32px 32px;
-    border: 3px solid #4a3320 !important;
-    box-shadow: inset 0 4px 12px rgba(42, 26, 12, 0.38), inset 0 0 0 2px rgba(255, 240, 200, 0.35);
-    border-radius: 4px;
-  }
-  #storageBoard {
-    background-color: #b79e77 !important;
-    background-image:
-      repeating-linear-gradient(135deg, rgba(64, 44, 26, 0.06) 0 10px, transparent 10px 20px),
-      linear-gradient(to right, rgba(64, 44, 26, 0.15) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(64, 44, 26, 0.15) 1px, transparent 1px);
-    background-size: auto, 30px 30px, 30px 30px;
-    border: 3px solid #4a3320 !important;
-    box-shadow: inset 0 4px 10px rgba(34, 20, 10, 0.42);
-    border-radius: 4px;
+    -webkit-user-select: none;
   }
 
-  .free-token {
-    position: absolute;
-    transform: translate(-50%, -50%);
-    cursor: grab;
-    z-index: 2;
+  canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
   }
-  .free-token.selected { z-index: 12; filter: drop-shadow(0 0 5px #0284c7); }
-  .free-token.can-evo { filter: drop-shadow(0 0 6px #7c3aed); }
-  .free-token.can-merge { filter: drop-shadow(0 0 6px #d97706); }
-  .free-token.syn-highlight { z-index: 14; filter: drop-shadow(0 0 7px #facc15); }
-  .free-token.syn-highlight .free-token-body { box-shadow: 0 0 0 2.5px #facc15, 0 2px 0 rgba(0,0,0,0.45); }
-  .free-token.buffed .free-token-body { box-shadow: 0 0 0 2px #0284c7, 0 2px 0 rgba(0,0,0,0.45); }
-  .free-token.shape-L .free-token-body {
-    clip-path: polygon(0 0, 54% 0, 54% 52%, 100% 52%, 100% 100%, 0 100%);
+
+  .ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+
+  .token-name-2line {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.08;
+    word-break: keep-all;
+  }
+
   .touch-target {
     min-width: 28px;
     min-height: 28px;
@@ -119,564 +46,516 @@
     align-items: center;
     justify-content: center;
   }
+
+  /* 픽셀 보드게임 UI 패널 & 버튼 */
+  .px-panel {
+    background: #f5ecda;
+    border: 2px solid #2a1d15;
+    box-shadow: inset 0 0 0 2px #d9c5a0, 0 3px 0 #140d09;
+    border-radius: 6px;
+  }
+
+  .px-panel-dark {
+    background: #241b16;
+    color: #f5ecda;
+    border: 2px solid #0e0a08;
+    box-shadow: inset 0 0 0 1px #5c4636, 0 3px 0 #0a0705;
+    border-radius: 6px;
+  }
+
+  .px-btn {
+    background: #efe1c2;
+    color: #241810;
+    border: 2px solid #241810;
+    box-shadow: inset 0 -2px 0 #cbb58a, 0 2px 0 #140d09;
+    border-radius: 6px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.06s ease, filter 0.1s ease;
+  }
+  .px-btn:hover:not(:disabled) { filter: brightness(1.05); }
+  .px-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 -1px 0 #cbb58a; }
+  .px-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .px-btn:focus-visible, button:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; }
+
+  .px-btn-gold {
+    background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+    color: #241406;
+    box-shadow: inset 0 -2px 0 #b45309, 0 2px 0 #140d09;
+  }
+  .px-btn-green {
+    background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+    color: #052e16;
+    box-shadow: inset 0 -2px 0 #14532d, 0 2px 0 #140d09;
+  }
+  .px-btn-red {
+    background: linear-gradient(180deg, #fb7185 0%, #dc2626 100%);
+    color: #fff5f5;
+    box-shadow: inset 0 -2px 0 #7f1d1d, 0 2px 0 #140d09;
+  }
+  .px-btn-purple {
+    background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%);
+    color: #ffffff;
+    box-shadow: inset 0 -2px 0 #4c1d95, 0 2px 0 #140d09;
+  }
+
+  /* 5단계 등급 테마 */
+  .tier-common    { background: #e7e2d5; border-color: #6b6257; }
+  .tier-rare      { background: #dbeafe; border-color: #2563eb; }
+  .tier-unique    { background: #f3e8ff; border-color: #9333ea; }
+  .tier-legendary { background: #fef3c7; border-color: #d97706; }
+  .tier-mythic    { background: #ffe4e6; border-color: #e11d48; box-shadow: 0 0 8px rgba(225, 29, 72, 0.45); }
+
+  /* 자유 배치 진형판 토큰 */
+  .free-token {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    cursor: grab;
+    touch-action: none;
+    z-index: 10;
+    transition: filter 0.1s ease;
+  }
+  .free-token:active { cursor: grabbing; }
+  .free-token.selected { z-index: 25; filter: drop-shadow(0 0 5px #0284c7); }
+  .free-token.syn-highlight { z-index: 22; filter: drop-shadow(0 0 7px #facc15); }
+  .free-token.can-merge { z-index: 20; filter: drop-shadow(0 0 6px #f59e0b); }
+  .free-token.can-evo { z-index: 21; filter: drop-shadow(0 0 7px #9333ea); }
+  .free-token.buffed .free-token-body { box-shadow: inset 0 0 0 2px rgba(2, 132, 199, 0.7); }
+
   .free-token-body {
-    position: relative;
     width: 100%;
     height: 100%;
-    border: 2px solid #2a1f18;
-    border-radius: 3px;
+    border: 2px solid #2a1d15;
+    border-radius: 5px;
     display: flex;
     align-items: center;
     justify-content: center;
+    position: relative;
     overflow: hidden;
-    box-shadow: 0 2px 0 rgba(0,0,0,0.45);
   }
-  .tier-common    { background: #ede8dc; border-color: #57534e; color: #241810; }
-  .tier-rare      { background: #dbeafe; border-color: #2563eb; color: #1e3a8a; }
-  .tier-unique    { background: #f3e8ff; border-color: #7e22ce; color: #4c1d95; }
-  .tier-legendary { background: #fef3c7; border-color: #d97706; color: #78350f; }
-  .tier-mythic    { background: #ffe4e6; border-color: #e11d48; color: #881337; }
-  .star-2-glow { box-shadow: inset 0 0 0 2px #f59e0b, 0 2px 0 rgba(0,0,0,0.45); }
-  .star-3-glow { box-shadow: inset 0 0 0 2px #e11d48, 0 0 6px rgba(244,63,94,0.6); }
+  .free-token.shape-L .free-token-body {
+    clip-path: polygon(0 0, 54% 0, 54% 52%, 100% 52%, 100% 100%, 0 100%);
+  }
+
+  .star-2-glow { box-shadow: inset 0 0 0 2px #f59e0b, 0 0 6px rgba(245, 158, 11, 0.55); }
+  .star-3-glow { box-shadow: inset 0 0 0 2px #f43f5e, 0 0 10px rgba(244, 63, 94, 0.7); }
+
   .match-pill {
     position: absolute;
-    top: -9px;
+    top: -10px;
     left: 50%;
     transform: translateX(-50%);
     font-size: 8px;
-    padding: 0 3px;
+    padding: 0 4px;
+    border-radius: 4px;
     white-space: nowrap;
-    z-index: 20;
     pointer-events: none;
-  }
-  .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .token-name-2line {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    line-height: 1.12;
-    word-break: keep-all;
+    z-index: 30;
   }
 
-  #codexBookImg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transform: scale(1.15);
-    image-rendering: pixelated;
-  }
-  #codexBookCanvas {
-    width: 100%;
-    height: 100%;
-    image-rendering: pixelated;
-  }
-
-  /* 좌측 4개 리본 책갈피 */
-  .cb-bookmark-rail {
-    position: absolute;
-    left: 24px;
-    top: 94px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    pointer-events: auto;
+  /* 13중 레이어 도감책 */
+  #codexBookStage {
+    position: relative;
+    width: 765px;
+    height: 432px;
+    transform-origin: center center;
   }
   .cb-bookmark {
-    width: 54px;
-    height: 44px;
-    border: 2px solid #1b120c;
-    border-right: none;
-    border-radius: 4px 0 0 4px;
-    color: #fff6e0;
+    position: absolute;
+    top: 4px;
+    height: 30px;
+    padding: 0 10px;
+    border: 2px solid #241810;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
     font-size: 11px;
     font-weight: 700;
-    text-shadow: 0 1px 0 #1b120c;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    background: #8c6b48;
+    color: #f5ecda;
     cursor: pointer;
-    box-shadow: inset 0 2px 0 rgba(255,255,255,0.25), -2px 3px 0 rgba(0,0,0,0.45);
-    transition: transform 0.08s steps(2);
+    z-index: 2;
   }
-  .cb-bookmark[data-tab="0"] { background: #a8322d; }
-  .cb-bookmark[data-tab="1"] { background: #2d6296; }
-  .cb-bookmark[data-tab="2"] { background: #3b7d48; }
-  .cb-bookmark[data-tab="3"] { background: #733e8c; }
   .cb-bookmark.active {
-    transform: translateX(-8px);
-    width: 62px;
-    filter: brightness(1.16);
-  }
-
-  /* 좌측 페이지: 30칸 겹침 그리드 (48px 칸을 45px 간격 배치 = 테두리 3px 겹침) */
-  .cb-grid-viewport {
-    position: absolute;
-    left: 92px;
-    top: 106px;
-    width: 282px;
-    height: 230px;
-    overflow-y: auto;
-    overflow-x: hidden;
-    pointer-events: auto;
-    scrollbar-width: thin;
-    scrollbar-color: #7c5229 rgba(0,0,0,0.08);
-  }
-  .cb-grid-viewport::-webkit-scrollbar { width: 6px; }
-  .cb-grid-viewport::-webkit-scrollbar-thumb { background: #7c5229; border-radius: 2px; }
-  .cb-slot-grid {
-    position: relative;
-    width: 273px;
+    background: #fde047;
+    color: #241406;
+    top: 0;
+    height: 34px;
+    z-index: 12;
   }
   .cb-slot {
     position: absolute;
-    width: 48px;
-    height: 48px;
-    border: 3px solid #5c4938;
-    background: rgba(248, 238, 214, 0.88);
+    width: 44px;
+    height: 44px;
+    border: 2px solid #594636;
+    border-radius: 4px;
+    background: #efe2c6;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.16);
+    padding: 2px;
   }
-  .cb-slot.tier-common    { border-color: #78716c; }
-  .cb-slot.tier-rare      { border-color: #2563eb; }
-  .cb-slot.tier-unique    { border-color: #7e22ce; }
-  .cb-slot.tier-legendary { border-color: #d97706; }
-  .cb-slot.tier-mythic    { border-color: #e11d48; }
-  .cb-slot.mon-normal     { border-color: #78716c; }
-  .cb-slot.mon-elite      { border-color: #7e22ce; }
-  .cb-slot.mon-boss       { border-color: #dc2626; }
-  .cb-slot.undiscovered   { background: rgba(74, 58, 46, 0.42); border-color: #46372c; }
-  .cb-slot.selected       { z-index: 6 !important; background: rgba(255, 248, 214, 0.98); }
-  .cb-slot canvas         { width: 34px; height: 34px; image-rendering: pixelated; }
+  .cb-slot canvas { width: 36px; height: 36px; object-fit: contain; }
+  .cb-slot.undiscovered { background: #cbb896; opacity: 0.78; }
+  .cb-slot.selected { border-color: #d97706; box-shadow: 0 0 0 2px #fde047; }
+  .cb-slot.mon-normal { background: #e7e2d5; border-color: #6b6257; }
+  .cb-slot.mon-elite  { background: #f3e8ff; border-color: #9333ea; }
+  .cb-slot.mon-boss   { background: #ffe4e6; border-color: #e11d48; }
   .cb-master-star {
     position: absolute;
-    top: -1px;
-    right: 1px;
+    top: -3px;
+    right: -2px;
     font-size: 10px;
-    line-height: 1;
     color: #f59e0b;
-    text-shadow: 0 1px 0 #1b120c;
-    pointer-events: none;
+    text-shadow: 0 1px 0 #000;
   }
-
-  /* 4조각 모서리 커서 (0.33초마다 들썩) */
-  .cb-cursor {
+  #codexCornerCursor {
     position: absolute;
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
+    border: 2px solid #ef4444;
+    border-radius: 4px;
     pointer-events: none;
     z-index: 20;
+    transition: transform 0.12s ease;
   }
-  .cb-corner {
-    position: absolute;
-    width: 11px;
-    height: 11px;
-    border-color: #facc15;
-    filter: drop-shadow(0 1px 0 #1b120c);
-    transition: transform 0.1s steps(2);
-  }
-  .cb-corner.tl { top: -3px; left: -3px; border-top: 4px solid; border-left: 4px solid; }
-  .cb-corner.tr { top: -3px; right: -3px; border-top: 4px solid; border-right: 4px solid; }
-  .cb-corner.bl { bottom: -3px; left: -3px; border-bottom: 4px solid; border-left: 4px solid; }
-  .cb-corner.br { bottom: -3px; right: -3px; border-bottom: 4px solid; border-right: 4px solid; }
-  .cb-cursor.pulse .tl { transform: translate(-3px, -3px); }
-  .cb-cursor.pulse .tr { transform: translate(3px, -3px); }
-  .cb-cursor.pulse .bl { transform: translate(-3px, 3px); }
-  .cb-cursor.pulse .br { transform: translate(3px, 3px); }
+  #codexCornerCursor.pulse { transform: scale(1.06); border-color: #facc15; }
 
-  /* 우측 페이지: 확대 뷰어 + 설명 & 조합식 */
-  .cb-mag-box {
-    position: absolute;
-    left: 408px;
-    top: 66px;
-    width: 94px;
-    height: 94px;
-    border: 3px solid #4d3522;
-    background: #efe1c2;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: inset 0 0 0 2px #c9b288;
-  }
-  .cb-mag-box canvas { width: 76px; height: 76px; image-rendering: pixelated; }
-  .cb-detail-meta {
-    position: absolute;
-    left: 512px;
-    top: 64px;
-    width: 170px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .cb-desc-scroll {
-    position: absolute;
-    left: 408px;
-    top: 170px;
-    width: 272px;
-    height: 196px;
-    overflow-y: auto;
-    pointer-events: auto;
-    padding: 8px 9px;
-    border: 2px solid #b3996b;
-    background: rgba(255, 249, 232, 0.62);
-    font-size: 11px;
-    line-height: 1.5;
-    color: #362214;
-    scrollbar-width: thin;
-    scrollbar-color: #7c5229 transparent;
-  }
-  .cb-desc-scroll::-webkit-scrollbar { width: 5px; }
-  .cb-desc-scroll::-webkit-scrollbar-thumb { background: #7c5229; }
-
+  /* 플래시 & 신화 탄생 컷인 애니메이션 */
   @keyframes px-flash {
     0%   { opacity: 0.9; }
     100% { opacity: 0; }
   }
   .px-flash { animation: px-flash 0.42s ease-out forwards; }
+
+  @keyframes mythic-cutin-pop {
+    0%   { opacity: 0; transform: scale(0.72); }
+    16%  { opacity: 1; transform: scale(1.05); }
+    28%  { opacity: 1; transform: scale(1.0); }
+    82%  { opacity: 1; transform: scale(1.0); }
+    100% { opacity: 0; transform: scale(1.08); }
+  }
+  .mythic-cutin-anim { animation: mythic-cutin-pop 1.15s ease-out forwards; }
 </style>
 </head>
-<body class="bg-[#181310] text-[#f5ecda] min-h-screen select-none overflow-x-hidden">
+<body class="min-h-[100dvh] w-full overflow-x-hidden">
 
-  <!-- ===================================================================== -->
-  <!-- SCREEN 1: 타이틀 & 캐릭터 선택 화면 -->
-  <!-- ===================================================================== -->
-  <section id="screenTitle" class="min-h-screen flex items-center justify-center p-3">
-    <div class="px-panel w-full max-w-2xl p-4 sm:p-5 space-y-4">
+  <!-- ====================================================================== -->
+  <!-- 1. 타이틀 화면 (TITLE) -->
+  <!-- ====================================================================== -->
+  <section id="screenTitle" class="min-h-[100dvh] flex items-center justify-center p-3 sm:p-6 bg-[radial-gradient(circle_at_top,#33251a,#14100d_72%)]">
+    <div class="px-panel w-full max-w-2xl p-4 sm:p-6 space-y-4">
       <div class="text-center space-y-1">
-        <div class="inline-block px-2 py-0.5 bg-[#7a4b1e] text-[#fef3c7] border border-black text-[10px] font-bold">v10.8 · 12대 시너지 · 황금 제단 · 164종 도감</div>
-        <h1 class="text-2xl sm:text-3xl font-bold text-[#3a2312] tracking-tight">🎒 포켓 서바이버</h1>
-        <p class="text-xs text-[#594636]">자유 배치 진형판 · 자석 석판 공명 · 20웨이브 뱀서라이크 로그라이트</p>
-        <div id="titleArchiveText" class="text-[11px] font-bold text-[#7a4b1e] pt-1">최고 0W · 처치 0 · 클리어 0회 · 도감 0/164</div>
+        <div class="inline-block px-2.5 py-0.5 bg-[#2a1d15] text-[#fde047] text-[10px] font-bold rounded">v10.9 · BACKPACK EVOLUTION</div>
+        <h1 class="text-2xl sm:text-3xl font-bold text-[#241810] tracking-tight">🎒 포켓 서바이버</h1>
+        <p class="text-xs text-[#594636]">자유 배치 진형판 · 석판 공명 · 진화 조합 · 20웨이브 뱀서라이크</p>
+        <div id="titleArchiveText" class="text-[11px] font-bold text-[#7a4b1e] pt-0.5">최고 0W · 처치 0 · 클리어 0회 · 도감 0/0</div>
       </div>
 
-      <div id="charSelectGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+      <div class="space-y-1.5">
+        <div class="text-xs font-bold text-[#3b2f27]">⚔️ 출격 캐릭터 선택</div>
+        <div id="charSelectGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+      </div>
 
       <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-        <button id="startRunBtn" type="button" class="px-btn px-btn-gold px-5 py-2 text-sm font-bold">⚔️ 새 모험 시작</button>
-        <button id="continueRunBtn" type="button" class="hidden px-btn px-btn-green px-4 py-2 text-sm font-bold">▶️ 이어하기</button>
-        <button id="titleCodexBtn" type="button" class="px-btn px-4 py-2 text-sm font-bold">📖 도감책</button>
+        <button id="startRunBtn" type="button" class="px-btn px-btn-gold px-6 py-2.5 text-sm">⚔️ 새 모험 시작</button>
+        <button id="continueRunBtn" type="button" class="hidden px-btn px-btn-green px-5 py-2.5 text-sm">▶️ 이어하기</button>
+        <button id="titleCodexBtn" type="button" class="px-btn px-4 py-2.5 text-sm">📖 도감책</button>
       </div>
     </div>
   </section>
 
-  <!-- ===================================================================== -->
-  <!-- SCREEN 2: 전투 화면 -->
-  <!-- ===================================================================== -->
-  <section id="screenBattle" class="hidden min-h-screen flex flex-col items-center justify-center p-2 gap-1.5">
+  <!-- ====================================================================== -->
+  <!-- 2. 전투 화면 (BATTLE) -->
+  <!-- ====================================================================== -->
+  <section id="screenBattle" class="hidden h-[100dvh] w-full flex flex-col bg-[#120e0b] overflow-hidden">
     <!-- 상단 전투 HUD -->
-    <div class="w-full max-w-[920px] px-panel p-2 space-y-1.5">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-2">
-          <canvas id="hudHeroIcon" width="24" height="24" class="px w-6 h-6 bg-[#181310] border border-black shrink-0"></canvas>
-          <span id="hudHeroName" class="font-bold text-[#3a2312]">모험가</span>
-          <div class="w-28 sm:w-36 h-4 bg-[#2a1f18] border border-black relative overflow-hidden">
-            <div id="hudHpBar" class="h-full bg-rose-600 transition-all duration-100" style="width:100%"></div>
-            <span id="hudHpText" class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white drop-shadow">105/105</span>
+    <header class="shrink-0 bg-[#221914] border-b-2 border-[#0c0806] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[#f5ecda] text-xs">
+      <div class="flex items-center gap-2">
+        <span id="hudWave" class="px-2 py-0.5 bg-[#f59e0b] text-[#1b120c] font-bold rounded border border-black">W1</span>
+        <span id="hudTimer" class="font-bold text-[#fde047] min-w-[42px]">20.0s</span>
+        <div class="w-28 sm:w-40 h-4 bg-[#140e0b] border border-[#594636] rounded overflow-hidden relative">
+          <div id="hudHpBar" class="h-full bg-rose-500 transition-all duration-100" style="width:100%"></div>
+          <span id="hudHpText" class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white drop-shadow">105/105</span>
+        </div>
+      </div>
+
+      <!-- 웨이브 타임라인 바 -->
+      <div class="hidden md:block flex-1 max-w-xs mx-2">
+        <div class="relative h-2.5 bg-[#140e0b] border border-[#594636] rounded overflow-visible">
+          <div id="hudProgressFill" class="h-full bg-emerald-500 rounded-l" style="width:0%"></div>
+          <span id="hudShrineMarker" class="hidden absolute -top-1 text-[10px] -translate-x-1/2" style="left:35%" title="고대 성소 출현">⛩️</span>
+          <span id="hudRushMarker" class="hidden absolute -top-1 text-[10px] -translate-x-1/2" style="left:55%" title="몬스터 러시">⚠️</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-[#fde047]">🪙 <span id="hudGold">0</span></span>
+        <span class="font-bold text-emerald-300">💀 <span id="hudKills">0</span></span>
+        <button id="muteBtn" type="button" aria-label="효과음 토글" class="touch-target px-btn px-2 py-0.5 text-xs">🔊</button>
+        <button id="pauseBtn" type="button" aria-label="일시정지" class="touch-target px-btn px-2 py-0.5 text-xs">⏸️</button>
+      </div>
+    </header>
+
+    <!-- 전투 캔버스 영역 -->
+    <div class="relative flex-1 min-h-0 flex items-center justify-center bg-[#0d0a08] overflow-hidden">
+      <canvas id="gameCanvas" class="w-full h-full object-contain touch-none"></canvas>
+
+      <!-- 보스 체력바 오버레이 -->
+      <div id="bossHpBarWrap" class="hidden absolute top-2.5 left-1/2 -translate-x-1/2 w-[86%] max-w-md bg-[#1c1210]/90 border-2 border-rose-500 rounded-lg px-3 py-1.5 shadow-xl pointer-events-none">
+        <div class="flex justify-between text-[11px] font-bold text-rose-200 mb-0.5">
+          <span id="bossHpName">👑 보스</span>
+          <span id="bossHpText">0 / 0</span>
+        </div>
+        <div class="w-full h-2.5 bg-[#0e0908] rounded overflow-hidden border border-rose-900">
+          <div id="bossHpFill" class="h-full bg-gradient-to-r from-rose-600 to-amber-400" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- 중앙 이벤트 배너 (보스 출현 / 러시 / 피버) -->
+      <div id="waveEventBanner" class="hidden absolute top-16 left-1/2 -translate-x-1/2 px-5 py-1.5 bg-[#1f1215]/92 border-y-2 border-[#facc15] text-[#fde047] text-sm font-bold tracking-wide shadow-2xl pointer-events-none whitespace-nowrap"></div>
+
+      <!-- 일시정지 오버레이 -->
+      <div id="pauseOverlay" class="hidden absolute inset-0 z-30 bg-black/70 flex items-center justify-center p-4">
+        <div class="px-panel w-full max-w-sm p-4 space-y-3 text-center">
+          <h2 class="text-lg font-bold text-[#241810]">⏸️ 일시정지</h2>
+          <div id="pauseBuildSummary" class="bg-[#efe1c2] border border-[#8c7350] rounded p-2.5 text-left text-[11px] space-y-1"></div>
+          <div class="flex gap-2 justify-center pt-1">
+            <button id="resumeBtn" type="button" class="px-btn px-btn-green flex-1 py-2 text-xs">▶️ 계속하기</button>
+            <button id="restartBtn" type="button" class="px-btn px-btn-red flex-1 py-2 text-xs">🏠 타이틀로</button>
           </div>
-          <span id="hudBuffBadge" class="hidden px-1.5 py-0.5 bg-sky-600 text-white border border-black text-[9px] font-bold">⚡가속</span>
-        </div>
-
-        <div class="flex items-center gap-2 font-bold">
-          <span id="hudWave" class="px-1.5 py-0.5 bg-[#3b2f27] text-[#fde047] border border-black text-[11px]">W1/20</span>
-          <span id="hudTimer" class="text-[11px] text-[#3a2312]">20s · 초원 투기장</span>
-          <span class="px-1.5 py-0.5 bg-[#fef3c7] border border-black text-[#9c650c] text-[11px]">🪙 <b id="hudGold">10</b>G</span>
-          <button id="muteBtn" type="button" aria-label="음소거 전환" class="px-btn touch-target px-1.5 py-0.5 text-[11px]">🔊</button>
-          <button id="pauseBtn" type="button" aria-label="전투 일시정지" class="px-btn touch-target px-2 py-0.5 text-[11px]">⏸️</button>
         </div>
       </div>
 
-      <!-- 웨이브 진행 타임라인 바 -->
-      <div class="w-full h-2 bg-[#2a1f18] border border-black relative overflow-hidden">
-        <div id="hudWaveProgress" class="h-full bg-amber-400" style="width:0%"></div>
-        <span id="hudShrineMarker" class="hidden absolute top-0 left-[35%] w-1.5 h-full bg-sky-400" title="고대 성소 출현"></span>
-        <span id="hudRushMarker" class="hidden absolute top-0 left-[55%] w-1.5 h-full bg-rose-500" title="증원 러시"></span>
-      </div>
-
-      <!-- 보스 체력 바 -->
-      <div id="bossBarWrap" class="hidden space-y-0.5">
-        <div class="flex justify-between text-[10px] font-bold text-rose-800">
-          <span id="bossNameText">👹 보스</span>
-          <span id="bossHpText">0/0</span>
-        </div>
-        <div class="w-full h-3 bg-[#2a1f18] border border-black overflow-hidden">
-          <div id="bossHpBar" class="h-full bg-gradient-to-r from-rose-700 to-amber-500" style="width:100%"></div>
+      <!-- 게임 종료 / 승리 결산 오버레이 -->
+      <div id="endOverlay" class="hidden absolute inset-0 z-40 bg-black/80 flex items-center justify-center p-4">
+        <div class="px-panel w-full max-w-md p-5 space-y-3 text-center">
+          <div id="endBadge" class="text-xs font-bold text-rose-700">💀 GAME OVER</div>
+          <h2 id="endTitle" class="text-xl font-bold text-[#241810]">전투 종료</h2>
+          <div id="endStats" class="bg-[#efe1c2] border border-[#8c7350] rounded p-3 text-left text-xs space-y-1"></div>
+          <div class="flex gap-2 justify-center pt-1">
+            <button id="copyResultBtn" type="button" class="px-btn px-btn-gold flex-1 py-2 text-xs">📋 결과 복사</button>
+            <button type="button" onclick="document.getElementById('restartBtn').click()" class="px-btn px-btn-green flex-1 py-2 text-xs">🏠 타이틀로</button>
+          </div>
         </div>
       </div>
-    </div>
-
-    <!-- 메인 전투 캔버스 -->
-    <div class="w-full max-w-[920px] flex justify-center">
-      <canvas id="gameCanvas" width="768" height="432" class="px w-full aspect-video border-2 border-[#594636] bg-[#181310] touch-none cursor-crosshair shadow-xl"></canvas>
     </div>
 
     <!-- 하단 장착 무기 스트립 -->
-    <div id="battleWeaponStrip" class="w-full max-w-[920px] flex items-center gap-1 overflow-x-auto py-0.5"></div>
+    <footer class="shrink-0 bg-[#1c1410] border-t-2 border-[#0c0806] px-2 py-1">
+      <div id="battleWeaponStrip" class="flex items-center gap-1.5 overflow-x-auto"></div>
+    </footer>
   </section>
 
-  <!-- ===================================================================== -->
-  <!-- SCREEN 3: 정비 & 상점 화면 -->
-  <!-- ===================================================================== -->
-  <section id="screenPrep" class="hidden min-h-screen lg:h-[100dvh] lg:overflow-hidden p-2 flex flex-col items-center">
-    <div class="w-full max-w-[1060px] flex flex-col gap-1.5 lg:h-full">
-      <!-- 상단 정비 헤더 -->
-      <header class="px-panel p-1.5 sm:p-2 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
-        <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-          <span id="prepWaveBadge" class="px-2 py-0.5 bg-[#3b2f27] text-[#fde047] border border-black">W1 정비</span>
-          <span id="prepNextWaveBadge" class="px-2 py-0.5 bg-emerald-100 text-emerald-950 border border-black text-[10.5px]">🌿 초원 투기장</span>
-          <span id="prepHpBadge" class="px-2 py-0.5 bg-rose-100 text-rose-900 border border-black">❤️105/105</span>
-          <span id="prepPopBadge" class="px-2 py-0.5 bg-sky-100 text-sky-900 border border-black">👥 0/8</span>
-          <span class="px-2 py-0.5 bg-amber-100 text-amber-900 border border-black">🪙 <b id="prepGold">10</b>G</span>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button id="prepAltarBtn" type="button" aria-label="황금 제단 열기" class="px-btn px-btn-purple px-2.5 py-1 text-xs">⛩️제단</button>
-          <button id="prepRecipeBtn" type="button" aria-label="진화 조합표 열기" class="px-btn px-2.5 py-1 text-xs">📜조합표</button>
-          <button id="prepCodexBtn" type="button" aria-label="도감책 열기" class="px-btn px-2.5 py-1 text-xs">📖도감책</button>
-          <button id="prepMuteBtn" type="button" aria-label="음소거 전환" class="px-btn touch-target px-2 py-1 text-xs">🔊</button>
-          <button id="overdriveBtn" type="button" aria-label="위험도 도발 토글" class="px-btn px-2 py-1 text-xs">🔥도발 OFF</button>
-          <button id="nextWaveBtn" type="button" class="px-btn px-btn-gold px-3.5 py-1 text-xs font-bold">⚔️W1 출격</button>
-        </div>
-      </header>
+  <!-- ====================================================================== -->
+  <!-- 3. 정비 화면 (PREP - 원스크린 반응형) -->
+  <!-- ====================================================================== -->
+  <section id="screenPrep" class="hidden min-h-[100dvh] lg:h-[100dvh] w-full flex flex-col bg-[#1b1410] p-2 gap-2 lg:overflow-hidden">
+    <!-- 상단 바 -->
+    <header class="px-panel shrink-0 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span id="prepWaveBadge" class="px-2 py-0.5 bg-[#2a1d15] text-[#fde047] font-bold rounded">W1 정비</span>
+        <span id="prepNextWaveBadge" class="px-2 py-0.5 bg-emerald-100 text-emerald-950 border border-black text-[10.5px] rounded">🌿 초원 투기장</span>
+        <span id="prepHpBadge" class="px-2 py-0.5 bg-rose-100 text-rose-900 border border-rose-400 font-bold rounded">❤️105/105</span>
+        <span id="prepPopBadge" class="px-2 py-0.5 bg-sky-100 text-sky-900 border border-sky-400 font-bold rounded">👥 0/8</span>
+        <span class="px-2 py-0.5 bg-amber-100 text-amber-950 border border-amber-500 font-bold rounded">🪙 <span id="prepGold">14</span>G</span>
+      </div>
 
-      <!-- 메인 2단 그리드 -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
-        <!-- 좌측: 진형판 + 보류 창고 -->
-        <div class="lg:col-span-7 flex flex-col gap-1.5 min-h-0">
-          <!-- 자유 배치 진형판 -->
-          <div class="px-panel p-2 flex flex-col gap-1.5 flex-1 min-h-0">
-            <div class="flex flex-wrap items-center justify-between gap-1 shrink-0">
-              <div id="bagTitleText" class="text-xs font-bold text-[#3a2312]">⚔️ 진형판 · 신화 0/2</div>
-              <button id="expandPopBtn" type="button" class="px-btn px-btn-gold px-2 py-0.5 text-[10px]">👥 인구수 +1</button>
-            </div>
-            <div id="arenaBoard" class="relative w-full h-[265px] sm:h-[285px] lg:flex-1 lg:min-h-[230px] overflow-hidden touch-none">
-              <div class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-15 text-[42px] font-bold text-[#4a3320]">⚔️</div>
-              <svg id="buffLinesSvg" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
-              <div id="arenaTokens" class="absolute inset-0 z-20"></div>
-              <div id="arenaSnapGuide" class="hidden"></div>
-            </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="overdriveBtn" type="button" class="px-btn px-2 py-1 text-xs">🔥도발 OFF</button>
+        <button id="prepAltarBtn" type="button" class="px-btn px-2 py-1 text-xs">⛩️제단(18G)</button>
+        <button id="prepRecipeBtn" type="button" class="px-btn px-btn-purple px-2 py-1 text-xs">📜조합표</button>
+        <button id="prepCodexBtn" type="button" class="px-btn px-2 py-1 text-xs">📖도감</button>
+        <button id="prepMuteBtn" type="button" aria-label="효과음 토글" class="px-btn px-2 py-1 text-xs">🔊</button>
+        <button id="nextWaveBtn" type="button" class="px-btn px-btn-green px-3.5 py-1 text-xs font-bold">⚔️W1 출격</button>
+      </div>
+    </header>
+
+    <!-- 메인 2단 그리드 -->
+    <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2">
+      <!-- 좌측: 진형판 + 보류 창고 -->
+      <div class="lg:col-span-7 flex flex-col gap-2 min-h-0">
+        <!-- 진형판 -->
+        <div class="px-panel flex-1 min-h-[250px] p-2 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span id="bagTitleText" class="font-bold text-[#241810]">⚔️ 진형판 · 신화 ⚔️0/2</span>
+            <button id="expandPopBtn" type="button" class="px-btn px-btn-gold px-2.5 py-0.5 text-[11px]">👥 인구수 +1</button>
           </div>
-
-          <!-- 보류 창고 -->
-          <div class="px-panel p-2 space-y-1 shrink-0">
-            <div class="flex items-center justify-between gap-1">
-              <div id="storageHeaderLabel" class="text-xs font-bold text-[#3a2312]">🎒 보류 창고 (0)</div>
-              <div class="flex items-center gap-1">
-                <button id="sortStorageTierBtn" type="button" aria-label="보류 창고 등급순 정렬" class="px-btn px-1.5 py-0.5 text-[9.5px]">↕등급순</button>
-                <button id="sortStorageNameBtn" type="button" aria-label="보류 창고 이름순 정렬" class="px-btn px-1.5 py-0.5 text-[9.5px]">↕이름순</button>
-              </div>
-            </div>
-            <div id="storageBoard" class="relative w-full h-[112px] overflow-hidden touch-none">
-              <div id="storageTokens" class="absolute inset-0 z-20"></div>
-              <div id="storageSnapGuide" class="hidden"></div>
-            </div>
+          <div id="arenaBoard" class="relative flex-1 min-h-[200px] bg-[#dfd1b5] border-2 border-[#594636] rounded overflow-hidden shadow-inner">
+            <svg id="buffLinesSvg" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+            <div id="arenaSnapGuide" class="hidden absolute pointer-events-none border-2 border-dashed z-30 -translate-x-1/2 -translate-y-1/2"></div>
+            <div id="arenaTokens" class="absolute inset-0 z-20"></div>
           </div>
         </div>
 
-        <!-- 우측: 인스펙터 + 6칸 스마트 상점 + 시너지/DPS 서랍 -->
-        <div class="lg:col-span-5 flex flex-col gap-1.5 min-h-0">
-          <!-- 인스펙터 & 조작 버튼 -->
-          <div class="px-panel p-2 space-y-1.5 shrink-0">
-            <div id="inspectorBox" class="h-[96px] overflow-y-auto flex items-start gap-2 bg-[#f5ecda] border border-[#8c7350] p-1.5"></div>
-            <div class="grid grid-cols-4 gap-1">
-              <button id="quickMoveBtn" type="button" disabled class="px-btn px-btn-green py-1 text-[10.5px]">📥창고로</button>
-              <button id="rotateBtn" type="button" disabled class="px-btn py-1 text-[10.5px]">🔄회전(R)</button>
-              <button id="forgeWeaponBtn" type="button" disabled class="px-btn px-btn-gold py-1 text-[10.5px]">🔨연마</button>
-              <button id="sellSelectedBtn" type="button" disabled class="px-btn px-btn-red py-1 text-[10.5px]">💰판매</button>
+        <!-- 보류 창고 -->
+        <div class="px-panel shrink-0 h-[126px] p-2 flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span id="storageHeaderLabel" class="font-bold text-[#3b2f27]">🎒 보류 창고 (0)</span>
+            <div class="flex items-center gap-1">
+              <button id="sortStorageTierBtn" type="button" class="px-btn px-1.5 py-0.5 text-[10px]">등급순</button>
+              <button id="sortStorageNameBtn" type="button" class="px-btn px-1.5 py-0.5 text-[10px]">이름순</button>
             </div>
           </div>
-
-          <!-- 6칸 스마트 상점 -->
-          <div class="px-panel p-2 space-y-1.5 shrink-0">
-            <div class="flex items-center justify-between gap-1">
-              <span id="shopHeaderRule" class="text-[11px] font-bold text-[#3a2312]">🛒 6칸 스마트 상점</span>
-              <div class="flex items-center gap-1.5">
-                <span id="pityBadge" class="text-[10px] font-bold text-[#7a4b1e]">천장 0/4</span>
-                <button id="rerollBtn" type="button" class="px-btn px-btn-gold px-2 py-0.5 text-[10px]">🎲리롤 (3G)</button>
-              </div>
-            </div>
-            <div id="shopGrid" class="grid grid-cols-3 gap-1.5"></div>
+          <div id="storageBoard" class="relative flex-1 bg-[#d8cbb0] border-2 border-[#7a644b] rounded overflow-hidden">
+            <div id="storageSnapGuide" class="hidden absolute pointer-events-none border-2 border-dashed z-30 -translate-x-1/2 -translate-y-1/2"></div>
+            <div id="storageTokens" class="absolute inset-0 z-20"></div>
           </div>
+        </div>
+      </div>
 
-          <!-- 시너지 / DPS 통계 서랍 -->
-          <div class="px-panel p-2 space-y-1.5 flex-1 min-h-0 flex flex-col">
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2.5 py-0.5 text-[10px]">🎯 12대 시너지</button>
-              <button type="button" data-ptab="dps" class="ptab-btn px-btn px-2.5 py-0.5 text-[10px]">📊 직전 피해량</button>
+      <!-- 우측: 인스펙터 + 6칸 스마트 상점 + 시너지/DPS 서랍 -->
+      <div class="lg:col-span-5 flex flex-col gap-2 min-h-0">
+        <!-- 인스펙터 & 액션 바 -->
+        <div class="px-panel shrink-0 p-2 space-y-1.5">
+          <div id="inspectorBox" class="min-h-[68px] max-h-[112px] overflow-y-auto flex items-start gap-2 bg-[#efe2c6] border border-[#b3996b] rounded p-1.5"></div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button id="quickMoveBtn" type="button" disabled class="px-btn py-1 text-[10.5px]">📥창고로</button>
+            <button id="rotateBtn" type="button" disabled class="px-btn py-1 text-[10.5px]">🔄회전(R)</button>
+            <button id="forgeWeaponBtn" type="button" disabled class="px-btn px-btn-gold py-1 text-[10.5px]">🔨연마</button>
+            <button id="sellSelectedBtn" type="button" disabled class="px-btn px-btn-red py-1 text-[10.5px]">💰판매</button>
+          </div>
+        </div>
+
+        <!-- 6칸 스마트 상점 -->
+        <div class="px-panel shrink-0 p-2 space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-1.5">
+              <span id="shopHeaderRule" class="font-bold text-[#241810]">🛒 6칸 스마트 상점</span>
+              <span id="pityBadge" class="px-1.5 py-0.5 bg-[#2a1d15] text-[#fde047] text-[9.5px] font-bold rounded">천장 0/4</span>
             </div>
-            <div id="drawerSyn" class="min-h-[58px] overflow-y-auto space-y-1.5">
-              <div id="synergyList" class="flex flex-wrap gap-1"></div>
-              <div id="synergyDetailBox" class="hidden bg-[#f5ecda] border border-[#8c7350] p-1.5 text-[10px] leading-snug text-[#2a1f18]"></div>
-            </div>
-            <div id="drawerDps" class="hidden min-h-[58px] overflow-y-auto space-y-1 text-[10px]">
-              <div id="dmgMeterTotal" class="font-bold text-[#7a4b1e]">직전 총 0</div>
-              <div id="dmgMeterList" class="max-h-24 overflow-y-auto space-y-0.5"></div>
-            </div>
+            <button id="rerollBtn" type="button" class="px-btn px-btn-gold px-2.5 py-0.5 text-[11px]">🎲리롤 (3G)</button>
+          </div>
+          <div id="shopGrid" class="grid grid-cols-3 gap-1.5"></div>
+        </div>
+
+        <!-- 시너지 / DPS 서랍 -->
+        <div class="px-panel flex-1 min-h-[110px] p-2 flex flex-col gap-1.5 overflow-hidden">
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2.5 py-0.5 text-[10.5px]">🎯 12대 시너지</button>
+            <button type="button" data-ptab="dps" class="ptab-btn px-btn px-2.5 py-0.5 text-[10.5px]">📊 직전 웨이브 DPS</button>
+          </div>
+          <div id="drawerSyn" class="flex-1 min-h-0 overflow-y-auto space-y-1.5">
+            <div id="synergyList" class="flex flex-wrap gap-1"></div>
+            <div id="synergyDetailBox" class="hidden bg-[#efe2c6] border border-[#b3996b] rounded p-1.5 text-[10px] space-y-0.5"></div>
+          </div>
+          <div id="drawerDps" class="hidden flex-1 min-h-0 overflow-y-auto space-y-1 text-[10px]">
+            <div id="dmgMeterTotal" class="font-bold text-[#7a4b1e]">직전 웨이브 총 피해: 0</div>
+            <div id="dmgMeterList" class="space-y-1"></div>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ===================================================================== -->
-  <!-- OVERLAYS & MODALS -->
-  <!-- ===================================================================== -->
+  <!-- ====================================================================== -->
+  <!-- 4. 각종 모달 (웨이브 결산 · 보스 마일스톤 · 황금 제단 · 조합표 · 도감책) -->
+  <!-- ====================================================================== -->
 
-  <!-- 일시정지 오버레이 -->
-  <div id="pauseOverlay" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-    <div class="px-panel w-full max-w-sm p-4 text-center space-y-3">
-      <h2 class="text-lg font-bold text-[#3a2312]">⏸️ 일시정지</h2>
-      <p class="text-[11px] text-[#594636]">WASD / 방향키 또는 화면 터치 드래그로 이동합니다.</p>
-      <div id="pauseBuildSummary" class="bg-[#f5ecda] border border-[#8c7350] p-2.5 text-left text-[10.5px] space-y-1.5 max-h-48 overflow-y-auto"></div>
-      <button id="resumeBtn" type="button" class="px-btn px-btn-gold w-full py-2 text-sm font-bold">▶️ 전투 재개</button>
-    </div>
-  </div>
-
-  <!-- 게임 오버 / 승리 오버레이 -->
-  <div id="endOverlay" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-    <div class="px-panel w-full max-w-sm p-5 text-center space-y-3">
-      <div id="endBadge" class="text-xs font-bold text-rose-700">💀 GAME OVER</div>
-      <h2 id="endTitle" class="text-xl font-bold text-[#3a2312]">전투 종료</h2>
-      <div id="endStats" class="bg-[#f5ecda] border border-[#8c7350] p-3 text-left text-xs space-y-1"></div>
-      <div class="grid grid-cols-2 gap-2">
-        <button id="copyResultBtn" type="button" class="px-btn py-2 text-xs font-bold">📋 결과 복사</button>
-        <button id="restartBtn" type="button" class="px-btn px-btn-gold py-2 text-xs font-bold">🏠 타이틀로</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 웨이브 결산 모달 -->
-  <div id="waveClearModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+  <!-- 웨이브 클리어 모달 -->
+  <div id="waveClearModal" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
     <div class="px-panel w-full max-w-md p-4 space-y-3">
-      <h2 id="waveClearTitle" class="text-base font-bold text-[#3a2312]">🎉 웨이브 클리어!</h2>
-      <div id="waveClearBody" class="bg-[#f5ecda] border border-[#8c7350] p-3 text-xs space-y-1"></div>
-      <button id="closeWaveClearBtn" type="button" class="px-btn px-btn-gold w-full py-2 text-xs font-bold">확인 (정비 시작)</button>
+      <h2 id="waveClearTitle" class="text-base font-bold text-[#241810]">🎉 웨이브 클리어!</h2>
+      <div id="waveClearBody" class="bg-[#efe2c6] border border-[#8c7350] rounded p-3 text-xs space-y-1 leading-relaxed"></div>
+      <button id="closeWaveClearBtn" type="button" class="px-btn px-btn-gold w-full py-2 text-xs">확인</button>
     </div>
   </div>
 
-  <!-- 마일스톤 보상 모달 -->
-  <div id="milestoneModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <!-- 보스 돌파 마일스톤 모달 -->
+  <div id="milestoneModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
     <div class="px-panel w-full max-w-md p-4 space-y-3">
-      <h2 id="milestoneTitle" class="text-base font-bold text-[#3a2312]">🎁 보스 돌파 마일스톤 보상</h2>
+      <h2 id="milestoneTitle" class="text-base font-bold text-[#7c2d12]">🎁 보스 돌파 마일스톤 보상 (택 1)</h2>
       <div id="milestoneChoices" class="space-y-2"></div>
     </div>
   </div>
 
-  <!-- 황금 제단 (골드 싱크) 모달 -->
-  <div id="altarModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <!-- 황금 제단 모달 -->
+  <div id="altarModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
     <div class="px-panel w-full max-w-md p-4 space-y-3">
-      <div class="flex items-center justify-between border-b border-[#8c7350] pb-1.5">
-        <h2 class="text-base font-bold text-[#3a2312]">⛩️ 황금 제단 (영구 축복)</h2>
-        <button id="closeAltarBtn" type="button" class="px-btn px-btn-red px-2 py-0.5 text-xs">✕ 닫기</button>
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-[#7a4b1e]">⛩️ 황금 제단 축복</h2>
+        <button id="closeAltarBtn" type="button" aria-label="제단 닫기" class="px-btn px-2 py-0.5 text-xs">✕</button>
       </div>
-      <div id="altarInfoText" class="text-[11px] text-[#594636] leading-snug">남는 골드를 바쳐 이번 런 동안 영구히 유지되는 축복이나 전설 장비를 획득합니다.</div>
+      <div id="altarInfoText" class="bg-[#efe2c6] border border-[#b3996b] rounded p-2 text-[11px] leading-snug"></div>
       <div id="altarChoices" class="space-y-2"></div>
     </div>
   </div>
 
   <!-- 조합표 모달 -->
-  <div id="recipeModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
-    <div class="px-panel w-full max-w-3xl max-h-[88vh] flex flex-col p-3 gap-2">
-      <div class="flex items-center justify-between border-b border-[#8c7350] pb-1.5">
-        <h2 id="recipeModalTitle" class="text-sm font-bold text-[#3a2312]">📜 전체 진화 조합표</h2>
-        <button id="closeRecipeBtn" type="button" class="px-btn px-btn-red px-2.5 py-0.5 text-xs">✕ 닫기</button>
+  <div id="recipeModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-3 sm:p-5">
+    <div class="px-panel w-full max-w-2xl max-h-[86dvh] flex flex-col p-3.5 gap-2.5">
+      <div class="flex items-center justify-between shrink-0">
+        <h2 id="recipeModalTitle" class="text-sm sm:text-base font-bold text-[#241810]">📜 전체 진화 조합표</h2>
+        <button id="closeRecipeBtn" type="button" aria-label="조합표 닫기" class="px-btn px-2.5 py-0.5 text-xs">✕ 닫기</button>
       </div>
-      <div id="recipeBody" class="grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-y-auto pr-1"></div>
+      <div id="recipeBody" class="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pr-1"></div>
     </div>
   </div>
 
-  <!-- MODAL: CODEX (13중 레이어 도감책) -->
-  <div id="codexModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 overflow-hidden">
-    <div id="codexBookStage" class="codex-book-stage">
-      <!-- L1: 255x144 책 배경 캔버스 + 커스텀 codex_book.png -->
-      <div class="cb-layer cb-l1">
-        <canvas id="codexBookCanvas" width="255" height="144"></canvas>
-        <img id="codexBookImg" src="./assets/sprites/codex_book.png" alt="도감책" class="hidden">
-      </div>
+  <!-- 13중 레이어 도감책 모달 -->
+  <div id="codexModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2">
+    <div id="codexBookStage">
+      <!-- 책갈피 4종 -->
+      <button type="button" data-tab="0" class="cb-bookmark active" style="left:48px;">⚔️ 무기</button>
+      <button type="button" data-tab="1" class="cb-bookmark" style="left:134px;">🪨 석판</button>
+      <button type="button" data-tab="2" class="cb-bookmark" style="left:220px;">🔮 유물</button>
+      <button type="button" data-tab="3" class="cb-bookmark" style="left:306px;">👾 몬스터</button>
 
-      <!-- L2: 페이지 모서리 장식 -->
-      <div class="cb-layer cb-l2"></div>
+      <!-- 닫기 & 원소사전 버튼 -->
+      <button id="codexElemGuideBtn" type="button" class="px-btn px-btn-gold absolute top-1 right-[86px] z-20 px-2 py-0.5 text-[10px]">🔥원소사전</button>
+      <button id="closeCodexBtn" type="button" aria-label="도감 닫기" class="px-btn px-btn-red absolute top-1 right-6 z-20 px-2.5 py-0.5 text-[10px]">✕ 닫기</button>
 
-      <!-- L3: 좌측 4개 리본 책갈피 -->
-      <div class="cb-layer cb-l3">
-        <div class="cb-bookmark-rail" role="tablist">
-          <button type="button" class="cb-bookmark active" data-tab="0">무기</button>
-          <button type="button" class="cb-bookmark" data-tab="1">석판</button>
-          <button type="button" class="cb-bookmark" data-tab="2">유물</button>
-          <button type="button" class="cb-bookmark" data-tab="3">몬스터</button>
-        </div>
-      </div>
+      <!-- 배경 책 프레임 (캔버스 폴백 + 커스텀 이미지) -->
+      <canvas id="codexBookCanvas" width="255" height="144" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+      <img id="codexBookImg" src="./assets/sprites/codex_book_bg.png" alt="" onerror="this.classList.add('hidden')" class="hidden absolute inset-0 w-full h-full object-fill pointer-events-none">
 
-      <!-- L4: 책 중앙 접힘선 그림자 -->
-      <div class="cb-layer cb-l4"></div>
-
-      <!-- L5: 좌측 헤더 · 수집률 · 필터 바 -->
-      <div class="cb-layer cb-l5">
-        <div class="absolute left-[92px] top-[52px] w-[274px] flex items-baseline justify-between gap-1">
-          <span id="codexTabTitle" class="text-[14px] font-bold text-[#3a2312]">무기 도감</span>
-          <span id="codexRateText" class="text-[10px] font-bold text-[#7c4a16]">수집률 0%</span>
-        </div>
-        <div id="codexFilterBar" class="cb-interactive absolute left-[92px] top-[76px] w-[278px] flex items-center gap-1 overflow-x-auto pb-0.5 text-[9px]"></div>
-      </div>
-
-      <!-- L6~L8: 30칸 겹침 슬롯 그리드 + 4조각 모서리 커서 -->
-      <div class="cb-layer cb-l6">
-        <div id="codexGridViewport" class="cb-grid-viewport">
-          <div id="codexSlotGrid" class="cb-slot-grid"></div>
-          <div id="codexCornerCursor" class="cb-cursor hidden">
-            <div class="cb-corner tl"></div>
-            <div class="cb-corner tr"></div>
-            <div class="cb-corner bl"></div>
-            <div class="cb-corner br"></div>
+      <!-- 좌측 페이지: 목록 그리드 -->
+      <div class="absolute top-[42px] left-[52px] w-[312px] h-[348px] flex flex-col gap-1.5 z-10">
+        <div class="flex items-center justify-between text-[11px]">
+          <b id="codexTabTitle" class="text-[#3a2312]">무기 도감</b>
+          <div class="flex items-center gap-1.5">
+            <span id="codexRateText" class="text-[10px] font-bold text-[#7a4b1e]">수집률 0%</span>
+            <button id="codexOnlyFoundBtn" type="button" class="px-1.5 py-0.5 bg-[#efe2c6] border border-black text-[9.5px] font-bold cursor-pointer">전체 보기</button>
           </div>
         </div>
+        <div id="codexFilterBar" class="flex items-center gap-1 text-[9.5px] overflow-x-auto"></div>
+        <div id="codexGridViewport" class="relative flex-1 overflow-y-auto overflow-x-hidden pr-1">
+          <div id="codexSlotGrid" class="relative w-[274px]"></div>
+          <div id="codexCornerCursor" class="hidden"></div>
+        </div>
+        <div id="codexGridStatus" class="text-[10px] font-bold text-[#594636] text-right">발견 0 / 0개</div>
       </div>
 
-      <!-- L9: 우측 확대 도트 액자 -->
-      <div class="cb-layer cb-l9">
-        <div class="cb-mag-box">
-          <canvas id="codexMagCanvas" width="76" height="76"></canvas>
+      <!-- 우측 페이지: 상세 정보 -->
+      <div class="absolute top-[42px] right-[52px] w-[312px] h-[348px] flex flex-col gap-1.5 z-10 overflow-y-auto pr-1">
+        <div class="flex items-center gap-2.5 border-b border-[#cbb896] pb-2">
+          <div class="w-16 h-16 shrink-0 bg-[#efe2c6] border-2 border-[#594636] rounded flex items-center justify-center">
+            <canvas id="codexMagCanvas" width="64" height="64" class="w-14 h-14"></canvas>
+          </div>
+          <div class="min-w-0 flex-1 space-y-1">
+            <div id="codexDetailName" class="text-sm font-bold text-[#241810] ellipsis">항목</div>
+            <div id="codexDetailBadges" class="flex flex-wrap gap-1"></div>
+          </div>
         </div>
-      </div>
-
-      <!-- L10: 우측 상세 정보 & 조합 공식 뷰어 -->
-      <div class="cb-layer cb-l10">
-        <div class="cb-detail-meta">
-          <div id="codexDetailName" class="text-[14px] font-bold text-[#2b180b] leading-tight">항목 선택</div>
-          <div id="codexDetailBadges" class="flex flex-wrap gap-1"></div>
-          <div id="codexDetailStats" class="text-[10px] font-bold text-[#6b421a] leading-snug">-</div>
-        </div>
-        <div id="codexDescWrap" class="cb-desc-scroll">
-          <div id="codexDetailDesc">좌측 슬롯에서 항목을 선택하세요.</div>
-          <div id="codexDetailRecipes" class="mt-2 space-y-1"></div>
-        </div>
-      </div>
-
-      <!-- L11: 하단 스크롤 & 페이지 상태 표시 -->
-      <div class="cb-layer cb-l11">
-        <div id="codexGridStatus" class="absolute left-[92px] bottom-[52px] text-[10px] font-bold text-[#6b4623]">0 / 0</div>
-      </div>
-
-      <!-- L12: 빈티지 종이 비네트 -->
-      <div class="cb-layer cb-l12"></div>
-
-      <!-- L13: 상단 닫기 & 발견 필터 토글 -->
-      <div class="cb-layer cb-l13">
-        <div class="cb-interactive absolute right-[84px] top-[34px] flex items-center gap-1">
-          <button id="codexElemGuideBtn" type="button" class="px-btn px-2 py-0.5 text-[10px]">🔥원소</button>
-          <button id="codexOnlyFoundBtn" type="button" class="px-btn px-2 py-0.5 text-[10px]">전체 보기</button>
-          <button id="closeCodexBtn" type="button" class="px-btn px-btn-red px-2 py-0.5 text-[10px]">✕ 닫기</button>
-        </div>
+        <div id="codexDetailStats" class="text-[10.5px] font-bold text-[#7a4b1e]">-</div>
+        <div id="codexDetailDesc" class="text-[10.5px] text-[#3b2f27] leading-relaxed"></div>
+        <div id="codexDetailRecipes" class="space-y-1 pt-1"></div>
       </div>
     </div>
   </div>
 
-  <!-- 글로벌 토스트 · 골드 플래시 · 드래그 고스트 · 호버 툴팁 -->
+  <!-- 글로벌 토스트 · 골드 플래시 · 신화 컷인 · 드래그 고스트 · 호버 툴팁 -->
   <div id="globalToast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] bg-[#2a1f18] text-[#fde047] border-2 border-[#f59e0b] px-3.5 py-1.5 text-xs font-bold shadow-xl pointer-events-none whitespace-nowrap"></div>
   <div id="goldFlashOverlay" class="hidden fixed inset-0 z-[65] bg-amber-300/45 pointer-events-none"></div>
+  <div id="mythicCutinOverlay" class="hidden fixed inset-0 z-[72] pointer-events-none flex items-center justify-center bg-black/45">
+    <div id="mythicCutinBox" class="relative px-8 py-4 border-y-4 border-[#fde047] bg-gradient-to-r from-transparent via-[#2b1018]/95 to-transparent flex flex-col items-center gap-1.5 shadow-2xl">
+      <div class="text-[11px] font-bold tracking-[0.22em] text-[#fde047] drop-shadow">🌟 MYTHIC AWAKENED 🌟</div>
+      <div class="w-20 h-20 rounded-full border-2 border-[#fde047] bg-amber-300/20 flex items-center justify-center shadow-[0_0_24px_rgba(250,204,21,0.75)]">
+        <canvas id="mythicCutinCanvas" width="64" height="64" class="w-16 h-16"></canvas>
+      </div>
+      <div id="mythicCutinName" class="text-lg font-bold text-white drop-shadow-[0_2px_0_#7f1d1d]">신화 장비</div>
+    </div>
+  </div>
   <div id="dragGhost" class="hidden fixed z-[60] -translate-x-1/2 -translate-y-1/2 pointer-events-none"></div>
   <div id="dragPreviewTooltip" class="hidden fixed z-[65] max-w-[225px] bg-[#1e1612]/95 text-[#f5ecda] border-2 border-[#d97706] p-1.5 text-[10px] shadow-xl pointer-events-none"></div>
 
