@@ -1,4 +1,131 @@
-// ... existing code ...
+// ============================================================================
+// js/combat.js - v10.9 전투 엔진 (60fps 루프 · 모션 · 전 등급/전설·신화 VFX · 보스)
+// ============================================================================
+
+import {
+  MAX_WAVES, BIOMES, CHARACTERS, ITEMS_BY_ID, ENEMY_TYPES, getWaveConfig
+} from './data.js';
+import { SpriteEngine, VFX_SPRITES } from './sprites.js';
+import {
+  state, clamp, recalcStats, rollShop, savePrepCheckpoint,
+  processWaveEndEconomyAndProducers, getEquippedWeapons, getRelicBuffLinks
+} from './bag-shop.js';
+
+const $ = id => document.getElementById(id);
+
+export const INT_W = 768;
+export const INT_H = 432;
+const ARENA_L = 34;
+const ARENA_R = INT_W - 34;
+const ARENA_T = 36;
+const ARENA_B = INT_H - 34;
+
+const MAX_PLAYER_PROJ = 140;
+const MAX_ENEMY_BULLETS = 80;
+const MAX_PARTICLES = 160;
+const MAX_FLOATS = 60;
+
+export const keys = {};
+export const joy = { active: false, id: null, sx: 0, sy: 0, cx: 0, cy: 0 };
+export function resetJoy() {
+  joy.active = false;
+  joy.id = null;
+  joy.sx = 0; joy.sy = 0; joy.cx = 0; joy.cy = 0;
+}
+
+let hooks = {
+  setPhase: () => {},
+  showToast: () => {},
+  sfx: {
+    hit:()=>{}, snap:()=>{}, shoot:()=>{}, slash:()=>{}, coin:()=>{},
+    buy:()=>{}, merge:()=>{}, evolve:()=>{}, hurt:()=>{}, rush:()=>{},
+    boss:()=>{}, boom:()=>{}, fever:()=>{}, mythic:()=>{}
+  },
+  endGame: () => {}
+};
+export function bindCombatHooks(h) { hooks = { ...hooks, ...h }; }
+
+let rafId = null;
+let lastTs = 0;
+let waveState = null;
+
+// ============================================================================
+// 1. 캔버스 크기 조정 & 루프 제어
+// ============================================================================
+export function resizeBattleCanvas() {
+  const c = $('gameCanvas');
+  if (!c) return;
+  if (c.width !== INT_W || c.height !== INT_H) {
+    c.width = INT_W;
+    c.height = INT_H;
+  }
+}
+
+export function stopBattleLoop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+}
+
+export function setBattlePaused(paused) {
+  state.paused = !!paused;
+  if (state.paused) {
+    stopBattleLoop();
+  } else if (state.phase === 'BATTLE' && waveState) {
+    lastTs = performance.now();
+    if (rafId === null) rafId = requestAnimationFrame(battleLoop);
+  }
+}
+
+// ============================================================================
+// 2. 유틸리티 · 파티클 · 플로팅 텍스트 · 배너
+// ============================================================================
+function getSafeCutoutSprite(spr) {
+  if (!spr) return null;
+  return spr._isCustom ? spr : SpriteEngine.getPaperCutoutSprite(spr);
+}
+
+function addSparkParticles(x, y, color = '#fde047', count = 3, speed = 75) {
+  if (!waveState) return;
+  for (let i = 0; i < count; i++) {
+    if (waveState.particles.length >= MAX_PARTICLES) waveState.particles.shift();
+    const ang = Math.random() * Math.PI * 2;
+    const spd = speed * (0.35 + Math.random() * 0.75);
+    waveState.particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      color,
+      size: 2 + Math.random() * 2,
+      life: 0.18 + Math.random() * 0.22,
+      maxLife: 0.40
+    });
+  }
+}
+
+function addFloatText(x, y, text, color = '#ffffff', size = 11) {
+  if (!waveState) return;
+  if (waveState.floats.length >= MAX_FLOATS) waveState.floats.shift();
+  waveState.floats.push({
+    x: x + (Math.random() - 0.5) * 10,
+    y: y - 6,
+    text,
+    color,
+    size,
+    life: 0.62,
+    maxLife: 0.62
+  });
+}
+
+function showWaveBanner(text, dur = 1.6) {
+  const el = $('waveEventBanner');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('hidden');
+  if (waveState) waveState.bannerT = dur;
+}
+
 function pushProjectile(p) {
   if (!waveState) return;
   if (waveState.projectiles.length >= MAX_PLAYER_PROJ) waveState.projectiles.shift();
@@ -9,20 +136,559 @@ function pushProjectile(p) {
   }
   waveState.projectiles.push(p);
 }
-// ... existing code ...
+
+function pushEnemyBullet(b) {
+  if (!waveState) return;
+  if (waveState.eBullets.length >= MAX_ENEMY_BULLETS) waveState.eBullets.shift();
+  waveState.eBullets.push(b);
+}
+
+function findNearestEnemy(x, y, maxRange = 9999, excludeSet = null) {
+  if (!waveState) return null;
+  let best = null;
+  let bestD2 = maxRange * maxRange;
+  for (let i = 0; i < waveState.enemies.length; i++) {
+    const e = waveState.enemies[i];
+    if (e.hp <= 0) continue;
+    if (excludeSet && excludeSet.has(e)) continue;
+    const dx = e.x - x;
+    const dy = e.y - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = e;
+    }
+  }
+  return best;
+}
+
+function buildBiomeProps(biomeId) {
+  const propMap = {
+    grass:   ['prop_grass_bush', 'prop_grass_sign', 'prop_grass_stump', 'prop_grass_flowers'],
+    desert:  ['prop_desert_cactus', 'prop_desert_pillar', 'prop_desert_pot', 'prop_desert_tumbleweed'],
+    volcano: ['prop_volcano_rock', 'prop_volcano_brazier', 'prop_volcano_magma', 'prop_volcano_bones'],
+    abyss:   ['prop_abyss_obelisk', 'prop_abyss_skulls', 'prop_abyss_candelabra', 'prop_abyss_rune']
+  };
+  const keysList = propMap[biomeId] || propMap.grass;
+  const spots = [
+    { x: 64, y: 66 }, { x: INT_W - 64, y: 66 },
+    { x: 64, y: INT_H - 64 }, { x: INT_W - 64, y: INT_H - 64 },
+    { x: 112, y: INT_H / 2 }, { x: INT_W - 112, y: INT_H / 2 }
+  ];
+  return spots.map((pt, i) => ({
+    x: pt.x, y: pt.y,
+    key: keysList[i % keysList.length]
+  }));
+}
+
+function buildAmbientParticles(biomeId) {
+  const arr = [];
+  const colors = {
+    grass:   ['#bef264', '#fef08a', '#ffffff'],
+    desert:  ['#fcd34d', '#d97706', '#fde68a'],
+    volcano: ['#fb923c', '#facc15', '#ef4444'],
+    abyss:   ['#c084fc', '#818cf8', '#f472b6']
+  }[biomeId] || ['#ffffff'];
+  for (let i = 0; i < 20; i++) {
+    arr.push({
+      x: ARENA_L + Math.random() * (ARENA_R - ARENA_L),
+      y: ARENA_T + Math.random() * (ARENA_B - ARENA_T),
+      vx: biomeId === 'desert' ? (24 + Math.random() * 26) : (Math.random() - 0.5) * 14,
+      vy: biomeId === 'volcano' ? -(14 + Math.random() * 18) : (Math.random() - 0.5) * 12,
+      size: 1.5 + Math.random() * 2,
+      color: colors[i % colors.length],
+      alpha: 0.25 + Math.random() * 0.4
+    });
+  }
+  return arr;
+}
+
+// ============================================================================
+// 3. 전투 시작 & 런타임 무기·동료·위성 구성
+// ============================================================================
+export function startWaveBattle() {
+  recalcStats(true);
+  const cfg = getWaveConfig(state.wave);
+  const biome = BIOMES[cfg.biomeIdx] || BIOMES[0];
+  const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
+  const st = state.stats;
+
+  state.paused = false;
+  state.waveDmgMap = new Map();
+  resetJoy();
+  Object.keys(keys).forEach(k => { keys[k] = false; });
+
+  const p = state.player;
+  p.x = INT_W / 2;
+  p.y = INT_H / 2;
+  p.vx = 0; p.vy = 0;
+  p.facing = 1;
+  p.invuln = 0.5;
   p.walkT = 0;
   p.dustT = 0;
   p.moving = false;
-// ... existing code ...
+  p.hasteT = st.foodStartHaste ? 8.0 : 0;
+  p.revived = false;
+
+  // 피의 계약서: 전투 시작 체력 -15%
+  if (st.gimmicks.has('blood_contract')) {
+    p.hp = Math.max(1, Math.round(p.hp * 0.85));
+  }
+
+  // 복사기 링크 맵 (targetUid -> bestCopyPower)
+  const copyMap = new Map();
+  const links = getRelicBuffLinks();
+  links.forEach(l => {
+    const rDef = ITEMS_BY_ID[l.from.id];
+    if (rDef?.dirBuff?.copyRight) {
+      const s = l.from.star || 1;
+      const mult = s === 1 ? 0.70 : (s === 2 ? 0.90 : 1.15);
+      copyMap.set(l.to.uid, Math.max(copyMap.get(l.to.uid) || 0, mult));
+    }
+  });
+
+  // 런타임 무기 빌드
+  const runtimeWeapons = [];
+  const pushRuntimeWeapon = (it, copyMult = 1.0) => {
+    const def = ITEMS_BY_ID[it.id];
+    if (!def || def.type !== 'weapon') return;
+    const sb = st.slotBuffs.get(it.uid) || { dmgPct:0, cdrPct:0, crit:0, bonusProj:0, vamp:0, pierce:0, philoAmp:false };
+    const starM = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
+    const forgeLv = it.forgeLv || 0;
+    const forgeDmgM = 1 + forgeLv * 0.12;
+    const forgeCdr = forgeLv * 0.04;
+    const styleMult = def.style === 'melee' ? (ch.meleeMult || 1) : (ch.rangeMult || 1);
+    const elemBonus = def.elem && def.elem !== 'none' ? (st.elemDmgPct || 0) : 0;
+    const fafnirBonus = (def.elem === '화염' && st.gimmicks.has('fafnir_scale'))
+      ? ((st.gimmickStars.get('fafnir_scale') || 1) === 1 ? 0.35 : ((st.gimmickStars.get('fafnir_scale') || 1) === 2 ? 0.55 : 0.80))
+      : 0;
+    const dmg = Math.max(1, Math.round(
+      def.dmg * starM * forgeDmgM * styleMult * copyMult *
+      (1 + (st.dmgPct || 0) + (sb.dmgPct || 0) + elemBonus + fafnirBonus)
+    ));
+    const totalCdr = clamp((st.cdrPct || 0) + (sb.cdrPct || 0) + forgeCdr, 0, 0.78);
+    const cd = Math.max(0.14, def.cd * (1 - totalCdr));
+    const rng = Math.round(def.rng * (1 + (def.style === 'melee' ? (st.aoePct || 0) * 0.5 : (st.rngPct || 0))));
+    const crit = clamp((st.crit || 0.05) + (def.critBonus || 0) + (sb.crit || 0), 0, 1);
+    const projCount = (def.projCount || 1) + (def.style === 'ranged' ? ((st.bonusProj || 0) + (sb.bonusProj || 0)) : 0);
+    const pierce = (def.pierce || 0) + (st.pierce || 0) + (sb.pierce || 0);
+    const vamp = (st.lifesteal || 0) + (def.vamp || 0) + (sb.vamp || 0);
+
+    runtimeWeapons.push({
+      uid: it.uid,
+      id: it.id,
+      def,
+      star: it.star || 1,
+      evoTier: it.evoTier || 0,
+      dmg,
+      baseCd: cd,
+      t: Math.random() * Math.min(0.35, cd),
+      rng,
+      crit,
+      projCount,
+      pierce,
+      vamp,
+      philoAmp: !!sb.philoAmp,
+      isCopy: copyMult !== 1.0
+    });
+  };
+
+  getEquippedWeapons().forEach(it => {
+    pushRuntimeWeapon(it, 1.0);
+    if (copyMap.has(it.uid)) pushRuntimeWeapon(it, copyMap.get(it.uid));
+  });
+
+  // 무기가 0개여도 최소 기본 주먹 발사 보장
+  if (!runtimeWeapons.length) {
+    runtimeWeapons.push({
+      uid: -1, id: 'iron_sword', def: ITEMS_BY_ID['iron_sword'],
+      star: 1, evoTier: 0, dmg: 14, baseCd: 0.72, t: 0.1,
+      rng: 68, crit: 0.05, projCount: 1, pierce: 0, vamp: 0, philoAmp: false, isCopy: false
+    });
+  }
+
+  // 동료(용병) 출격 구성
+  const allies = [];
+  const pushAlly = (it, copyMult = 1.0) => {
+    const def = ITEMS_BY_ID[it.id];
+    if (!def || !def.allyType) return;
+    const sb = st.slotBuffs.get(it.uid) || { dmgPct:0, vamp:0 };
+    const starM = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
+    const dmg = Math.max(2, Math.round((def.allyDmg || 20) * starM * copyMult * (1 + (st.allyDmgPct || 0) + (sb.dmgPct || 0))));
+    const cd = Math.max(0.22, (def.allyCd || 0.9) * (1 - clamp(st.allyCdrPct || 0, 0, 0.65)));
+    allies.push({
+      uid: it.uid + (copyMult !== 1.0 ? 10000 : 0),
+      id: it.id,
+      def,
+      dmg,
+      cd,
+      vamp: (st.allyVamp || 0) + (sb.vamp || 0),
+      x: p.x + (Math.random() - 0.5) * 40,
+      y: p.y + (Math.random() - 0.5) * 40,
+      orbitAng: Math.random() * Math.PI * 2,
       t: Math.random() * 0.4,
       rng: def.allyRng || 150,
       facing: 1,
       lungeT: 0,
       lungeAng: 0,
       necroT: 2.2
-    };
+    });
+  };
+  state.bagItems.forEach(it => {
+    const def = ITEMS_BY_ID[it.id];
+    if (def?.allyType) {
+      pushAlly(it, 1.0);
+      if (copyMap.has(it.uid)) pushAlly(it, copyMap.get(it.uid));
+    }
   });
-// ... existing code ...
+
+  // 독립 위성 (고장난 나침반 / 블랙홀)
+  const orbs = [];
+  if (st.gimmicks.has('broken_compass')) {
+    const s = st.gimmickStars.get('broken_compass') || 1;
+    const cnt = s === 1 ? 2 : (s === 2 ? 3 : 4);
+    for (let i = 0; i < cnt; i++) {
+      orbs.push({ wid: 'r_broken_compass', ang: (i * Math.PI * 2) / cnt, r: 58, spd: 2.6, dmg: 18 + s * 8, hitCd: new Map() });
+    }
+  }
+  if (st.gimmicks.has('blackhole')) {
+    const s = st.gimmickStars.get('blackhole') || 1;
+    const cnt = s === 1 ? 4 : (s === 2 ? 5 : 6);
+    for (let i = 0; i < cnt; i++) {
+      orbs.push({ wid: 'r_blackhole', ang: (i * Math.PI * 2) / cnt, r: 74, spd: -2.1, dmg: 28 + s * 12, pull: true, hitCd: new Map() });
+    }
+  }
+
+  waveState = {
+    cfg,
+    biome,
+    elapsed: 0,
+    duration: cfg.duration,
+    spawnT: 0.4,
+    goldGoblinSpawned: false,
+    bossSpawned: false,
+    bossDefeated: false,
+    feverMode: false,
+    feverT: 0,
+    feverSpawnT: 0,
+    rushTriggered: false,
+    shrineSpawned: false,
+    shrine: null,
+    enemies: [],
+    projectiles: [],
+    eBullets: [],
+    drops: [],
+    slashes: [],
+    arcs: [],
+    particles: [],
+    floats: [],
+    hazards: [],
+    allies,
+    miniSkels: [],
+    orbs,
+    weapons: runtimeWeapons,
+    props: buildBiomeProps(biome.id),
+    ambient: buildAmbientParticles(biome.id),
+    hitCount: 0,
+    throwCount: 0,
+    gunShotCount: 0,
+    assassinHasteT: 0,
+    turretT: 2.2,
+    shake: 0,
+    hitStop: 0,
+    redPulse: 0,
+    bannerT: 0,
+    waveKills: 0,
+    waveLootGold: 0,
+    damageTaken: 0,
+    healTotal: 0,
+    killByWeapon: new Map()
+  };
+
+  // HUD 초기화
+  if ($('bossHpBarWrap')) $('bossHpBarWrap').classList.add('hidden');
+  if ($('waveEventBanner')) $('waveEventBanner').classList.add('hidden');
+  if ($('hudShrineMarker')) $('hudShrineMarker').classList.toggle('hidden', !cfg.shrine);
+  if ($('hudRushMarker')) $('hudRushMarker').classList.toggle('hidden', !cfg.rushAt);
+
+  hooks.setPhase('BATTLE');
+  showWaveBanner(`${biome.icon} WAVE ${state.wave} — ${biome.name}`, 1.5);
+
+  lastTs = performance.now();
+  stopBattleLoop();
+  rafId = requestAnimationFrame(battleLoop);
+}
+
+// ============================================================================
+// 4. 몬스터 · 보스 · 성소 스폰
+// ============================================================================
+function spawnEnemy(typeId, opts = {}) {
+  if (!waveState) return null;
+  const et = ENEMY_TYPES[typeId] || ENEMY_TYPES.slime;
+  const w = state.wave;
+  const isBoss = !!et.isBoss;
+  const isElite = !isBoss && !!opts.isElite;
+  const isFeverMob = !!opts.isFeverMob;
+
+  const side = Math.floor(Math.random() * 4);
+  let x = ARENA_L + Math.random() * (ARENA_R - ARENA_L);
+  let y = ARENA_T + Math.random() * (ARENA_B - ARENA_T);
+  if (opts.x !== undefined && opts.y !== undefined) {
+    x = opts.x; y = opts.y;
+  } else if (side === 0) { x = ARENA_L + 10; }
+  else if (side === 1) { x = ARENA_R - 10; }
+  else if (side === 2) { y = ARENA_T + 10; }
+  else { y = ARENA_B - 10; }
+
+  const hpScale = Math.pow(1.22, Math.max(0, w - 1)) * (state.overdriveMode ? 1.25 : 1.0);
+  const dmgScale = 1 + Math.max(0, w - 1) * 0.11;
+  const baseHp = isFeverMob
+    ? Math.max(12, Math.round(24 * Math.pow(1.12, Math.max(0, w - 1))))
+    : Math.round(et.hp * (isBoss ? (1 + w * 0.08) : hpScale) * (isElite ? 2.6 : 1.0));
+
+  const enemy = {
+    typeId,
+    et,
+    x, y,
+    vx: 0, vy: 0,
+    hp: baseHp,
+    maxHp: baseHp,
+    dmg: isFeverMob ? 0 : Math.round(et.dmg * dmgScale * (isElite ? 1.35 : 1.0)),
+    spd: et.spd * (isElite ? 1.08 : 1.0),
+    gold: isFeverMob ? (typeId === 'gold_goblin' ? 10 : 3) : Math.round(et.gold * (isElite ? 2.5 : 1.0)),
+    r: isBoss ? 25 : (isElite ? 16 : 12),
+    isBoss,
+    isElite,
+    isFeverMob,
+    facing: 1,
+    animT: Math.random() * 10,
+    hitFlash: 0,
+    shootT: 1.2 + Math.random() * 1.2,
+    patternT: isBoss ? 2.6 : 0,
+    patternIdx: 0,
+    phase2: false,
+    coinDropT: 1.4,
+    burnT: 0, burnDps: 0,
+    chillT: 0,
+    poisonT: 0, poisonDps: 0,
+    bleedT: 0, bleedDps: 0
+  };
+  waveState.enemies.push(enemy);
+  return enemy;
+}
+
+function spawnAncientShrine() {
+  if (!waveState) return;
+  const isGoldShrine = Math.random() < 0.45;
+  waveState.shrine = {
+    x: 160 + Math.random() * (INT_W - 320),
+    y: 110 + Math.random() * (INT_H - 220),
+    kind: isGoldShrine ? 'gold' : 'heal',
+    r: 38,
+    prog: 0,
+    need: 1.2,
+    done: false
+  };
+  showWaveBanner(isGoldShrine ? '⛩️ 황금 성소 출현! (1.2초 머무르기)' : '⛩️ 치유 성소 출현! (1.2초 머무르기)', 2.0);
+  hooks.sfx.coin();
+}
+
+// ============================================================================
+// 5. 데미지 · 상태이상 · 처치 · 무기 발사
+// ============================================================================
+function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
+  if (!waveState || !e || e.hp <= 0) return 0;
+  const st = state.stats;
+  const p = state.player;
+
+  let dmg = rawDmg;
+
+  // 광전사 4시너지: 잃은 체력 1%당 공격력 +0.6%
+  if (st.synLevels['광전사'] >= 2 && p.maxHp > 0) {
+    const missingPct = clamp(1 - p.hp / p.maxHp, 0, 1);
+    dmg *= (1 + missingPct * 0.60);
+  }
+  // 중독 적 받는 피해 +10%
+  if (e.poisonT > 0) dmg *= 1.10;
+  // 암살의뢰서: 보스/엘리트 추가 피해
+  if ((e.isBoss || e.isElite) && st.gimmicks.has('contract_kill')) {
+    const ks = st.gimmickStars.get('contract_kill') || 1;
+    dmg *= (1 + (ks === 1 ? 0.35 : (ks === 2 ? 0.55 : 0.80)));
+  }
+
+  // 결재완료 / 칙령 / 저승사자의 손길 타격 카운트
+  let stampTriggered = false;
+  const hasStamp = st.gimmicks.has('approved') || st.gimmicks.has('decree') || st.gimmicks.has('reaper_touch');
+  if (hasStamp && !opts.isStampEcho && !opts.isDot) {
+    waveState.hitCount++;
+    const sLv = Math.max(
+      st.gimmickStars.get('approved') || 0,
+      st.gimmickStars.get('decree') || 0,
+      st.gimmickStars.get('reaper_touch') || 0
+    );
+    const every = sLv >= 3 ? 6 : (sLv === 2 ? 8 : 10);
+    if (waveState.hitCount % every === 0) {
+      stampTriggered = true;
+      dmg *= 3.0;
+      waveState.slashes.push({ x: e.x, y: e.y - 8, r: 22, ang: 0, isStamp: true, life: 0.40, maxLife: 0.40 });
+      addFloatText(e.x, e.y - 18, '결재완료!', '#f87171', 12);
+      if (st.gimmicks.has('reaper_touch') && !e.isBoss && e.hp / e.maxHp <= 0.25) {
+        dmg = e.hp + 999;
+        addFloatText(e.x, e.y - 30, '💀 즉결처형!', '#c084fc', 12);
+      }
+      if (st.gimmicks.has('decree')) {
+        waveState.enemies.forEach(other => {
+          if (other !== e && other.hp > 0) {
+            damageEnemy(other, rawDmg * 1.4, 1.0, 'r_decree', { isStampEcho: true, forceCrit: true });
+          }
+        });
+      }
+    }
+  }
+
+  // 치명타 판정
+  const effCrit = clamp(critChance + (e.bleedT > 0 ? 0.15 : 0), 0, 1);
+  const isCrit = !!opts.forceCrit || stampTriggered || (Math.random() < effCrit);
+  if (isCrit) {
+    let cm = st.critDmg || 1.75;
+    const wDef = ITEMS_BY_ID[wid];
+    if (wDef?.chillCritBonus && e.chillT > 0) cm += wDef.chillCritBonus;
+    dmg *= cm;
+  }
+
+  const finalDmg = Math.max(1, Math.round(dmg));
+  e.hp -= finalDmg;
+  e.hitFlash = 0.10;
+
+  // 피해량 기록
+  const recKey = wid || 'iron_sword';
+  state.waveDmgMap.set(recKey, (state.waveDmgMap.get(recKey) || 0) + finalDmg);
+  state.totalRunDmgMap.set(recKey, (state.totalRunDmgMap.get(recKey) || 0) + finalDmg);
+
+  // 플로팅 숫자
+  const wDef = ITEMS_BY_ID[wid];
+  const isMythicCrit = isCrit && wDef?.tier === 'mythic';
+  if (!opts.isDot) {
+    addFloatText(
+      e.x, e.y - 8,
+      isCrit ? `${finalDmg}!` : `${finalDmg}`,
+      isMythicCrit ? '#fde047' : (isCrit ? '#fbbf24' : '#ffffff'),
+      isMythicCrit ? 14 : (isCrit ? 12 : 10)
+    );
+  }
+  if (isMythicCrit && (e.isBoss || e.isElite)) {
+    waveState.hitStop = Math.max(waveState.hitStop, 0.024);
+  }
+
+  // 흡혈
+  const vamp = opts.vamp || 0;
+  if (vamp > 0 && !opts.isDot && Math.random() < clamp(vamp * 2.5, 0, 0.85)) {
+    const heal = Math.max(1, Math.round(finalDmg * vamp));
+    if (p.hp < p.maxHp) {
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      waveState.healTotal += heal;
+    }
+  }
+
+  // 원소 상태이상 부여 (현자의 돌 2배 증폭)
+  const elem = opts.elem;
+  const philoM = opts.philoAmp ? 2.0 : 1.0;
+  if (elem && elem !== 'none' && !opts.isDot) {
+    if (elem === '화염') { e.burnT = 3.0 * philoM; e.burnDps = Math.max(e.burnDps, finalDmg * 0.22 * philoM); }
+    else if (elem === '빙결') { e.chillT = Math.max(e.chillT, 2.5 * philoM); }
+    else if (elem === '독') { e.poisonT = 3.0 * philoM; e.poisonDps = Math.max(e.poisonDps, finalDmg * 0.18 * philoM); }
+    else if (elem === '출혈') { e.bleedT = 3.0 * philoM; e.bleedDps = Math.max(e.bleedDps, finalDmg * 0.20 * philoM); }
+
+    // 마법사 4시너지: 원소 타격 시 연쇄 폭발
+    if (st.synLevels['마법사'] >= 2 && !opts.isElemEcho && Math.random() < 0.25) {
+      waveState.slashes.push({ x: e.x, y: e.y, r: 34, ang: 0, isRing: true, ringColor: '#c084fc', life: 0.20, maxLife: 0.20 });
+      waveState.enemies.forEach(o => {
+        if (o !== e && o.hp > 0) {
+          const d2 = (o.x - e.x) ** 2 + (o.y - e.y) ** 2;
+          if (d2 <= 42 * 42) damageEnemy(o, finalDmg * 0.45, 0, wid, { isElemEcho: true, isDot: true });
+        }
+      });
+    }
+  }
+
+  if (e.hp <= 0) {
+    handleEnemyDeath(e, wid);
+  }
+  return finalDmg;
+}
+
+function handleEnemyDeath(e, wid) {
+  if (!waveState) return;
+  state.kills++;
+  waveState.waveKills++;
+  const kKey = wid || 'iron_sword';
+  waveState.killByWeapon.set(kKey, (waveState.killByWeapon.get(kKey) || 0) + 1);
+
+  addSparkParticles(e.x, e.y, e.isBoss ? '#fde047' : (e.isElite ? '#c084fc' : '#fca5a5'), e.isBoss ? 22 : 7, e.isBoss ? 140 : 85);
+
+  // 암살자 4시너지: 처치 시 2초 공속 가속
+  if (state.stats.synLevels['암살자'] >= 2) {
+    waveState.assassinHasteT = 2.0;
+  }
+
+  // 드랍 생성 (행운 & 사기주사위 반영)
+  const luckBonus = (state.stats.luck || 0) + (state.stats.gimmicks.has('loaded_dice') ? 0.20 : 0);
+  const coinCnt = e.isBoss ? 8 : (e.typeId === 'gold_goblin' ? 5 : (e.isElite ? 3 : 1));
+  const coinVal = Math.max(1, Math.round((e.gold / coinCnt) * (1 + (state.stats.goldBonus || 0))));
+  for (let i = 0; i < coinCnt; i++) {
+    waveState.drops.push({
+      kind: 'coin',
+      x: e.x + (Math.random() - 0.5) * 18,
+      y: e.y + (Math.random() - 0.5) * 18,
+      val: coinVal,
+      life: 16
+    });
+  }
+  if (Math.random() < (e.isElite ? 0.35 : 0.05) + luckBonus * 0.12) {
+    waveState.drops.push({ kind: 'meat', x: e.x, y: e.y, val: Math.round(state.player.maxHp * 0.18), life: 16 });
+  }
+
+  if (e.isBoss && !waveState.bossDefeated) {
+    waveState.bossDefeated = true;
+    waveState.hitStop = 0.08;
+    waveState.shake = 7;
+    hooks.sfx.fever();
+    if ($('bossHpBarWrap')) $('bossHpBarWrap').classList.add('hidden');
+    if (navigator.vibrate) navigator.vibrate([40, 30, 70]);
+
+    // 20W 최종 보스면 즉시 승리! 아니면 6초 피버 타임 돌입
+    if (state.wave >= MAX_WAVES) {
+      waveState.elapsed = waveState.duration;
+    } else {
+      waveState.feverMode = true;
+      waveState.feverT = 6.0;
+      waveState.feverSpawnT = 0.1;
+      waveState.eBullets = [];
+      waveState.hazards = [];
+      showWaveBanner('🎉 보스 격파! 6초 황금 피버 타임! 💰', 2.4);
+      spawnEnemy('gold_goblin', { isFeverMob: true, x: INT_W * 0.3, y: INT_H * 0.35 });
+      spawnEnemy('gold_goblin', { isFeverMob: true, x: INT_W * 0.7, y: INT_H * 0.65 });
+    }
+  }
+}
+
+function fireWeapon(rw) {
+  const p = state.player;
+  const def = rw.def;
+  const target = findNearestEnemy(p.x, p.y, rw.rng);
+  if (!target) return false;
+
+  const baseAng = Math.atan2(target.y - p.y, target.x - p.x);
+  const auraTier = def.tier === 'mythic' ? 2 : (def.tier === 'legendary' || rw.evoTier >= 2 ? 1 : 0);
+
+  // 1) 연쇄(chain) 무기
+  if (def.style === 'chain') {
+    const maxJumps = (def.chainCount || 3) + (rw.star >= 3 ? 1 : 0);
+    const hitSet = new Set();
+    let curX = p.x, curY = p.y;
+    let curTarget = target;
+    const arcCol = def.elem === '번개' ? '#7dd3fc' : (def.elem === '신성' ? '#fde047' : '#c084fc');
+
     for (let j = 0; j < maxJumps && curTarget; j++) {
       hitSet.add(curTarget);
       const isRaikiri = rw.id === 'w_raikiri';
@@ -125,8 +791,37 @@ function pushProjectile(p) {
     } else if (isBleedMelee) {
       addSparkParticles(sx, sy, '#fb7185', 4, 80);
     }
+
     for (let i = 0; i < waveState.enemies.length; i++) {
-// ... existing code ...
+      const e = waveState.enemies[i];
+      if (e.hp <= 0) continue;
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > reach2) continue;
+      const angDiff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - baseAng), Math.cos(Math.atan2(dy, dx) - baseAng)));
+      if (angDiff <= 1.15 || d2 < 26 * 26) {
+        damageEnemy(e, rw.dmg, rw.crit, rw.id, { elem: def.elem, vamp: rw.vamp, philoAmp: rw.philoAmp });
+        const kb = (def.knock || 1.0) * (e.isBoss ? 2 : 10);
+        const len = Math.max(1, Math.hypot(dx, dy));
+        e.x = clamp(e.x + (dx / len) * kb, ARENA_L + 8, ARENA_R - 8);
+        e.y = clamp(e.y + (dy / len) * kb, ARENA_T + 8, ARENA_B - 8);
+      }
+    }
+    if (def.explode) {
+      const expR = def.explode * (1 + (state.stats.aoePct || 0));
+      waveState.slashes.push({
+        x: sx, y: sy, r: expR, ang: 0, isRing: true,
+        ringColor: def.elem === '화염' ? '#f97316' : (def.elem === '빙결' ? '#38bdf8' : '#fde047'),
+        life: 0.22, maxLife: 0.22
+      });
+    }
+    hooks.sfx.slash();
+    return true;
+  }
+
+  // 3) 원거리(ranged) 무기
+  let forceCrit = false;
   if (def.cls === '총잡이') {
     waveState.gunShotCount++;
     if (state.stats.synLevels['총잡이'] >= 2 && waveState.gunShotCount % 4 === 0) {
@@ -138,7 +833,262 @@ function pushProjectile(p) {
     addSparkParticles(mx, my, '#fde047', 4, 95);
     addSparkParticles(mx, my, '#e2e8f0', 3, 45);
   }
-// ... existing code ...
+
+  const spd = (def.spd || 260) * (1 + (state.stats.projSpdPct || 0));
+  const buldakStar = state.stats.gimmicks.has('buldak') ? (state.stats.gimmickStars.get('buldak') || 1) : 0;
+  const buldakMult = buldakStar === 1 ? 1.25 : (buldakStar === 2 ? 1.40 : (buldakStar >= 3 ? 1.60 : 1.0));
+  const effElem = buldakStar > 0 ? '화염' : def.elem;
+
+  const fireVolley = (extraCount = 0) => {
+    const cnt = Math.max(1, rw.projCount + extraCount);
+    const spread = cnt > 1 ? 0.16 : 0;
+    for (let i = 0; i < cnt; i++) {
+      const offset = (i - (cnt - 1) / 2) * spread;
+      const a = baseAng + offset;
+      pushProjectile({
+        x: p.x + Math.cos(a) * 12,
+        y: p.y + Math.sin(a) * 12,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        dmg: Math.round(rw.dmg * buldakMult),
+        crit: rw.crit,
+        forceCrit,
+        wid: rw.id,
+        rw,
+        elem: effElem,
+        sprite: def.sprite || 'arrow',
+        pierce: rw.pierce,
+        explode: def.explode ? Math.round(def.explode * (1 + (state.stats.aoePct || 0))) : 0,
+        auraTier,
+        hitSet: new Set(),
+        life: clamp((rw.rng + 55) / Math.max(80, spd), 0.35, 2.2)
+      });
+    }
+  };
+
+  fireVolley(0);
+
+  // 투척 4시너지(30% 2연속) & 폭탄 주머니
+  if (def.cls === '투척') {
+    waveState.throwCount++;
+    if (state.stats.synLevels['투척'] >= 2 && Math.random() < 0.30) fireVolley(0);
+    if (state.stats.gimmicks.has('bomb_pouch')) {
+      const bs = state.stats.gimmickStars.get('bomb_pouch') || 1;
+      const need = bs >= 3 ? 1 : (bs === 2 ? 2 : 3);
+      if (waveState.throwCount % need === 0) {
+        pushProjectile({
+          x: p.x, y: p.y,
+          vx: Math.cos(baseAng) * 210, vy: Math.sin(baseAng) * 210,
+          dmg: Math.round(rw.dmg * 1.35), crit: rw.crit, forceCrit: false,
+          wid: 'r_bomb_pouch', rw, elem: '화염', sprite: 'fire',
+          pierce: 0, explode: 48, auraTier: 1, hitSet: new Set(), life: 1.2
+        });
+      }
+    }
+  }
+  // 궁수 4시너지: 추가 화살
+  if (def.cls === '궁수' && state.stats.synLevels['궁수'] >= 2 && Math.random() < 0.35) {
+    fireVolley(0);
+  }
+
+  hooks.sfx.shoot();
+  return true;
+}
+
+// ============================================================================
+// 6. 보스 고유 패턴 (4대 보스 차별화)
+// ============================================================================
+function triggerBossPattern(b) {
+  if (!waveState) return;
+  const p = state.player;
+  const angToP = Math.atan2(p.y - b.y, p.x - b.x);
+  const p2Mult = b.phase2 ? 1.35 : 1.0;
+
+  if (b.typeId === 'boss_slime') {
+    // 킹 슬라임: 점프 충격파 + 미니 슬라임 분열 + 원형 탄막
+    if (b.patternIdx % 2 === 0) {
+      waveState.hazards.push({ x: p.x, y: p.y, r: 46, t: 0.85, maxT: 0.85, dmg: Math.round(b.dmg * 1.2), color: '#4ade80' });
+      if (waveState.enemies.length < 28) spawnEnemy('slime', { x: b.x + 22, y: b.y });
+    } else {
+      const cnt = b.phase2 ? 12 : 8;
+      for (let i = 0; i < cnt; i++) {
+        const a = (i * Math.PI * 2) / cnt;
+        pushEnemyBullet({ x: b.x, y: b.y, vx: Math.cos(a) * 125 * p2Mult, vy: Math.sin(a) * 125 * p2Mult, dmg: b.dmg, r: 5, life: 3.0 });
+      }
+    }
+  } else if (b.typeId === 'boss_anubis') {
+    // 아누비스: 모래폭풍 부채꼴 + 추적 모래 장판
+    const cnt = b.phase2 ? 7 : 5;
+    for (let i = 0; i < cnt; i++) {
+      const a = angToP + (i - (cnt - 1) / 2) * 0.22;
+      pushEnemyBullet({ x: b.x, y: b.y, vx: Math.cos(a) * 165 * p2Mult, vy: Math.sin(a) * 165 * p2Mult, dmg: b.dmg, r: 5, life: 2.8 });
+    }
+    waveState.hazards.push({ x: p.x, y: p.y, r: 42, t: 0.80, maxT: 0.80, dmg: Math.round(b.dmg * 1.25), color: '#f59e0b' });
+  } else if (b.typeId === 'boss_ifrit') {
+    // 이프리트: 용암 고리 2중 탄막 + 3연속 화염 장판
+    const cnt = b.phase2 ? 14 : 10;
+    for (let i = 0; i < cnt; i++) {
+      const a = angToP + (i * Math.PI * 2) / cnt;
+      pushEnemyBullet({ x: b.x, y: b.y, vx: Math.cos(a) * 155 * p2Mult, vy: Math.sin(a) * 155 * p2Mult, dmg: b.dmg, r: 5.5, life: 2.8 });
+    }
+    for (let k = -1; k <= 1; k++) {
+      waveState.hazards.push({
+        x: clamp(p.x + k * 54, ARENA_L + 30, ARENA_R - 30),
+        y: clamp(p.y + (Math.random() - 0.5) * 40, ARENA_T + 30, ARENA_B - 30),
+        r: 36, t: 0.85, maxT: 0.85, dmg: Math.round(b.dmg * 1.2), color: '#ef4444'
+      });
+    }
+  } else {
+    // 심연의 대마법사: 나선 탄막 + 심연 장판
+    const cnt = b.phase2 ? 16 : 12;
+    const base = b.patternIdx * 0.45;
+    for (let i = 0; i < cnt; i++) {
+      const a = base + (i * Math.PI * 2) / cnt;
+      pushEnemyBullet({ x: b.x, y: b.y, vx: Math.cos(a) * 150 * p2Mult, vy: Math.sin(a) * 150 * p2Mult, dmg: b.dmg, r: 5.5, life: 3.2 });
+    }
+    waveState.hazards.push({ x: p.x, y: p.y, r: 48, t: 0.78, maxT: 0.78, dmg: Math.round(b.dmg * 1.3), color: '#a855f7' });
+  }
+
+  b.patternIdx++;
+  hooks.sfx.boss();
+}
+
+// ============================================================================
+// 7. 프레임 업데이트 (updateBattle)
+// ============================================================================
+function damagePlayer(rawDmg) {
+  const p = state.player;
+  if (p.invuln > 0 || rawDmg <= 0) return;
+  const armor = state.stats.armor || 0;
+  const taken = Math.max(1, Math.round(rawDmg - armor * 0.8));
+  p.hp = Math.max(0, p.hp - taken);
+  p.invuln = 0.55;
+  waveState.damageTaken += taken;
+  waveState.shake = Math.max(waveState.shake, 4.5);
+  hooks.sfx.hurt();
+  addFloatText(p.x, p.y - 14, `-${taken}`, '#fb7185', 12);
+  if (navigator.vibrate) navigator.vibrate(35);
+
+  // 전사 4시너지: 피격 시 주변 충격파 반격
+  if (state.stats.synLevels['전사'] >= 2) {
+    waveState.slashes.push({ x: p.x, y: p.y, r: 78, ang: 0, isRing: true, ringColor: '#38bdf8', life: 0.28, maxLife: 0.28 });
+    waveState.enemies.forEach(e => {
+      if (e.hp > 0 && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= 82 * 82) {
+        damageEnemy(e, Math.round(p.maxHp * 0.35), 0.15, 'iron_sword');
+      }
+    });
+  }
+
+  if (p.hp <= 0) {
+    hooks.endGame(false);
+  }
+}
+
+function updateBattle(dt) {
+  if (!waveState) return;
+  if (waveState.hitStop > 0) {
+    waveState.hitStop = Math.max(0, waveState.hitStop - dt);
+    return;
+  }
+
+  const p = state.player;
+  const st = state.stats;
+  const cfg = waveState.cfg;
+
+  waveState.shake = Math.max(0, waveState.shake - dt * 16);
+  waveState.redPulse = Math.max(0, waveState.redPulse - dt * 1.8);
+  if (waveState.bannerT > 0) {
+    waveState.bannerT -= dt;
+    if (waveState.bannerT <= 0 && $('waveEventBanner')) $('waveEventBanner').classList.add('hidden');
+  }
+  if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+  if (p.hasteT > 0) p.hasteT = Math.max(0, p.hasteT - dt);
+  if (waveState.assassinHasteT > 0) waveState.assassinHasteT = Math.max(0, waveState.assassinHasteT - dt);
+
+  // 웨이브 타이머 & 피버 타임
+  if (waveState.feverMode) {
+    waveState.feverT -= dt;
+    waveState.feverSpawnT -= dt;
+    if (waveState.feverSpawnT <= 0 && waveState.enemies.length < 24) {
+      waveState.feverSpawnT = 0.45;
+      spawnEnemy('slime', { isFeverMob: true });
+    }
+    if (waveState.feverT <= 0) {
+      finishWaveSuccess();
+      return;
+    }
+  } else {
+    waveState.elapsed += dt;
+    const ratio = waveState.elapsed / Math.max(1, waveState.duration);
+
+    if (cfg.bossId && !waveState.bossSpawned && waveState.elapsed >= 1.2) {
+      waveState.bossSpawned = true;
+      const boss = spawnEnemy(cfg.bossId, { x: INT_W / 2, y: ARENA_T + 44 });
+      if (boss) {
+        showWaveBanner(`👑 BOSS 출현: ${boss.et.name}!`, 2.2);
+        hooks.sfx.boss();
+      }
+    }
+
+    if (cfg.shrine && !waveState.shrineSpawned && ratio >= 0.35) {
+      waveState.shrineSpawned = true;
+      spawnAncientShrine();
+    }
+
+    if (cfg.rushAt && !waveState.rushTriggered && ratio >= cfg.rushAt) {
+      waveState.rushTriggered = true;
+      showWaveBanner('⚠️ 몬스터 러시 발생!', 1.8);
+      hooks.sfx.rush();
+      for (let i = 0; i < 6; i++) {
+        const pick = cfg.pool[Math.floor(Math.random() * cfg.pool.length)];
+        spawnEnemy(pick);
+      }
+    }
+
+    if (!waveState.goldGoblinSpawned && ratio >= 0.48 && Math.random() < dt * 0.5) {
+      waveState.goldGoblinSpawned = true;
+      spawnEnemy('gold_goblin');
+      showWaveBanner('💰 황금 고블린 출현! 잡아라!', 1.8);
+      hooks.sfx.coin();
+    }
+
+    // 일반 스폰
+    waveState.spawnT -= dt;
+    if (waveState.spawnT <= 0 && waveState.enemies.length < cfg.maxEnemies) {
+      waveState.spawnT = cfg.spawnInt * (waveState.bossSpawned ? 1.55 : 1.0);
+      const pick = cfg.pool[Math.floor(Math.random() * cfg.pool.length)];
+      const isElite = !cfg.bossId && Math.random() < cfg.eliteChance;
+      spawnEnemy(pick, { isElite });
+    }
+
+    // 시간 종료 체크 (보스 웨이브는 보스 처치 시 피버/종료, 시간 초과 시 보스 남았어도 생존 클리어)
+    if (waveState.elapsed >= waveState.duration && (!cfg.bossId || waveState.bossDefeated)) {
+      finishWaveSuccess();
+      return;
+    }
+  }
+
+  // 플레이어 이동
+  let mx = 0, my = 0;
+  if (keys.KeyW || keys.ArrowUp) my -= 1;
+  if (keys.KeyS || keys.ArrowDown) my += 1;
+  if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+  if (keys.KeyD || keys.ArrowRight) mx += 1;
+  if (joy.active) {
+    const jdx = joy.cx - joy.sx;
+    const jdy = joy.cy - joy.sy;
+    const jd = Math.hypot(jdx, jdy);
+    if (jd > 6) { mx = jdx / jd; my = jdy / jd; }
+  }
+  const mLen = Math.hypot(mx, my);
+  if (mLen > 0.01) {
+    const spdMult = p.hasteT > 0 ? 1.20 : 1.0;
+    const sp = p.spd * spdMult;
+    p.vx = (mx / mLen) * sp;
+    p.vy = (my / mLen) * sp;
+    p.x = clamp(p.x + p.vx * dt, ARENA_L + 12, ARENA_R - 12);
+    p.y = clamp(p.y + p.vy * dt, ARENA_T + 14, ARENA_B - 12);
+    if (Math.abs(mx) > 0.05) p.facing = mx >= 0 ? 1 : -1;
     p.moving = true;
     p.walkT += dt * 10;
     // 이동 시 발밑 흙먼지 파티클
@@ -150,7 +1100,70 @@ function pushProjectile(p) {
   } else {
     p.vx = 0; p.vy = 0; p.moving = false;
   }
-// ... existing code ...
+
+  // 성소 1.2초 채널링 판정 (채널링 중 공속 +30%)
+  let inShrineChannel = false;
+  if (waveState.shrine && !waveState.shrine.done) {
+    const sh = waveState.shrine;
+    const d2 = (p.x - sh.x) ** 2 + (p.y - sh.y) ** 2;
+    if (d2 <= sh.r * sh.r) {
+      inShrineChannel = true;
+      sh.prog += dt;
+      if (sh.prog >= sh.need) {
+        sh.done = true;
+        if (sh.kind === 'gold') {
+          const gain = 10 + state.wave * 2;
+          state.gold += gain;
+          waveState.waveLootGold += gain;
+          addFloatText(sh.x, sh.y - 16, `⛩️ +${gain}G!`, '#fde047', 13);
+        } else {
+          const heal = Math.round(p.maxHp * 0.35);
+          p.hp = Math.min(p.maxHp, p.hp + heal);
+          waveState.healTotal += heal;
+          p.hasteT = Math.max(p.hasteT, 6.0);
+          addFloatText(sh.x, sh.y - 16, `⛩️ +${heal}HP & 가속!`, '#4ade80', 13);
+        }
+        waveState.slashes.push({ x: sh.x, y: sh.y, r: 58, ang: 0, isRing: true, ringColor: sh.kind === 'gold' ? '#facc15' : '#38bdf8', life: 0.35, maxLife: 0.35 });
+        hooks.sfx.evolve();
+      }
+    } else {
+      sh.prog = Math.max(0, sh.prog - dt * 0.45);
+    }
+  }
+
+  // 무기 발사 쿨타임 가속 배율 (사형선고 / 음식 / 암살자 / 성소)
+  let cdSpeedMult = 1.0;
+  if (p.hasteT > 0) cdSpeedMult += 0.20;
+  if (waveState.assassinHasteT > 0) cdSpeedMult += 0.25;
+  if (inShrineChannel) cdSpeedMult += 0.30;
+  if (st.gimmicks.has('death_sentence') || st.gimmicks.has('reaper_touch')) {
+    const ds = Math.max(st.gimmickStars.get('death_sentence') || 0, st.gimmickStars.get('reaper_touch') || 0);
+    const maxBoost = ds >= 3 ? 1.05 : (ds === 2 ? 0.80 : 0.55);
+    const miss = clamp(1 - p.hp / Math.max(1, p.maxHp), 0, 1);
+    cdSpeedMult += miss * maxBoost;
+  }
+
+  waveState.weapons.forEach(rw => {
+    rw.t -= dt * cdSpeedMult;
+    if (rw.t <= 0) {
+      if (fireWeapon(rw)) rw.t = rw.baseCd;
+      else rw.t = 0.08;
+    }
+  });
+
+  // 공학자 4시너지: 자동 포탑 레이저
+  if (st.synLevels['공학자'] >= 2) {
+    waveState.turretT -= dt;
+    if (waveState.turretT <= 0) {
+      const t = findNearestEnemy(p.x, p.y, 260);
+      if (t) {
+        waveState.turretT = 1.5;
+        waveState.arcs.push({ x1: p.x, y1: p.y - 8, x2: t.x, y2: t.y, color: '#38bdf8', life: 0.18, maxLife: 0.18 });
+        damageEnemy(t, 28 + state.wave * 6, st.crit, 'r_mana_battery', { elem: '번개' });
+      }
+    }
+  }
+
   // 동료(용병) AI & 공격
   waveState.allies.forEach(al => {
     al.orbitAng += dt * 0.9;
@@ -162,20 +1175,106 @@ function pushProjectile(p) {
     if (al.lungeT > 0) al.lungeT = Math.max(0, al.lungeT - dt);
 
     if (al.def.allyType === 'necro') {
-// ... existing code ...
+      al.necroT -= dt;
+      if (al.necroT <= 0 && waveState.miniSkels.length < 10) {
+        al.necroT = 3.2;
+        waveState.miniSkels.push({ x: al.x, y: al.y, dmg: Math.round(al.dmg * 0.55), life: 12, atkT: 0.2 });
+      }
+    }
+
+    if (al.t <= 0) {
+      const target = findNearestEnemy(al.x, al.y, al.rng);
       if (target) {
         al.t = al.cd;
         al.facing = target.x >= al.x ? 1 : -1;
         const atkAng = Math.atan2(target.y - al.y, target.x - al.x);
         al.lungeT = 0.16;
         al.lungeAng = atkAng;
-        if (al.def.allyType === 'healer' && al.def.allyHeal) {
-// ... existing code ...
+        if (al.def.allyType === 'healer' && al.def.allyHeal && p.hp < p.maxHp) {
+          const heal = al.def.allyHeal;
+          p.hp = Math.min(p.maxHp, p.hp + heal);
+          waveState.healTotal += heal;
+          addFloatText(p.x, p.y - 16, `+${heal}`, '#4ade80', 10);
+        }
+        if (al.def.allyType === 'melee') {
+          waveState.slashes.push({ x: target.x, y: target.y, r: 30, ang: atkAng, sprite: 'slash', life: 0.15, maxLife: 0.15 });
+          damageEnemy(target, al.dmg, st.allyCrit || 0.12, al.id, { vamp: al.vamp });
+          if (st.synLevels['용병'] >= 2) {
+            waveState.enemies.forEach(o => {
+              if (o !== target && o.hp > 0 && (o.x - target.x) ** 2 + (o.y - target.y) ** 2 <= 44 * 44) {
+                damageEnemy(o, al.dmg * 0.55, st.allyCrit || 0.12, al.id, { vamp: al.vamp });
+              }
+            });
+          }
+        } else {
+          pushProjectile({
+            x: al.x, y: al.y,
+            vx: Math.cos(atkAng) * 280, vy: Math.sin(atkAng) * 280,
+            dmg: al.dmg, crit: st.allyCrit || 0.12, forceCrit: false,
+            wid: al.id, rw: { vamp: al.vamp }, elem: 'none',
+            sprite: al.def.allySprite || 'arcane',
+            pierce: 0, explode: 0, auraTier: 0, hitSet: new Set(), life: 1.2
+          });
+        }
+      } else {
+        al.t = 0.15;
+      }
+    }
+  });
+
+  // 미니 해골 AI (12초 수명)
+  for (let i = waveState.miniSkels.length - 1; i >= 0; i--) {
+    const sk = waveState.miniSkels[i];
+    sk.life -= dt;
+    if (sk.life <= 0) { waveState.miniSkels.splice(i, 1); continue; }
+    sk.atkT -= dt;
+    const t = findNearestEnemy(sk.x, sk.y, 260);
+    if (t) {
+      const dx = t.x - sk.x, dy = t.y - sk.y;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      if (d > 16) { sk.x += (dx / d) * 84 * dt; sk.y += (dy / d) * 84 * dt; }
+      else if (sk.atkT <= 0) {
+        sk.atkT = 0.65;
+        damageEnemy(t, sk.dmg, 0.10, 's_necromancer');
+      }
+    }
+  }
+
+  // 독립 위성 (나침반 / 블랙홀)
+  waveState.orbs.forEach(orb => {
+    orb.ang += orb.spd * dt;
+    const ox = p.x + Math.cos(orb.ang) * orb.r;
+    const oy = p.y + Math.sin(orb.ang) * orb.r;
+    for (let i = 0; i < waveState.enemies.length; i++) {
+      const e = waveState.enemies[i];
+      if (e.hp <= 0) continue;
+      const dx = ox - e.x, dy = oy - e.y;
+      const d2 = dx * dx + dy * dy;
+      if (orb.pull && !e.isBoss && d2 < 95 * 95 && d2 > 4) {
+        const d = Math.sqrt(d2);
+        e.x = clamp(e.x + (dx / d) * 48 * dt, ARENA_L + 8, ARENA_R - 8);
+        e.y = clamp(e.y + (dy / d) * 48 * dt, ARENA_T + 8, ARENA_B - 8);
+      }
+      if (d2 <= (e.r + 11) ** 2) {
+        const prev = orb.hitCd.get(e) || 0;
+        if (waveState.elapsed - prev >= 0.35) {
+          orb.hitCd.set(e, waveState.elapsed);
+          damageEnemy(e, orb.dmg, st.crit, orb.wid, { elem: orb.pull ? '공허' : 'none' });
+        }
+      }
+    }
+  });
+
+  // 아군 투사체 이동 & 충돌
+  for (let i = waveState.projectiles.length - 1; i >= 0; i--) {
+    const pr = waveState.projectiles[i];
+    pr.trail.push({ x: pr.x, y: pr.y });
+    if (pr.trail.length > 5) pr.trail.shift();
+
     pr.x += pr.vx * dt;
     pr.y += pr.vy * dt;
     pr.life -= dt;
     if (pr.selfSpin) pr.spinAng += dt * 19;
-    // 화염/빙결/불사조/공허 투사체 비행 중 잔여 파티클
     if ((pr.sprite === 'fire' || pr.sprite === 'ice') && Math.random() < dt * 16) {
       addSparkParticles(pr.x, pr.y, pr.sprite === 'fire' ? '#fb923c' : '#7dd3fc', 1, 32);
     } else if (pr.sprite === 'phoenix' && Math.random() < dt * 24) {
@@ -183,8 +1282,19 @@ function pushProjectile(p) {
     } else if (pr.sprite === 'void' && Math.random() < dt * 22) {
       addSparkParticles(pr.x, pr.y, '#c084fc', 1, 42);
     }
+
     if (pr.life <= 0 || pr.x < ARENA_L - 20 || pr.x > ARENA_R + 20 || pr.y < ARENA_T - 20 || pr.y > ARENA_B + 20) {
-// ... existing code ...
+      waveState.projectiles.splice(i, 1);
+      continue;
+    }
+
+    let consumed = false;
+    for (let j = 0; j < waveState.enemies.length; j++) {
+      const e = waveState.enemies[j];
+      if (e.hp <= 0 || pr.hitSet.has(e)) continue;
+      const rad = e.r + 7;
+      if ((e.x - pr.x) ** 2 + (e.y - pr.y) ** 2 <= rad * rad) {
+        pr.hitSet.add(e);
         damageEnemy(e, pr.dmg, pr.crit, pr.wid, {
           elem: pr.elem, forceCrit: pr.forceCrit, vamp: pr.rw?.vamp, philoAmp: pr.rw?.philoAmp
         });
@@ -192,6 +1302,7 @@ function pushProjectile(p) {
           : (pr.sprite === 'great_arrow' ? '#86efac'
           : (pr.elem === '화염' ? '#fb923c' : (pr.elem === '빙결' ? '#38bdf8' : '#fef08a')));
         addSparkParticles(pr.x, pr.y, hitSparkCol, pr.sprite === 'pebble' ? 4 : 3, 75);
+
         // 불사조의 활(신화) 깃털 폭발 · 공허의 낫(신화) 공간 균열 수축파
         if (pr.wid === 'w_phoenix_bow') {
           waveState.slashes.push({
@@ -206,8 +1317,289 @@ function pushProjectile(p) {
           });
           addSparkParticles(pr.x, pr.y, '#a855f7', 6, 95);
         }
+
         if (pr.explode) {
-// ... existing code ...
+          waveState.slashes.push({
+            x: pr.x, y: pr.y, r: pr.explode, ang: 0, isRing: true,
+            ringColor: pr.elem === '화염' ? '#f97316' : (pr.elem === '빙결' ? '#38bdf8' : '#c084fc'),
+            life: 0.22, maxLife: 0.22
+          });
+          const er2 = pr.explode * pr.explode;
+          waveState.enemies.forEach(o => {
+            if (o !== e && o.hp > 0 && (o.x - pr.x) ** 2 + (o.y - pr.y) ** 2 <= er2) {
+              damageEnemy(o, pr.dmg * 0.55, pr.crit * 0.5, pr.wid, { elem: pr.elem, isDot: true });
+            }
+          });
+        }
+        if (pr.pierce > 0) pr.pierce--;
+        else { consumed = true; break; }
+      }
+    }
+    if (consumed) waveState.projectiles.splice(i, 1);
+  }
+
+  // 적 이동 · 상태이상 · 보스 패턴
+  for (let i = waveState.enemies.length - 1; i >= 0; i--) {
+    const e = waveState.enemies[i];
+    if (e.hp <= 0) { waveState.enemies.splice(i, 1); continue; }
+    e.animT += dt * 5;
+    if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+
+    // 상태이상 틱
+    if (e.burnT > 0) { e.burnT -= dt; damageEnemy(e, e.burnDps * dt, 0, 'r_fire_essence', { isDot: true }); }
+    if (e.poisonT > 0) { e.poisonT -= dt; damageEnemy(e, e.poisonDps * dt, 0, 'r_venom_vial', { isDot: true }); }
+    if (e.bleedT > 0) { e.bleedT -= dt; damageEnemy(e, e.bleedDps * dt, 0, 'w_hand_axe', { isDot: true }); }
+    if (e.chillT > 0) e.chillT -= dt;
+    if (e.hp <= 0) { waveState.enemies.splice(i, 1); continue; }
+
+    const slowM = e.chillT > 0 ? 0.65 : 1.0;
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const dist = Math.max(1, Math.hypot(dx, dy));
+
+    if (e.typeId === 'gold_goblin') {
+      // 황금 고블린: 벽 반발 + 중앙 회전 도주 AI + 코인 흘리기
+      let vx = -(dx / dist);
+      let vy = -(dy / dist);
+      // 접선 회전 벡터 섞기
+      vx += (-dy / dist) * 0.45;
+      vy += (dx / dist) * 0.45;
+      // 벽 근처 반발력
+      if (e.x < ARENA_L + 65) vx += 1.4;
+      if (e.x > ARENA_R - 65) vx -= 1.4;
+      if (e.y < ARENA_T + 65) vy += 1.4;
+      if (e.y > ARENA_B - 65) vy -= 1.4;
+      const vl = Math.max(0.01, Math.hypot(vx, vy));
+      e.x = clamp(e.x + (vx / vl) * e.spd * slowM * dt, ARENA_L + 12, ARENA_R - 12);
+      e.y = clamp(e.y + (vy / vl) * e.spd * slowM * dt, ARENA_T + 14, ARENA_B - 12);
+      e.facing = vx >= 0 ? 1 : -1;
+      e.coinDropT -= dt;
+      if (e.coinDropT <= 0) {
+        e.coinDropT = 1.6;
+        waveState.drops.push({ kind: 'coin', x: e.x, y: e.y, val: 2, life: 12 });
+      }
+    } else {
+      const stopDist = e.et.ranged && !e.isBoss ? 145 : 0;
+      if (dist > stopDist) {
+        e.x = clamp(e.x + (dx / dist) * e.spd * slowM * dt, ARENA_L + 10, ARENA_R - 10);
+        e.y = clamp(e.y + (dy / dist) * e.spd * slowM * dt, ARENA_T + 12, ARENA_B - 10);
+      }
+      if (Math.abs(dx) > 2) e.facing = dx >= 0 ? 1 : -1;
+    }
+
+    // 보스 2페이즈 각성 & 패턴
+    if (e.isBoss) {
+      if (!e.phase2 && e.hp / e.maxHp <= 0.5) {
+        e.phase2 = true;
+        e.spd *= 1.15;
+        waveState.redPulse = 1.0;
+        showWaveBanner(`🔥 ${e.et.name} 2페이즈 각성!`, 1.8);
+        hooks.sfx.boss();
+      }
+      e.patternT -= dt;
+      if (e.patternT <= 0) {
+        e.patternT = e.phase2 ? 2.4 : 3.2;
+        triggerBossPattern(e);
+      }
+    } else if (e.et.ranged && !e.isFeverMob) {
+      e.shootT -= dt;
+      if (e.shootT <= 0 && dist < 290) {
+        e.shootT = e.et.shootCd || 2.2;
+        const a = Math.atan2(dy, dx);
+        pushEnemyBullet({ x: e.x, y: e.y, vx: Math.cos(a) * 145, vy: Math.sin(a) * 145, dmg: e.dmg, r: 4.5, life: 2.6 });
+      }
+    }
+
+    // 플레이어 접촉 피격
+    if (!e.isFeverMob && dist <= e.r + 11) {
+      damagePlayer(e.dmg);
+    }
+  }
+
+  // 적 탄막 이동 & 충돌
+  for (let i = waveState.eBullets.length - 1; i >= 0; i--) {
+    const b = waveState.eBullets[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.life -= dt;
+    if (b.life <= 0 || b.x < ARENA_L - 10 || b.x > ARENA_R + 10 || b.y < ARENA_T - 10 || b.y > ARENA_B + 10) {
+      waveState.eBullets.splice(i, 1);
+      continue;
+    }
+    if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 <= (b.r + 9) ** 2) {
+      damagePlayer(b.dmg);
+      waveState.eBullets.splice(i, 1);
+    }
+  }
+
+  // 보스 장판 (Hazards)
+  for (let i = waveState.hazards.length - 1; i >= 0; i--) {
+    const hz = waveState.hazards[i];
+    hz.t -= dt;
+    if (hz.t <= 0) {
+      waveState.slashes.push({ x: hz.x, y: hz.y, r: hz.r, ang: 0, isRing: true, ringColor: hz.color || '#ef4444', life: 0.24, maxLife: 0.24 });
+      if ((p.x - hz.x) ** 2 + (p.y - hz.y) ** 2 <= hz.r * hz.r) {
+        damagePlayer(hz.dmg);
+      }
+      waveState.hazards.splice(i, 1);
+    }
+  }
+
+  // 드랍 아이템 흡수
+  const magStar = st.gimmicks.has('magnet') ? (st.gimmickStars.get('magnet') || 1) : 0;
+  const pullR = 52 + (magStar === 1 ? 45 : (magStar === 2 ? 75 : (magStar >= 3 ? 115 : 0)));
+  const pullR2 = pullR * pullR;
+  for (let i = waveState.drops.length - 1; i >= 0; i--) {
+    const dr = waveState.drops[i];
+    dr.life -= dt;
+    if (dr.life <= 0) { waveState.drops.splice(i, 1); continue; }
+    const dx = p.x - dr.x, dy = p.y - dr.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < pullR2) {
+      const d = Math.max(1, Math.sqrt(d2));
+      dr.x += (dx / d) * 230 * dt;
+      dr.y += (dy / d) * 230 * dt;
+    }
+    if (d2 <= 18 * 18) {
+      if (dr.kind === 'coin') {
+        state.gold += dr.val;
+        waveState.waveLootGold += dr.val;
+        hooks.sfx.coin();
+      } else if (dr.kind === 'meat') {
+        p.hp = Math.min(p.maxHp, p.hp + dr.val);
+        waveState.healTotal += dr.val;
+        addFloatText(p.x, p.y - 16, `+${dr.val}HP`, '#4ade80', 11);
+        hooks.sfx.buy();
+      }
+      waveState.drops.splice(i, 1);
+    }
+  }
+
+  // 이펙트 수명 감소
+  for (let i = waveState.slashes.length - 1; i >= 0; i--) {
+    waveState.slashes[i].life -= dt;
+    if (waveState.slashes[i].life <= 0) waveState.slashes.splice(i, 1);
+  }
+  for (let i = waveState.arcs.length - 1; i >= 0; i--) {
+    waveState.arcs[i].life -= dt;
+    if (waveState.arcs[i].life <= 0) waveState.arcs.splice(i, 1);
+  }
+  for (let i = waveState.particles.length - 1; i >= 0; i--) {
+    const pt = waveState.particles[i];
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) waveState.particles.splice(i, 1);
+  }
+  for (let i = waveState.floats.length - 1; i >= 0; i--) {
+    const fl = waveState.floats[i];
+    fl.y -= 26 * dt;
+    fl.life -= dt;
+    if (fl.life <= 0) waveState.floats.splice(i, 1);
+  }
+  waveState.ambient.forEach(a => {
+    a.x += a.vx * dt; a.y += a.vy * dt;
+    if (a.x < ARENA_L) a.x = ARENA_R;
+    if (a.x > ARENA_R) a.x = ARENA_L;
+    if (a.y < ARENA_T) a.y = ARENA_B;
+    if (a.y > ARENA_B) a.y = ARENA_T;
+  });
+
+  updateBattleHud();
+}
+
+function updateBattleHud() {
+  if (!waveState) return;
+  const p = state.player;
+  if ($('hudWave')) $('hudWave').textContent = `W${state.wave}`;
+  const remain = waveState.feverMode ? waveState.feverT : Math.max(0, waveState.duration - waveState.elapsed);
+  if ($('hudTimer')) $('hudTimer').textContent = waveState.feverMode ? `🔥${remain.toFixed(1)}s` : `${remain.toFixed(1)}s`;
+  const hpPct = clamp((p.hp / Math.max(1, p.maxHp)) * 100, 0, 100);
+  if ($('hudHpBar')) $('hudHpBar').style.width = `${hpPct}%`;
+  if ($('hudHpText')) $('hudHpText').textContent = `${Math.round(p.hp)}/${p.maxHp}`;
+  if ($('hudGold')) $('hudGold').textContent = state.gold;
+  if ($('hudKills')) $('hudKills').textContent = state.kills;
+  if ($('hudProgressFill')) {
+    const prog = waveState.feverMode ? 100 : clamp((waveState.elapsed / Math.max(1, waveState.duration)) * 100, 0, 100);
+    $('hudProgressFill').style.width = `${prog}%`;
+  }
+
+  const boss = waveState.enemies.find(e => e.isBoss && e.hp > 0);
+  const bWrap = $('bossHpBarWrap');
+  if (bWrap) {
+    if (boss) {
+      bWrap.classList.remove('hidden');
+      if ($('bossHpName')) $('bossHpName').textContent = `👑 ${boss.et.name}${boss.phase2 ? ' [각성]' : ''}`;
+      if ($('bossHpText')) $('bossHpText').textContent = `${Math.max(0, Math.round(boss.hp))} / ${boss.maxHp}`;
+      if ($('bossHpFill')) $('bossHpFill').style.width = `${clamp((boss.hp / Math.max(1, boss.maxHp)) * 100, 0, 100)}%`;
+    } else {
+      bWrap.classList.add('hidden');
+    }
+  }
+}
+
+function finishWaveSuccess() {
+  stopBattleLoop();
+  const clearedWave = state.wave;
+  const wasBossWave = clearedWave % 5 === 0;
+
+  // 남은 드랍 자동 회수
+  waveState.drops.forEach(dr => {
+    if (dr.kind === 'coin') { state.gold += dr.val; waveState.waveLootGold += dr.val; }
+  });
+
+  if (clearedWave >= MAX_WAVES) {
+    hooks.endGame(true);
+    return;
+  }
+
+  const clearGold = Math.round((8 + clearedWave * 2) * (state.overdriveMode ? 1.35 : 1.0));
+  state.gold += clearGold;
+  const econ = processWaveEndEconomyAndProducers();
+
+  const waveHeal = (state.stats.waveHeal || 0) + 12;
+  state.player.hp = Math.min(state.player.maxHp, state.player.hp + waveHeal);
+
+  let topKillName = '-', topKillVal = 0;
+  waveState.killByWeapon.forEach((cnt, wid) => {
+    if (cnt > topKillVal) { topKillVal = cnt; topKillName = ITEMS_BY_ID[wid]?.name || wid; }
+  });
+
+  state.wave += 1;
+  state.maxPop += 1;
+  state.popUpgradedThisRound = false;
+  state.rerollCost = Math.max(1, 3 - (state.stats.rerollDisc || 0));
+
+  const arc = state.saveData.archive;
+  arc.bestWave = Math.max(arc.bestWave, clearedWave);
+  arc.totalKills = (arc.totalKills || 0) + waveState.waveKills;
+
+  state.lastWaveReport = {
+    clearedWave,
+    clearGold,
+    lootGold: waveState.waveLootGold + (econ.fixedWaveGold || 0) + (econ.gamblerGold || 0),
+    kills: waveState.waveKills,
+    damageTaken: waveState.damageTaken,
+    healTotal: waveState.healTotal + waveHeal,
+    topKillName,
+    topKillVal,
+    producedNames: econ.producedNames,
+    piggyInterestTotal: econ.piggyInterestTotal,
+    merchantInterest: econ.merchantInterest,
+    nextIsBoss: state.wave % 5 === 0
+  };
+  state.pendingWaveClearModal = true;
+  state.pendingMilestone = wasBossWave;
+
+  recalcStats(true);
+  rollShop(true);
+  savePrepCheckpoint();
+  hooks.sfx.evolve();
+  hooks.setPhase('PREP');
+}
+
+// ============================================================================
+// 8. 전투 렌더링 (renderBattle)
+// ============================================================================
 function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fitMode = 'max', rotRad = 0, scaleX = 1) {
   if (!spr) return;
   const sw = spr.width || 16;
@@ -229,7 +1621,147 @@ function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fit
   g.drawImage(drawSrc, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
   g.restore();
 }
-// ... existing code ...
+
+function drawOrbitWeapons(g, p) {
+  const eq = getEquippedWeapons();
+  if (!eq.length) return;
+  const t = performance.now() * 0.0022;
+  const cnt = Math.min(eq.length, 8);
+  for (let i = 0; i < cnt; i++) {
+    const it = eq[i];
+    const ang = t + (i * Math.PI * 2) / cnt;
+    const ox = p.x + Math.cos(ang) * 24;
+    const oy = p.y + Math.sin(ang) * 18;
+    const spr = SpriteEngine.getItemSprite(it.id);
+    drawAspectSprite(g, spr, ox, oy, 16, 1, 1, 'max', ang + Math.PI / 4);
+  }
+}
+
+function drawZigzagArc(g, x1, y1, x2, y2, color) {
+  const segs = 5;
+  g.save();
+  g.strokeStyle = color;
+  g.shadowColor = color;
+  g.shadowBlur = 8;
+  g.lineWidth = 2.4;
+  g.beginPath();
+  g.moveTo(x1, y1);
+  for (let i = 1; i < segs; i++) {
+    const t = i / segs;
+    const px = x1 + (x2 - x1) * t + (Math.random() - 0.5) * 12;
+    const py = y1 + (y2 - y1) * t + (Math.random() - 0.5) * 12;
+    g.lineTo(px, py);
+  }
+  g.lineTo(x2, y2);
+  g.stroke();
+  g.restore();
+}
+
+function renderBattle() {
+  const c = $('gameCanvas');
+  if (!c || !waveState) return;
+  const g = c.getContext('2d');
+  const p = state.player;
+  const bm = waveState.biome;
+  const ch = CHARACTERS.find(x => x.id === state.selectedCharId) || CHARACTERS[0];
+
+  g.save();
+  if (waveState.shake > 0.2) {
+    g.translate((Math.random() - 0.5) * waveState.shake * 2, (Math.random() - 0.5) * waveState.shake * 2);
+  }
+
+  // 1) 3레이어 바이옴 바닥
+  g.fillStyle = bm.wallLo;
+  g.fillRect(0, 0, INT_W, INT_H);
+  g.fillStyle = bm.wall;
+  g.fillRect(ARENA_L - 8, ARENA_T - 8, ARENA_R - ARENA_L + 16, ARENA_B - ARENA_T + 16);
+
+  const tileSpr = SpriteEngine.getCustomOnly(`tile_${bm.id}`);
+  g.save();
+  g.beginPath();
+  g.rect(ARENA_L, ARENA_T, ARENA_R - ARENA_L, ARENA_B - ARENA_T);
+  g.clip();
+  if (tileSpr) {
+    const ts = 64;
+    for (let y = ARENA_T; y < ARENA_B; y += ts) {
+      for (let x = ARENA_L; x < ARENA_R; x += ts) {
+        g.drawImage(tileSpr, x, y, ts, ts);
+      }
+    }
+  } else {
+    for (let y = ARENA_T; y < ARENA_B; y += 32) {
+      for (let x = ARENA_L; x < ARENA_R; x += 32) {
+        g.fillStyle = ((x / 32 + y / 32) % 2 === 0) ? bm.g1 : bm.g2;
+        g.fillRect(x, y, 32, 32);
+      }
+    }
+  }
+  // 중앙 스포트라이트 + 외곽 비네팅
+  const grad = g.createRadialGradient(INT_W / 2, INT_H / 2, 70, INT_W / 2, INT_H / 2, 420);
+  grad.addColorStop(0, 'rgba(255,255,255,0.04)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.42)');
+  g.fillStyle = grad;
+  g.fillRect(ARENA_L, ARENA_T, ARENA_R - ARENA_L, ARENA_B - ARENA_T);
+  g.restore();
+
+  // 2) 바이옴 환경 구조물 (최대 6개, 투명도 0.82로 시인성 보호)
+  g.save();
+  g.globalAlpha = 0.82;
+  waveState.props.forEach(pr => {
+    const spr = SpriteEngine.getCustomOnly(pr.key);
+    if (spr) drawAspectSprite(g, spr, pr.x, pr.y, 34);
+  });
+  g.restore();
+
+  // 3) 고대 성소 & 1.2초 채널링 게이지
+  if (waveState.shrine && !waveState.shrine.done) {
+    const sh = waveState.shrine;
+    const col = sh.kind === 'gold' ? '#facc15' : '#38bdf8';
+    g.save();
+    g.strokeStyle = col;
+    g.globalAlpha = 0.45;
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(sh.x, sh.y, sh.r, 0, Math.PI * 2); g.stroke();
+    if (sh.prog > 0) {
+      g.globalAlpha = 0.92;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(sh.x, sh.y, sh.r, -Math.PI / 2, -Math.PI / 2 + (sh.prog / sh.need) * Math.PI * 2);
+      g.stroke();
+    }
+    g.restore();
+    drawAspectSprite(g, getSafeCutoutSprite(SpriteEngine.getCharSprite('drop_shrine')), sh.x, sh.y, 26);
+  }
+
+  // 4) 보스 장판 (Hazards)
+  waveState.hazards.forEach(hz => {
+    const ratio = 1 - clamp(hz.t / Math.max(0.01, hz.maxT), 0, 1);
+    g.save();
+    g.fillStyle = hz.color || '#ef4444';
+    g.globalAlpha = 0.16 + ratio * 0.24;
+    g.beginPath(); g.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 0.85;
+    g.strokeStyle = hz.color || '#ef4444';
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(hz.x, hz.y, hz.r * ratio, 0, Math.PI * 2); g.stroke();
+    g.restore();
+  });
+
+  // 5) 드랍 아이템
+  waveState.drops.forEach(dr => {
+    const key = dr.kind === 'meat' ? 'drop_meat' : 'drop_coin';
+    drawAspectSprite(g, SpriteEngine.getCharSprite(key), dr.x, dr.y, 14);
+  });
+
+  // 6) 환경 파티클
+  waveState.ambient.forEach(a => {
+    g.save();
+    g.globalAlpha = a.alpha;
+    g.fillStyle = a.color;
+    g.fillRect(a.x, a.y, a.size, a.size);
+    g.restore();
+  });
+
   // 7) 동료 & 미니 해골 (공격 돌진/반동 + 뒤뚱 바운스 모션)
   const nowSec = performance.now() * 0.006;
   waveState.allies.forEach(al => {
@@ -259,6 +1791,7 @@ function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fit
   const idleBreath = p.moving ? 1 : (1 + Math.sin(nowSec * 0.8) * 0.03);
   drawAspectSprite(g, heroSpr, p.x, p.y + walkBob, 30, p.facing, idleBreath, 'max', walkTilt);
   drawOrbitWeapons(g, p);
+
   // 전설·신화 무기 보유 시 공전 전용 오라 링 & 원소 반짝임
   let bestTierRank = 0;
   let mythicElemCol = '#fde047';
@@ -318,125 +1851,123 @@ function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fit
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText('결재', 0, 1);
+    } else if (sl.vfxKind) {
+      const prog = 1 - alpha;
+      const fade = alpha;
+      if (sl.vfxKind === 'excalibur_arc') {
+        g.rotate(sl.ang || 0);
+        g.shadowColor = '#facc15'; g.shadowBlur = 14;
+        g.strokeStyle = '#fde047'; g.lineWidth = 7 * fade + 2;
+        g.beginPath(); g.arc(0, 0, sl.r * (0.75 + prog * 0.35), -1.15, 1.15); g.stroke();
+        g.strokeStyle = '#ffffff'; g.lineWidth = 3 * fade + 1;
+        g.beginPath(); g.arc(0, 0, sl.r * (0.78 + prog * 0.35), -1.0, 1.0); g.stroke();
+      } else if (sl.vfxKind === 'holy_pillar') {
+        const bw = sl.r * (0.65 - prog * 0.45);
+        g.shadowColor = '#fde047'; g.shadowBlur = 14;
+        g.fillStyle = `rgba(253,224,71,${(0.45 * fade).toFixed(2)})`;
+        g.fillRect(-bw, -160, bw * 2, 166);
+        g.fillStyle = `rgba(255,255,255,${(0.8 * fade).toFixed(2)})`;
+        g.fillRect(-bw * 0.4, -160, bw * 0.8, 166);
+        g.strokeStyle = '#fef08a'; g.lineWidth = 2;
+        g.beginPath(); g.ellipse(0, 4, sl.r * (0.4 + prog * 0.7), sl.r * 0.28 * (0.4 + prog * 0.7), 0, 0, Math.PI * 2); g.stroke();
+      } else if (sl.vfxKind === 'frost_nova') {
+        const rad = sl.r * (0.45 + prog * 0.65);
+        g.rotate(prog * 0.45);
+        g.shadowColor = '#38bdf8'; g.shadowBlur = 10;
+        g.strokeStyle = '#bae6fd'; g.lineWidth = 2.2;
+        g.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3;
+          const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+          if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+        }
+        g.closePath(); g.stroke();
+        g.strokeStyle = '#38bdf8'; g.lineWidth = 1.6;
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3;
+          g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * rad * 1.1, Math.sin(a) * rad * 1.1); g.stroke();
+        }
+      } else if (sl.vfxKind === 'lava_crack') {
+        g.rotate(sl.ang || 0);
+        g.shadowColor = '#ea580c'; g.shadowBlur = 10;
+        g.strokeStyle = '#f97316'; g.lineWidth = 3.5 * fade + 1;
+        for (let k = -1; k <= 1; k++) {
+          const a = k * 0.55;
+          const len = sl.r * (0.55 + prog * 0.45);
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(Math.cos(a + 0.14) * len * 0.5, Math.sin(a + 0.14) * len * 0.5);
+          g.lineTo(Math.cos(a - 0.08) * len, Math.sin(a - 0.08) * len);
+          g.stroke();
+        }
+        g.strokeStyle = '#fef08a'; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(0, 0, sl.r * 0.35 * (0.5 + prog), 0, Math.PI * 2); g.stroke();
+      } else if (sl.vfxKind === 'blood_cross') {
+        const len = sl.r * (0.65 + prog * 0.35);
+        g.rotate((sl.ang || 0) + Math.PI / 4);
+        g.shadowColor = '#e11d48'; g.shadowBlur = 10;
+        g.strokeStyle = '#e11d48'; g.lineWidth = 5 * fade + 1.5;
+        g.beginPath(); g.moveTo(-len, 0); g.lineTo(len, 0); g.moveTo(0, -len); g.lineTo(0, len); g.stroke();
+        g.strokeStyle = '#ffe4e6'; g.lineWidth = 2 * fade + 0.5;
+        g.beginPath(); g.moveTo(-len * 0.8, 0); g.lineTo(len * 0.8, 0); g.moveTo(0, -len * 0.8); g.lineTo(0, len * 0.8); g.stroke();
+      } else if (sl.vfxKind === 'blood_drain') {
+        const dx = (sl.tx ?? sl.x) - sl.x;
+        const dy = (sl.ty ?? sl.y) - sl.y;
+        g.shadowColor = '#f43f5e'; g.shadowBlur = 8;
+        g.fillStyle = '#fb7185';
+        for (let k = 0; k < 3; k++) {
+          const t = Math.min(1, prog * 1.15 - k * 0.12);
+          if (t <= 0) continue;
+          const curve = Math.sin(t * Math.PI) * (k - 1) * 14;
+          g.beginPath();
+          g.arc(dx * t - dy * 0.08 * (k - 1) + curve, dy * t + dx * 0.08 * (k - 1), 3.2 * (1 - t * 0.4), 0, Math.PI * 2);
+          g.fill();
+        }
+      } else if (sl.vfxKind === 'lightning_pillar') {
+        g.shadowColor = '#38bdf8'; g.shadowBlur = 14;
+        g.strokeStyle = '#38bdf8'; g.lineWidth = 5 * fade + 1.5;
+        g.beginPath();
+        g.moveTo(0, -155); g.lineTo(-9, -110); g.lineTo(8, -68); g.lineTo(-7, -30); g.lineTo(0, 4);
+        g.stroke();
+        g.strokeStyle = '#ffffff'; g.lineWidth = 2 * fade + 1;
+        g.stroke();
+        g.beginPath(); g.arc(0, 2, sl.r * (0.35 + prog * 0.7), 0, Math.PI * 2); g.stroke();
+      } else if (sl.vfxKind === 'phoenix_burst') {
+        const rad = sl.r * (0.4 + prog * 0.75);
+        g.shadowColor = '#f97316'; g.shadowBlur = 12;
+        g.strokeStyle = '#f97316'; g.lineWidth = 3 * fade + 1;
+        g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = '#fde047'; g.lineWidth = 2;
+        for (let k = 0; k < 8; k++) {
+          const a = (sl.ang || 0) + (k * Math.PI) / 4;
+          g.beginPath();
+          g.moveTo(Math.cos(a) * rad * 0.55, Math.sin(a) * rad * 0.55);
+          g.lineTo(Math.cos(a) * rad * 1.18, Math.sin(a) * rad * 1.18);
+          g.stroke();
+        }
+      } else if (sl.vfxKind === 'void_implode') {
+        const rad = Math.max(4, sl.r * (1.15 - prog * 0.95));
+        g.shadowColor = '#a855f7'; g.shadowBlur = 14;
+        g.fillStyle = `rgba(30,10,50,${(0.55 * fade).toFixed(2)})`;
+        g.beginPath(); g.arc(0, 0, rad * 0.5, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#c084fc'; g.lineWidth = 3;
+        g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = '#f472b6'; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(0, 0, rad * 0.65, 0, Math.PI * 2); g.stroke();
+      }
     } else {
       const vfxImg = VFX_SPRITES[sl.sprite] || VFX_SPRITES.slash;
       const sz = Math.max(24, sl.r * 1.15);
-      if (sl.vfxKind) {
-        const prog = 1 - Math.max(0, sl.life / Math.max(0.01, sl.maxLife));
-        const fade = Math.max(0, 1 - prog);
-        if (sl.vfxKind === 'excalibur_arc') {
-          g.rotate(sl.ang || 0);
-          g.shadowColor = '#facc15'; g.shadowBlur = 14;
-          g.strokeStyle = '#fde047'; g.lineWidth = 7 * fade + 2;
-          g.beginPath(); g.arc(0, 0, sl.r * (0.75 + prog * 0.35), -1.15, 1.15); g.stroke();
-          g.strokeStyle = '#ffffff'; g.lineWidth = 3 * fade + 1;
-          g.beginPath(); g.arc(0, 0, sl.r * (0.78 + prog * 0.35), -1.0, 1.0); g.stroke();
-        } else if (sl.vfxKind === 'holy_pillar') {
-          const bw = sl.r * (0.65 - prog * 0.45);
-          g.shadowColor = '#fde047'; g.shadowBlur = 14;
-          g.fillStyle = `rgba(253,224,71,${(0.45 * fade).toFixed(2)})`;
-          g.fillRect(-bw, -160, bw * 2, 166);
-          g.fillStyle = `rgba(255,255,255,${(0.8 * fade).toFixed(2)})`;
-          g.fillRect(-bw * 0.4, -160, bw * 0.8, 166);
-          g.strokeStyle = '#fef08a'; g.lineWidth = 2;
-          g.beginPath(); g.ellipse(0, 4, sl.r * (0.4 + prog * 0.7), sl.r * 0.28 * (0.4 + prog * 0.7), 0, 0, Math.PI * 2); g.stroke();
-        } else if (sl.vfxKind === 'frost_nova') {
-          const rad = sl.r * (0.45 + prog * 0.65);
-          g.rotate(prog * 0.45);
-          g.shadowColor = '#38bdf8'; g.shadowBlur = 10;
-          g.strokeStyle = '#bae6fd'; g.lineWidth = 2.2;
-          g.beginPath();
-          for (let k = 0; k < 6; k++) {
-            const a = (k * Math.PI) / 3;
-            const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
-            if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
-          }
-          g.closePath(); g.stroke();
-          g.strokeStyle = '#38bdf8'; g.lineWidth = 1.6;
-          for (let k = 0; k < 6; k++) {
-            const a = (k * Math.PI) / 3;
-            g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * rad * 1.1, Math.sin(a) * rad * 1.1); g.stroke();
-          }
-        } else if (sl.vfxKind === 'lava_crack') {
-          g.rotate(sl.ang || 0);
-          g.shadowColor = '#ea580c'; g.shadowBlur = 10;
-          g.strokeStyle = '#f97316'; g.lineWidth = 3.5 * fade + 1;
-          for (let k = -1; k <= 1; k++) {
-            const a = k * 0.55;
-            const len = sl.r * (0.55 + prog * 0.45);
-            g.beginPath();
-            g.moveTo(0, 0);
-            g.lineTo(Math.cos(a + 0.14) * len * 0.5, Math.sin(a + 0.14) * len * 0.5);
-            g.lineTo(Math.cos(a - 0.08) * len, Math.sin(a - 0.08) * len);
-            g.stroke();
-          }
-          g.strokeStyle = '#fef08a'; g.lineWidth = 1.5;
-          g.beginPath(); g.arc(0, 0, sl.r * 0.35 * (0.5 + prog), 0, Math.PI * 2); g.stroke();
-        } else if (sl.vfxKind === 'blood_cross') {
-          const len = sl.r * (0.65 + prog * 0.35);
-          g.rotate((sl.ang || 0) + Math.PI / 4);
-          g.shadowColor = '#e11d48'; g.shadowBlur = 10;
-          g.strokeStyle = '#e11d48'; g.lineWidth = 5 * fade + 1.5;
-          g.beginPath(); g.moveTo(-len, 0); g.lineTo(len, 0); g.moveTo(0, -len); g.lineTo(0, len); g.stroke();
-          g.strokeStyle = '#ffe4e6'; g.lineWidth = 2 * fade + 0.5;
-          g.beginPath(); g.moveTo(-len * 0.8, 0); g.lineTo(len * 0.8, 0); g.moveTo(0, -len * 0.8); g.lineTo(0, len * 0.8); g.stroke();
-        } else if (sl.vfxKind === 'blood_drain') {
-          const dx = (sl.tx ?? sl.x) - sl.x;
-          const dy = (sl.ty ?? sl.y) - sl.y;
-          g.shadowColor = '#f43f5e'; g.shadowBlur = 8;
-          g.fillStyle = '#fb7185';
-          for (let k = 0; k < 3; k++) {
-            const t = Math.min(1, prog * 1.15 - k * 0.12);
-            if (t <= 0) continue;
-            const curve = Math.sin(t * Math.PI) * (k - 1) * 14;
-            g.beginPath();
-            g.arc(dx * t - dy * 0.08 * (k - 1) + curve, dy * t + dx * 0.08 * (k - 1), 3.2 * (1 - t * 0.4), 0, Math.PI * 2);
-            g.fill();
-          }
-        } else if (sl.vfxKind === 'lightning_pillar') {
-          g.shadowColor = '#38bdf8'; g.shadowBlur = 14;
-          g.strokeStyle = '#38bdf8'; g.lineWidth = 5 * fade + 1.5;
-          g.beginPath();
-          g.moveTo(0, -155); g.lineTo(-9, -110); g.lineTo(8, -68); g.lineTo(-7, -30); g.lineTo(0, 4);
-          g.stroke();
-          g.strokeStyle = '#ffffff'; g.lineWidth = 2 * fade + 1;
-          g.stroke();
-          g.beginPath(); g.arc(0, 2, sl.r * (0.35 + prog * 0.7), 0, Math.PI * 2); g.stroke();
-        } else if (sl.vfxKind === 'phoenix_burst') {
-          const rad = sl.r * (0.4 + prog * 0.75);
-          g.shadowColor = '#f97316'; g.shadowBlur = 12;
-          g.strokeStyle = '#f97316'; g.lineWidth = 3 * fade + 1;
-          g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.stroke();
-          g.strokeStyle = '#fde047'; g.lineWidth = 2;
-          for (let k = 0; k < 8; k++) {
-            const a = (sl.ang || 0) + (k * Math.PI) / 4;
-            g.beginPath();
-            g.moveTo(Math.cos(a) * rad * 0.55, Math.sin(a) * rad * 0.55);
-            g.lineTo(Math.cos(a) * rad * 1.18, Math.sin(a) * rad * 1.18);
-            g.stroke();
-          }
-        } else if (sl.vfxKind === 'void_implode') {
-          const rad = Math.max(4, sl.r * (1.15 - prog * 0.95));
-          g.shadowColor = '#a855f7'; g.shadowBlur = 14;
-          g.fillStyle = `rgba(30,10,50,${(0.55 * fade).toFixed(2)})`;
-          g.beginPath(); g.arc(0, 0, rad * 0.5, 0, Math.PI * 2); g.fill();
-          g.strokeStyle = '#c084fc'; g.lineWidth = 3;
-          g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.stroke();
-          g.strokeStyle = '#f472b6'; g.lineWidth = 1.5;
-          g.beginPath(); g.arc(0, 0, rad * 0.65, 0, Math.PI * 2); g.stroke();
-        }
-      } else {
-        g.rotate(sl.ang || 0);
-        if (sl.auraTier >= 2) { g.shadowColor = '#f43f5e'; g.shadowBlur = 10; }
-        else if (sl.auraTier === 1) { g.shadowColor = '#facc15'; g.shadowBlur = 6; }
-        else if (sl.tintColor) { g.shadowColor = sl.tintColor; g.shadowBlur = 7; }
-        g.drawImage(vfxImg, -sz / 2, -sz / 2, sz, sz);
-      }
+      g.rotate(sl.ang || 0);
+      if (sl.auraTier >= 2) { g.shadowColor = '#f43f5e'; g.shadowBlur = 10; }
+      else if (sl.auraTier === 1) { g.shadowColor = '#facc15'; g.shadowBlur = 6; }
+      else if (sl.tintColor) { g.shadowColor = sl.tintColor; g.shadowBlur = 7; }
+      g.drawImage(vfxImg, -sz / 2, -sz / 2, sz, sz);
     }
     g.restore();
   });
 
-  // 10) 적 몬스터 렌더링 (박쥐 세로 높이 고정 · 뒤뚱뒤뚱 걷기 · 피격 탄성 · 보스 예고 떨림)
+  // 10) 적 몬스터 렌더링
   waveState.enemies.forEach(e => {
     if (e.hp <= 0) return;
     const frames = e.et.frames || ['slime_1'];
@@ -471,7 +2002,21 @@ function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fit
       g.restore();
     }
     drawAspectSprite(g, spr, e.x + jitterX, e.y + hopY, sz, e.facing, baseSquashY * hitSquashY, fitMode, mobTilt, hitSquashX);
-// ... existing code ...
+
+    // 일반/엘리트 체력바
+    if (!e.isBoss && e.hp < e.maxHp) {
+      const bw = e.isElite ? 28 : 20;
+      g.fillStyle = 'rgba(0,0,0,0.65)';
+      g.fillRect(e.x - bw / 2, e.y - sz * 0.56, bw, 3.5);
+      g.fillStyle = e.isElite ? '#c084fc' : '#ef4444';
+      g.fillRect(e.x - bw / 2, e.y - sz * 0.56, bw * clamp(e.hp / e.maxHp, 0, 1), 3.5);
+    }
+  });
+
+  // 11) 아군 투사체 & 잔상 트레일
+  waveState.projectiles.forEach(pr => {
+    if (pr.trail.length > 1) {
+      g.save();
       g.strokeStyle = pr.sprite === 'great_arrow' ? '#86efac'
         : (pr.sprite === 'shuriken' ? '#fb7185'
         : (pr.sprite === 'boomerang' ? '#fde047'
@@ -480,8 +2025,16 @@ function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fit
         : (pr.elem === '빙결' ? '#38bdf8'
         : (pr.elem === '공허' ? '#c084fc'
         : (pr.auraTier >= 2 ? '#f43f5e' : '#fef08a')))))));
+      g.globalAlpha = 0.42;
       g.lineWidth = pr.sprite === 'great_arrow' ? 3.0 : (pr.auraTier >= 1 ? 3.2 : 2.2);
-// ... existing code ...
+      g.beginPath();
+      g.moveTo(pr.trail[0].x, pr.trail[0].y);
+      for (let i = 1; i < pr.trail.length; i++) g.lineTo(pr.trail[i].x, pr.trail[i].y);
+      g.lineTo(pr.x, pr.y);
+      g.stroke();
+      g.restore();
+    }
+
     const vfxImg = VFX_SPRITES[pr.sprite] || VFX_SPRITES.arrow;
     const ang = pr.selfSpin ? (pr.spinAng || 0) : Math.atan2(pr.vy, pr.vx);
     const pSz = pr.sprite === 'void' ? 24 : (pr.sprite === 'great_arrow' || pr.sprite === 'boomerang' || pr.sprite === 'phoenix' ? 20 : 16);
@@ -489,14 +2042,10 @@ function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fit
     g.translate(pr.x, pr.y);
     g.rotate(ang);
     if (pr.sprite === 'phoenix') {
-      // 불사조의 활 전용: V자 화염 날개 궤적
       g.shadowColor = '#f97316'; g.shadowBlur = 10;
       g.strokeStyle = '#fde047'; g.lineWidth = 2.4;
-      g.beginPath();
-      g.moveTo(-14, -10); g.lineTo(4, 0); g.lineTo(-14, 10);
-      g.stroke();
+      g.beginPath(); g.moveTo(-14, -10); g.lineTo(4, 0); g.lineTo(-14, 10); g.stroke();
     } else if (pr.sprite === 'void') {
-      // 공허의 낫 전용: 보라빛 회전 잔상 고리
       g.shadowColor = '#a855f7'; g.shadowBlur = 12;
       g.strokeStyle = '#c084fc'; g.lineWidth = 2.4;
       g.beginPath(); g.arc(0, 0, 12, -1.2, 1.8); g.stroke();
@@ -506,12 +2055,89 @@ function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fit
     g.drawImage(vfxImg, -pSz / 2, -pSz / 2, pSz, pSz);
     g.restore();
   });
-// ... existing code ...
-  // 15) 독립 위성 (고장난 나침반 / 블랙홀)
+
+  // 12) 번개 아크
+  waveState.arcs.forEach(a => {
+    g.save();
+    g.globalAlpha = clamp(a.life / Math.max(0.01, a.maxLife), 0, 1);
+    drawZigzagArc(g, a.x1, a.y1, a.x2, a.y2, a.color);
+    g.restore();
+  });
+
+  // 13) 독립 위성 (고장난 나침반 / 블랙홀)
   waveState.orbs.forEach(orb => {
     const ox = p.x + Math.cos(orb.ang) * orb.r;
     const oy = p.y + Math.sin(orb.ang) * orb.r;
     const spr = orb.wid === 'r_blackhole' ? (VFX_SPRITES.blackhole || VFX_SPRITES.void) : VFX_SPRITES.orbital;
     g.drawImage(spr, ox - 8, oy - 8, 16, 16);
   });
-// ... existing code ...
+
+  // 14) 적 탄막 (최상단 고대비 레이어로 시인성 보장)
+  waveState.eBullets.forEach(b => {
+    g.save();
+    g.fillStyle = '#e11d48';
+    g.beginPath(); g.arc(b.x, b.y, b.r + 1.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff1f2';
+    g.beginPath(); g.arc(b.x, b.y, b.r * 0.55, 0, Math.PI * 2); g.fill();
+    g.restore();
+  });
+
+  // 15) 스파크 파티클 & 플로팅 데미지
+  waveState.particles.forEach(pt => {
+    g.save();
+    g.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+    g.fillStyle = pt.color;
+    g.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+    g.restore();
+  });
+
+  waveState.floats.forEach(fl => {
+    g.save();
+    g.globalAlpha = clamp(fl.life / fl.maxLife, 0, 1);
+    g.font = `bold ${fl.size}px 'Galmuri11', sans-serif`;
+    g.textAlign = 'center';
+    g.fillStyle = '#000000';
+    g.fillText(fl.text, fl.x + 1, fl.y + 1);
+    g.fillStyle = fl.color;
+    g.fillText(fl.text, fl.x, fl.y);
+    g.restore();
+  });
+
+  // 16) 피버 금빛 테두리 / 2페이즈 붉은 펄스 / 가상 조이스틱
+  if (waveState.feverMode) {
+    g.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+    g.lineWidth = 6;
+    g.strokeRect(3, 3, INT_W - 6, INT_H - 6);
+  }
+  if (waveState.redPulse > 0.02) {
+    g.fillStyle = `rgba(225, 29, 72, ${(waveState.redPulse * 0.25).toFixed(2)})`;
+    g.fillRect(0, 0, INT_W, INT_H);
+  }
+  if (joy.active) {
+    g.save();
+    g.strokeStyle = 'rgba(255,255,255,0.45)';
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(joy.sx, joy.sy, 26, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(253,224,71,0.65)';
+    g.beginPath(); g.arc(joy.cx, joy.cy, 11, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+
+  g.restore();
+}
+
+function battleLoop(ts) {
+  if (state.phase !== 'BATTLE' || state.paused || !waveState) {
+    rafId = null;
+    return;
+  }
+  const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+  lastTs = ts;
+  updateBattle(dt);
+  if (state.phase === 'BATTLE' && !state.paused) {
+    renderBattle();
+    rafId = requestAnimationFrame(battleLoop);
+  } else {
+    rafId = null;
+  }
+}
