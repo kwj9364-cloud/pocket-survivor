@@ -48,6 +48,11 @@
     justify-content: center;
   }
 
+  /* 스크롤바 표시 여부와 무관하게 인스펙터 내부 너비 고정 */
+  #inspectorBox {
+    scrollbar-gutter: stable;
+  }
+
   /* 픽셀 보드게임 UI 패널 & 버튼 */
   .px-panel {
     background: #f5ecda;
@@ -373,9 +378,9 @@
     </header>
 
     <!-- 메인 2단 그리드 -->
-    <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2">
+    <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-2">
       <!-- 좌측: 진형판 + 보류 창고 -->
-      <div class="lg:col-span-7 flex flex-col gap-2 min-h-0">
+      <div class="lg:col-span-7 flex flex-col gap-2 min-h-0 lg:h-full lg:overflow-hidden">
         <!-- 진형판 -->
         <div class="px-panel flex-1 min-h-[250px] p-2 flex flex-col gap-1.5">
           <div class="flex items-center justify-between gap-2 text-xs">
@@ -406,10 +411,10 @@
       </div>
 
       <!-- 우측: 인스펙터 + 6칸 스마트 상점 + 시너지/DPS 서랍 -->
-      <div class="lg:col-span-5 flex flex-col gap-2 min-h-0">
-        <!-- 인스펙터 & 액션 바 -->
-        <div class="px-panel flex-1 min-h-[192px] p-2 flex flex-col gap-1.5 min-h-0">
-          <div id="inspectorBox" class="h-[152px] lg:h-auto lg:flex-1 min-h-[140px] overflow-y-auto flex items-start gap-2.5 bg-[#efe2c6] border border-[#b3996b] rounded p-2"></div>
+      <div class="lg:col-span-5 flex flex-col gap-2 min-h-0 lg:h-full lg:overflow-hidden">
+        <!-- 인스펙터 & 액션 바 (고정 프레임 · 여유 높이 확보) -->
+        <div class="px-panel shrink-0 h-[268px] lg:h-auto lg:flex-1 lg:min-h-0 p-2 flex flex-col gap-1.5 overflow-hidden">
+          <div id="inspectorBox" class="flex-1 min-h-0 overflow-y-auto flex items-start gap-2.5 bg-[#efe2c6] border border-[#b3996b] rounded p-2.5"></div>
           <div class="shrink-0 grid grid-cols-4 gap-1.5">
             <button id="quickMoveBtn" type="button" disabled class="px-btn py-1 text-[10.5px]">📥창고로</button>
             <button id="rotateBtn" type="button" disabled class="px-btn py-1 text-[10.5px]">🔄회전(R)</button>
@@ -418,29 +423,29 @@
           </div>
         </div>
 
-        <!-- 6칸 스마트 상점 -->
-        <div class="px-panel shrink-0 p-2 space-y-1.5">
-          <div class="flex items-center justify-between text-xs">
+        <!-- 6칸 스마트 상점 (높이 완전 고정 · 구매/리롤 시 위아래 흔들림 차단) -->
+        <div class="px-panel shrink-0 h-[256px] p-2 flex flex-col gap-1.5 overflow-hidden">
+          <div class="flex items-center justify-between text-xs shrink-0">
             <div class="flex items-center gap-1.5">
               <span id="shopHeaderRule" class="font-bold text-[#241810]">🛒 6칸 스마트 상점</span>
               <span id="pityBadge" class="px-1.5 py-0.5 bg-[#2a1d15] text-[#fde047] text-[9.5px] font-bold rounded">천장 0/4</span>
             </div>
             <button id="rerollBtn" type="button" class="px-btn px-btn-gold px-2.5 py-0.5 text-[11px]">🎲리롤 (3G)</button>
           </div>
-          <div id="shopGrid" class="grid grid-cols-3 gap-1.5"></div>
+          <div id="shopGrid" class="grid grid-cols-3 grid-rows-2 gap-1.5 flex-1 min-h-0"></div>
         </div>
 
-        <!-- 시너지 / DPS 서랍 -->
-        <div class="px-panel shrink-0 h-[126px] p-2 flex flex-col gap-1 overflow-hidden">
+        <!-- 시너지 / DPS 서랍 (컴팩트 80px 고정) -->
+        <div class="px-panel shrink-0 h-[80px] p-1.5 flex flex-col gap-1 overflow-hidden">
           <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2.5 py-0.5 text-[10.5px]">🎯 12대 시너지</button>
-            <button type="button" data-ptab="dps" class="ptab-btn px-btn px-2.5 py-0.5 text-[10.5px]">📊 직전 웨이브 DPS</button>
+            <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2 py-0.5 text-[10px]">🎯 12대 시너지</button>
+            <button type="button" data-ptab="dps" class="ptab-btn px-btn px-2 py-0.5 text-[10px]">📊 직전 웨이브 DPS</button>
           </div>
           <div id="drawerSyn" class="flex-1 min-h-0 overflow-y-auto space-y-1">
             <div id="synergyList" class="flex flex-wrap gap-1"></div>
-            <div id="synergyDetailBox" class="hidden bg-[#efe2c6] border border-[#b3996b] rounded p-1.5 text-[10px] space-y-0.5"></div>
+            <div id="synergyDetailBox" class="hidden bg-[#efe2c6] border border-[#b3996b] rounded p-1 text-[9.5px] leading-snug space-y-0.5"></div>
           </div>
-          <div id="drawerDps" class="hidden flex-1 min-h-0 overflow-y-auto space-y-1 text-[10px]">
+          <div id="drawerDps" class="hidden flex-1 min-h-0 overflow-y-auto space-y-1 text-[9.5px]">
             <div id="dmgMeterTotal" class="font-bold text-[#7a4b1e]">직전 웨이브 총 피해: 0</div>
             <div id="dmgMeterList" class="space-y-1"></div>
           </div>
