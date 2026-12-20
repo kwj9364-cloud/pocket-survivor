@@ -408,9 +408,9 @@
       <!-- 우측: 인스펙터 + 6칸 스마트 상점 + 시너지/DPS 서랍 -->
       <div class="lg:col-span-5 flex flex-col gap-2 min-h-0">
         <!-- 인스펙터 & 액션 바 -->
-        <div class="px-panel shrink-0 p-2 space-y-1.5">
-          <div id="inspectorBox" class="min-h-[68px] max-h-[112px] overflow-y-auto flex items-start gap-2 bg-[#efe2c6] border border-[#b3996b] rounded p-1.5"></div>
-          <div class="grid grid-cols-4 gap-1.5">
+        <div class="px-panel flex-1 min-h-[192px] p-2 flex flex-col gap-1.5 min-h-0">
+          <div id="inspectorBox" class="h-[152px] lg:h-auto lg:flex-1 min-h-[140px] overflow-y-auto flex items-start gap-2.5 bg-[#efe2c6] border border-[#b3996b] rounded p-2"></div>
+          <div class="shrink-0 grid grid-cols-4 gap-1.5">
             <button id="quickMoveBtn" type="button" disabled class="px-btn py-1 text-[10.5px]">📥창고로</button>
             <button id="rotateBtn" type="button" disabled class="px-btn py-1 text-[10.5px]">🔄회전(R)</button>
             <button id="forgeWeaponBtn" type="button" disabled class="px-btn px-btn-gold py-1 text-[10.5px]">🔨연마</button>
@@ -431,12 +431,12 @@
         </div>
 
         <!-- 시너지 / DPS 서랍 -->
-        <div class="px-panel flex-1 min-h-[110px] p-2 flex flex-col gap-1.5 overflow-hidden">
+        <div class="px-panel shrink-0 h-[126px] p-2 flex flex-col gap-1 overflow-hidden">
           <div class="flex items-center gap-1.5 shrink-0">
             <button type="button" data-ptab="syn" class="ptab-btn px-btn px-btn-gold px-2.5 py-0.5 text-[10.5px]">🎯 12대 시너지</button>
             <button type="button" data-ptab="dps" class="ptab-btn px-btn px-2.5 py-0.5 text-[10.5px]">📊 직전 웨이브 DPS</button>
           </div>
-          <div id="drawerSyn" class="flex-1 min-h-0 overflow-y-auto space-y-1.5">
+          <div id="drawerSyn" class="flex-1 min-h-0 overflow-y-auto space-y-1">
             <div id="synergyList" class="flex flex-wrap gap-1"></div>
             <div id="synergyDetailBox" class="hidden bg-[#efe2c6] border border-[#b3996b] rounded p-1.5 text-[10px] space-y-0.5"></div>
           </div>
