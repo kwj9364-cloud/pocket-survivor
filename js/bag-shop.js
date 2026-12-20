@@ -440,7 +440,7 @@ function executeEvolutionOnBoard(targetBoard, targetIt, evo, srcItem) {
   state.selection = { kind: targetBoard, uid: targetIt.uid };
   hooks.sfx.evolve();
   if (resDef?.tier === 'mythic') {
-    hooks.triggerGoldFlash(`🌟 신화 진화 완성! [${resDef.name}] 탄생!`);
+    hooks.triggerGoldFlash(`🌟 신화 진화 완성! [${resDef.name}] 탄생!`, finalId);
   } else {
     hooks.showToast(`✨ 진화 성공! [${resDef?.name || finalId}] ★${targetIt.star} 완성!`);
   }
@@ -484,7 +484,7 @@ export function craftRecipeFromModal(rec) {
   state.selection = { kind: targetBoard, uid: created.uid };
   hooks.sfx.evolve();
   if (resDef?.tier === 'mythic') {
-    hooks.triggerGoldFlash(`🌟 신화 진화 완성! [${resDef.name}] 탄생!`);
+    hooks.triggerGoldFlash(`🌟 신화 진화 완성! [${resDef.name}] 탄생!`, finalId);
   } else {
     hooks.showToast(`✨ [${resDef?.name || finalId}] 제작 완료!`);
   }

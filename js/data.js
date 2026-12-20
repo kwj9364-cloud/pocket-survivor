@@ -127,11 +127,11 @@ const RAW_WEAPONS = [
   ['w_scimitar',         '시미터',           'rare',      '암살자', '출혈', 'melee',  '1x2', 1, 24, 0.58, 76,  { sprite: 'slash', critBonus: 0.12, desc: '빠른 공격 속도와 높은 치명타의 곡도.' }],
   ['w_viper_dagger',     '독사 단검',         'common',    '암살자', '독',   'melee',  '1x1', 1, 14, 0.45, 58,  { sprite: 'slash', critBonus: 0.10, desc: '매우 빠르게 찔러 중독을 누적시키는 단검.' }],
   ['w_wood_bow',         '나무 활',           'common',    '궁수',   'none', 'ranged', '1x2', 1, 17, 0.76, 220, { sprite: 'arrow', spd: 260, desc: '원거리에서 화살을 발사하는 기본 활.' }],
-  ['greatbow',           '장궁',             'rare',      '궁수',   'none', 'ranged', '1x3', 2, 34, 0.98, 285, { sprite: 'arrow', spd: 320, pierce: 2, desc: '긴 사거리와 관통력을 지닌 대형 활.' }],
-  ['w_slingshot',        '새총',             'common',    '투척',   'none', 'ranged', '1x1', 1, 13, 0.56, 185, { sprite: 'stone', spd: 240, desc: '가볍고 빠르게 돌을 날리는 투척 무기.' }],
-  ['w_pebble',           '조약돌',           'common',    '투척',   'none', 'ranged', '1x1', 1, 11, 0.48, 170, { sprite: 'stone', spd: 230, projCount: 2, desc: '작은 돌멩이 2개를 동시에 투척합니다.' }],
-  ['w_shuriken',         '표창',             'rare',      '투척',   '출혈', 'ranged', '1x1', 1, 16, 0.52, 200, { sprite: 'spin', spd: 280, projCount: 2, pierce: 1, desc: '적들을 관통하며 출혈을 남기는 표창 2개 투척.' }],
-  ['w_boomerang',        '부메랑',           'rare',      '투척',   'none', 'ranged', '1x2', 1, 22, 0.80, 210, { sprite: 'spin', spd: 250, pierce: 3, desc: '다수의 적을 관통하며 회전하는 부메랑.' }],
+  ['greatbow',           '장궁',             'rare',      '궁수',   'none', 'ranged', '1x3', 2, 34, 0.98, 285, { sprite: 'great_arrow', spd: 320, pierce: 2, desc: '긴 사거리와 관통력을 지닌 대형 활.' }],
+  ['w_slingshot',        '새총',             'common',    '투척',   'none', 'ranged', '1x1', 1, 13, 0.56, 185, { sprite: 'pebble', spd: 240, desc: '가볍고 빠르게 돌을 날리는 투척 무기.' }],
+  ['w_pebble',           '조약돌',           'common',    '투척',   'none', 'ranged', '1x1', 1, 11, 0.48, 170, { sprite: 'pebble', spd: 230, projCount: 2, desc: '작은 돌멩이 2개를 동시에 투척합니다.' }],
+  ['w_shuriken',         '표창',             'rare',      '투척',   '출혈', 'ranged', '1x1', 1, 16, 0.52, 200, { sprite: 'shuriken', spd: 280, projCount: 2, pierce: 1, desc: '적들을 관통하며 출혈을 남기는 표창 2개 투척.' }],
+  ['w_boomerang',        '부메랑',           'rare',      '투척',   'none', 'ranged', '1x2', 1, 22, 0.80, 210, { sprite: 'boomerang', spd: 250, pierce: 3, desc: '다수의 적을 관통하며 회전하는 부메랑.' }],
   ['w_flint_pistol',     '부싯돌 권총',       'common',    '총잡이', '화염', 'ranged', '1x1', 1, 19, 0.72, 205, { sprite: 'bullet', spd: 310, desc: '화약 탄환을 발사하는 기본 권총.' }],
   ['w_apprentice_staff', '견습 지팡이',       'common',    '마법사', '공허', 'ranged', '1x2', 1, 16, 0.80, 210, { sprite: 'arcane', spd: 230, explode: 26, desc: '적중 시 작은 비전 폭발을 일으키는 지팡이.' }],
   ['w_fire_staff',       '화염 지팡이',       'rare',      '마법사', '화염', 'ranged', '1x2', 2, 28, 0.95, 225, { sprite: 'fire', spd: 235, explode: 42, desc: '적중 시 화염구 폭발과 화상을 남깁니다.' }],
@@ -142,7 +142,7 @@ const RAW_WEAPONS = [
   ['w_frost_sword',      '서리검',           'unique',    '전사',   '빙결', 'melee',  '1x2', 2, 42, 0.72, 88,  { sprite: 'slash', evoOnly: true, chillCritBonus: 0.35, desc: '적중 시 빙결을 부여하고 빙결된 적에게 치명 피해 +35%.' }],
   ['w_flame_gsword',     '화염 대검',         'unique',    '전사',   '화염', 'melee',  '1x3', 2, 54, 0.92, 98,  { sprite: 'slash', evoOnly: true, explode: 44, desc: '거대한 화염 검기로 광역 화상 폭발을 일으킵니다.' }],
   ['w_dragon_gsword',    '드래곤 슬레이어',   'legendary', '광전사', '화염', 'melee',  '1x3', 3, 88, 1.05, 112, { sprite: 'shockwave', evoOnly: true, explode: 56, desc: '용의 화염을 두른 대검. 보스에게 막대한 피해를 줍니다.' }],
-  ['w_peacemaker',       '피스메이커',       'unique',    '총잡이', '화염', 'ranged', '1x2', 2, 46, 0.56, 255, { sprite: 'bullet', spd: 370, projCount: 2, evoOnly: true, desc: '이중 화력 탄환을 고속 연사하는 전설의 리볼버.' }],
+  ['w_peacemaker',       '피스메이커',       'unique',    '총잡이', '화염', 'ranged', '1x2', 2, 46, 0.56, 255, { sprite: 'peacemaker', spd: 370, projCount: 2, evoOnly: true, desc: '이중 화력 탄환을 고속 연사하는 전설의 리볼버.' }],
   ['w_arcana_ring',      '링 오브 아르카나', 'unique',    '마법사', '번개', 'chain',  '1x1', 2, 36, 0.64, 245, { sprite: 'orbital', chainCount: 4, evoOnly: true, desc: '플레이어 주위를 회전하며 적 4명에게 비전 번개 아크를 연쇄 연결합니다.' }],
   ['w_raikiri',          '뇌절',             'legendary', '암살자', '번개', 'chain',  '1x2', 2, 64, 0.50, 240, { sprite: 'bolt', chainCount: 5, critBonus: 0.20, evoOnly: true, desc: '번개를 가르는 신검. 초고속 연쇄 번개 아크 5연타!' }],
   ['w_blood_kiss',       '핏빛 입맞춤',       'legendary', '암살자', '출혈', 'melee',  '1x2', 2, 58, 0.46, 86,  { sprite: 'slash', critBonus: 0.22, vamp: 0.12, evoOnly: true, desc: '치명적인 출혈과 흡혈을 동시에 일으키는 흡혈귀의 쌍검.' }],
@@ -242,12 +242,12 @@ const RAW_RELICS = [
   ['s_rogue',           '도적 동료',     'rare',      '용병',   'none', '', { spdPct: 0.06 }, null, '[동료] 빠르게 움직이며 독 단검을 투척합니다. (용병 계약서 + 독사 단검)', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 19, allyCd: 0.65, allyRng: 185, allySprite: 'poison', shape: '1x1', popCost: 1 }],
   ['s_knight',          '기사단장',      'unique',    '용병',   'none', '', { armor: 3, maxHp: 25 }, null, '[전직 동료] 철벽 방어와 강력한 검기로 아군을 지킵니다.', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 42, allyCd: 0.80, allyRng: 95, shape: '1x1', popCost: 2 }],
   ['s_paladin',         '성기사 팔라딘', 'legendary', '용병',   'none', '', { armor: 4, maxHp: 40, waveHeal: 12 }, null, '[전직 동료] 회복과 광역 신성 충격파를 동시에 사용합니다.', { shopPool: false, evoOnly: true, allyType: 'healer', allyDmg: 52, allyCd: 0.95, allyRng: 190, allyHeal: 7, allySprite: 'shockwave', shape: '1x1', popCost: 2 }],
-  ['s_grand_archer',    '신궁',          'legendary', '용병',   'none', '', { rngPct: 0.15, crit: 0.10 }, null, '[전직 동료] 관통 화살을 고속 연사하는 전설의 궁수.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 56, allyCd: 0.62, allyRng: 290, allySprite: 'arrow', shape: '1x1', popCost: 2 }],
+  ['s_grand_archer',    '신궁',          'legendary', '용병',   'none', '', { rngPct: 0.15, crit: 0.10 }, null, '[전직 동료] 관통 화살을 고속 연사하는 전설의 궁수.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 56, allyCd: 0.62, allyRng: 290, allySprite: 'great_arrow', shape: '1x1', popCost: 2 }],
   ['s_archmage',        '대마법사',      'legendary', '용병',   'none', '', { elemDmgPct: 0.22, aoePct: 0.15 }, null, '[전직 동료] 강력한 폭발 화염·비전 마법을 퍼붓습니다.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 64, allyCd: 0.82, allyRng: 250, allySprite: 'fire', shape: '1x1', popCost: 2 }],
   ['s_necromancer',     '네크로멘서',    'mythic',    '용병',   'none', '', { elemDmgPct: 0.20 }, null, '[신화 동료] 공허 마법과 함께 미니 해골 병사를 끊임없이 소환합니다.', { shopPool: false, evoOnly: true, allyType: 'necro', allyDmg: 54, allyCd: 0.90, allyRng: 235, allySprite: 'void', shape: '1x1', popCost: 2 }],
-  ['s_assassin',        '그림자 암살자', 'legendary', '용병',   'none', '', { crit: 0.14, critDmg: 0.25 }, null, '[전직 동료] 치명적인 표창과 출혈 연타로 보스를 암살합니다.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 54, allyCd: 0.52, allyRng: 215, allySprite: 'spin', shape: '1x1', popCost: 2 }],
+  ['s_assassin',        '그림자 암살자', 'legendary', '용병',   'none', '', { crit: 0.14, critDmg: 0.25 }, null, '[전직 동료] 치명적인 표창과 출혈 연타로 보스를 암살합니다.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 54, allyCd: 0.52, allyRng: 215, allySprite: 'shuriken', shape: '1x1', popCost: 2 }],
   ['s_berserker_lord',  '광전사 군주',   'mythic',    '용병',   'none', '', { dmgPct: 0.18, vamp: 0.08 }, null, '[신화 동료] 전장을 휩쓰는 파괴적인 광역 참격의 군주.', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 82, allyCd: 0.72, allyRng: 108, shape: '1x1', popCost: 2 }],
-  ['s_sheriff',         '황야의 보안관', 'legendary', '용병',   'none', '', { bonusProj: 1, crit: 0.10 }, null, '[전직 동료] 피스메이커 탄환을 난사하는 황야의 명사수.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 58, allyCd: 0.56, allyRng: 265, allySprite: 'bullet', shape: '1x1', popCost: 2 }]
+  ['s_sheriff',         '황야의 보안관', 'legendary', '용병',   'none', '', { bonusProj: 1, crit: 0.10 }, null, '[전직 동료] 피스메이커 탄환을 난사하는 황야의 명사수.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 58, allyCd: 0.56, allyRng: 265, allySprite: 'peacemaker', shape: '1x1', popCost: 2 }]
 ];
 
 export const RELICS_LIST = RAW_RELICS.map(([id, name, tier, cls, dirType, dirSym, stat, dirBuff, desc, extra = {}]) => ({

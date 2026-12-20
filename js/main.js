@@ -83,7 +83,13 @@ const sfx = {
   rush:   () => playTone('rush',   260, 520, 0.18, 'sawtooth', 0.06, 120),
   boss:   () => playTone('boss',   140, 62,  0.32, 'sawtooth', 0.09, 200),
   boom:   () => playTone('boom',   130, 40,  0.22, 'sawtooth', 0.08, 90),
-  fever:  () => { playTone('f1', 660, 990, 0.12, 'sine', 0.07, 0); setTimeout(() => playTone('f2', 990, 1480, 0.22, 'sine', 0.08, 0), 110); }
+  fever:  () => { playTone('f1', 660, 990, 0.12, 'sine', 0.07, 0); setTimeout(() => playTone('f2', 990, 1480, 0.22, 'sine', 0.08, 0), 110); },
+  mythic: () => {
+    playTone('my1', 523, 523, 0.14, 'triangle', 0.08, 0);
+    setTimeout(() => playTone('my2', 659, 659, 0.14, 'triangle', 0.08, 0), 90);
+    setTimeout(() => playTone('my3', 784, 784, 0.16, 'triangle', 0.08, 0), 180);
+    setTimeout(() => playTone('my4', 1046, 1175, 0.32, 'sine', 0.09, 0), 270);
+  }
 };
 
 function updateMuteButtons() {
@@ -95,14 +101,11 @@ function updateMuteButtons() {
 function toggleMute() {
   isMuted = !isMuted;
   updateMuteButtons();
-  showToast(isMuted ? '🔇 효과음 꺼짐' : '🔊 효과음 켜짐', 1200);
+  showToast(isMuted ? '🔇 효과음 꺼짐' : '🔊 효과음 켜짐', 1400);
 }
 
-// ============================================================================
-// 2. 토스트 · 골드 플래시 · 호버 툴팁
-// ============================================================================
 let toastTimer = null;
-function showToast(msg, dur = 2000) {
+function showToast(msg, dur = 1900) {
   const el = $('globalToast');
   if (!el) return;
   el.textContent = msg;
@@ -111,13 +114,32 @@ function showToast(msg, dur = 2000) {
   toastTimer = setTimeout(() => el.classList.add('hidden'), dur);
 }
 
-function triggerGoldFlash(msg) {
+let mythicCutinTimer = null;
+function triggerGoldFlash(msg, mythicId = null) {
   const ov = $('goldFlashOverlay');
   if (ov) {
     ov.classList.remove('hidden', 'px-flash');
     void ov.offsetWidth;
     ov.classList.add('px-flash');
     setTimeout(() => ov.classList.add('hidden'), 450);
+  }
+  if (mythicId && ITEMS_BY_ID[mythicId]) {
+    const cutin = $('mythicCutinOverlay');
+    const box = $('mythicCutinBox');
+    const cv = $('mythicCutinCanvas');
+    const nameEl = $('mythicCutinName');
+    const def = ITEMS_BY_ID[mythicId];
+    if (cutin && box && cv && nameEl) {
+      nameEl.textContent = def.name;
+      drawSpriteFit(cv, SpriteEngine.getItemSprite(mythicId), { diagonal: def.type === 'weapon' });
+      cutin.classList.remove('hidden');
+      box.classList.remove('mythic-cutin-anim');
+      void box.offsetWidth;
+      box.classList.add('mythic-cutin-anim');
+      sfx.mythic();
+      clearTimeout(mythicCutinTimer);
+      mythicCutinTimer = setTimeout(() => cutin.classList.add('hidden'), 1160);
+    }
   }
   if (msg) showToast(msg, 2400);
 }

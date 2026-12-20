@@ -484,13 +484,45 @@ function createVfxSprites() {
       g.fillStyle = '#fef3c7'; g.fillRect(5, 5, 6, 6);
     }),
     arrow: mk(g => { g.fillStyle = '#a16207'; g.fillRect(2, 7, 10, 2); g.fillStyle = '#e2e8f0'; g.fillRect(11, 6, 3, 4); }),
+    great_arrow: mk(g => {
+      g.fillStyle = '#22c55e'; g.fillRect(1, 5, 3, 2); g.fillRect(1, 9, 3, 2);
+      g.fillStyle = '#78350f'; g.fillRect(2, 7, 10, 2);
+      g.fillStyle = '#e2e8f0'; g.fillRect(11, 5, 4, 6);
+      g.fillStyle = '#ffffff'; g.fillRect(12, 7, 3, 2);
+    }),
+    pebble: mk(g => {
+      g.fillStyle = '#57534e'; g.fillRect(4, 5, 8, 6); g.fillRect(5, 4, 6, 8);
+      g.fillStyle = '#a8a29e'; g.fillRect(5, 5, 5, 5);
+      g.fillStyle = '#e7e5e4'; g.fillRect(6, 6, 2, 2);
+    }),
+    shuriken: mk(g => {
+      g.fillStyle = '#475569'; g.fillRect(7, 1, 2, 14); g.fillRect(1, 7, 14, 2);
+      g.fillStyle = '#e2e8f0'; g.fillRect(7, 2, 2, 12); g.fillRect(2, 7, 12, 2);
+      g.fillStyle = '#ef4444'; g.fillRect(6, 6, 4, 4);
+      g.fillStyle = '#1e293b'; g.fillRect(7, 7, 2, 2);
+    }),
+    boomerang: mk(g => {
+      g.fillStyle = '#92400e'; g.fillRect(3, 3, 10, 3); g.fillRect(10, 3, 3, 10);
+      g.fillStyle = '#f59e0b'; g.fillRect(4, 4, 8, 2); g.fillRect(10, 4, 2, 8);
+      g.fillStyle = '#dc2626'; g.fillRect(9, 4, 3, 3);
+    }),
     bullet: mk(g => { g.fillStyle = '#fde047'; g.fillRect(5, 6, 6, 4); g.fillStyle = '#ffffff'; g.fillRect(7, 7, 3, 2); }),
+    peacemaker: mk(g => {
+      g.fillStyle = '#f97316'; g.fillRect(2, 6, 5, 4);
+      g.fillStyle = '#facc15'; g.fillRect(6, 5, 7, 6);
+      g.fillStyle = '#ffffff'; g.fillRect(8, 7, 5, 2);
+    }),
     fire: mk(g => { g.fillStyle = '#ea580c'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#facc15'; g.fillRect(6, 6, 4, 4); }),
     ice: mk(g => { g.fillStyle = '#38bdf8'; g.fillRect(4, 5, 8, 6); g.fillStyle = '#e0f2fe'; g.fillRect(6, 6, 4, 4); }),
     poison: mk(g => { g.fillStyle = '#16a34a'; g.fillRect(5, 5, 6, 6); g.fillStyle = '#86efac'; g.fillRect(6, 6, 3, 3); }),
     arcane: mk(g => { g.fillStyle = '#9333ea'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#f3e8ff'; g.fillRect(6, 6, 4, 4); }),
     spin: mk(g => { g.fillStyle = '#cbd5e1'; g.fillRect(7, 2, 2, 12); g.fillRect(2, 7, 12, 2); g.fillStyle = '#f59e0b'; g.fillRect(6, 6, 4, 4); }),
     void: mk(g => { g.fillStyle = '#581c87'; g.fillRect(3, 3, 10, 10); g.fillStyle = '#c084fc'; g.fillRect(5, 5, 6, 6); }),
+    blackhole: mk(g => {
+      g.fillStyle = '#9333ea'; g.fillRect(2, 4, 12, 8); g.fillRect(4, 2, 8, 12);
+      g.fillStyle = '#f472b6'; g.fillRect(4, 4, 8, 8);
+      g.fillStyle = '#09090b'; g.fillRect(5, 5, 6, 6);
+    }),
     phoenix: mk(g => { g.fillStyle = '#dc2626'; g.fillRect(2, 4, 12, 8); g.fillStyle = '#fde047'; g.fillRect(5, 6, 6, 4); }),
     stone: mk(g => { g.fillStyle = '#78716c'; g.fillRect(5, 5, 6, 6); g.fillStyle = '#d6d3d1'; g.fillRect(6, 6, 3, 3); }),
     bolt: mk(g => { g.fillStyle = '#facc15'; g.fillRect(4, 3, 8, 10); g.fillStyle = '#ffffff'; g.fillRect(6, 5, 4, 6); }),
