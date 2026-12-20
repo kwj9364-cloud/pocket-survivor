@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>포켓 서바이버: 백팩 에볼루션</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎒</text></svg>">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css">
 <style>
@@ -506,8 +507,8 @@
       <button id="closeCodexBtn" type="button" aria-label="도감 닫기" class="px-btn px-btn-red absolute top-1 right-6 z-20 px-2.5 py-0.5 text-[10px]">✕ 닫기</button>
 
       <!-- 배경 책 프레임 (캔버스 폴백 + 커스텀 이미지) -->
+      <!-- 배경 책 프레임 (캔버스 폴백) -->
       <canvas id="codexBookCanvas" width="255" height="144" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
-      <img id="codexBookImg" src="./assets/sprites/codex_book_bg.png" alt="" onerror="this.classList.add('hidden')" class="hidden absolute inset-0 w-full h-full object-fill pointer-events-none">
 
       <!-- 좌측 페이지: 목록 그리드 -->
       <div class="absolute top-[42px] left-[52px] w-[312px] h-[348px] flex flex-col gap-1.5 z-10">
