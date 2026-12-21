@@ -1272,6 +1272,89 @@ function updateBattle(dt) {
     }
   });
 
+  // 동료(용병) AI 이동 & 공격
+  waveState.allies.forEach(al => {
+    if (al.lungeT > 0) al.lungeT = Math.max(0, al.lungeT - dt);
+    al.orbitAng += dt * 0.9;
+    const target = findNearestEnemy(al.x, al.y, Math.max(220, al.rng + 70));
+    const desiredX = p.x + Math.cos(al.orbitAng) * 34;
+    const desiredY = p.y + Math.sin(al.orbitAng) * 28;
+    const followX = (al.def.allyType === 'melee' && target) ? target.x : desiredX;
+    const followY = (al.def.allyType === 'melee' && target) ? target.y : desiredY;
+    const fdx = followX - al.x, fdy = followY - al.y;
+    const fd = Math.max(1, Math.hypot(fdx, fdy));
+    if (fd > (al.def.allyType === 'melee' ? 24 : 10)) {
+      const aSpd = al.def.allyType === 'melee' ? 128 : 112;
+      al.x = clamp(al.x + (fdx / fd) * aSpd * dt, ARENA_L + 12, ARENA_R - 12);
+      al.y = clamp(al.y + (fdy / fd) * aSpd * dt, ARENA_T + 14, ARENA_B - 12);
+      if (Math.abs(fdx) > 2) al.facing = fdx >= 0 ? 1 : -1;
+    }
+
+    if (al.def.allyType === 'necro') {
+      al.necroT -= dt;
+      if (al.necroT <= 0 && waveState.miniSkels.length < 10) {
+        al.necroT = 2.4;
+        waveState.miniSkels.push({
+          x: al.x + (Math.random() - 0.5) * 18,
+          y: al.y + (Math.random() - 0.5) * 18,
+          dmg: Math.max(10, Math.round(al.dmg * 0.45)),
+          atkT: 0.2,
+          life: 12.0
+        });
+      }
+    }
+
+    al.t -= dt * (berserkActive && al.id === 's_berserker_lord' ? 1.45 : 1.0);
+    if (al.t <= 0) {
+      if (al.def.allyType === 'healer' && p.hp < p.maxHp) {
+        const heal = al.def.allyHeal || 4;
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        waveState.healTotal += heal;
+        addFloatText(p.x, p.y - 16, `+${heal}HP`, '#4ade80', 10);
+      }
+      const atkTarget = findNearestEnemy(al.x, al.y, al.rng);
+      if (atkTarget) {
+        const ang = Math.atan2(atkTarget.y - al.y, atkTarget.x - al.x);
+        al.facing = Math.cos(ang) >= 0 ? 1 : -1;
+        al.lungeT = 0.16;
+        al.lungeAng = ang;
+        const aCrit = st.allyCrit || 0.12;
+        if (al.def.allyType === 'melee') {
+          const isLord = al.id === 's_berserker_lord';
+          const slR = al.rng * (isLord && berserkActive ? 1.35 : 0.85);
+          waveState.slashes.push({
+            x: al.x + Math.cos(ang) * 24,
+            y: al.y + Math.sin(ang) * 24,
+            r: slR, ang,
+            sprite: isLord ? 'slash_fire' : 'slash_basic',
+            life: 0.16, maxLife: 0.16
+          });
+          const hitR2 = (slR + 18) ** 2;
+          waveState.enemies.forEach(e => {
+            if (e.hp > 0 && (e.x - al.x) ** 2 + (e.y - al.y) ** 2 <= hitR2) {
+              damageEnemy(e, al.dmg, aCrit, al.id, { vamp: al.vamp });
+            }
+          });
+        } else {
+          pushProjectile({
+            x: al.x, y: al.y,
+            vx: Math.cos(ang) * 270, vy: Math.sin(ang) * 270,
+            dmg: al.dmg, crit: aCrit, forceCrit: false,
+            wid: al.id, rw: { vamp: al.vamp }, elem: 'none',
+            sprite: al.def.allySprite || 'arcane',
+            pierce: al.id === 's_grand_archer' ? 2 : 0,
+            hitCount: 0, explode: al.id === 's_archmage' ? 38 : 0,
+            auraTier: al.def.tier === 'mythic' ? 2 : (al.def.tier === 'legendary' ? 1 : 0),
+            hitSet: new Set(), life: 1.2
+          });
+        }
+        al.t = al.cd;
+      } else {
+        al.t = 0.12;
+      }
+    }
+  });
+
   // 미니 해골 AI (12초 수명 + 신화 네크로멘서 기믹: 사망/만료 시 자폭!)
   for (let i = waveState.miniSkels.length - 1; i >= 0; i--) {
     const sk = waveState.miniSkels[i];
@@ -1702,16 +1785,30 @@ function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fit
     : (targetSize / Math.max(sw, sh));
   const dw = Math.max(1, Math.round(sw * scale * scaleX));
   const dh = Math.max(1, Math.round(sh * scale * scaleY));
-  const isHiRes = !!spr._isCustom && (sw > 48 || sh > 48);
-  const drawSrc = isHiRes ? SpriteEngine.getBattleSprite(spr, dw, dh) : spr;
 
   g.save();
   g.translate(Math.round(cx), Math.round(cy));
   if (rotRad) g.rotate(rotRad);
   if (flipX < 0) g.scale(-1, 1);
-  g.imageSmoothingEnabled = isHiRes;
-  if (isHiRes) g.imageSmoothingQuality = 'high';
-  g.drawImage(drawSrc, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(spr, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
+  g.restore();
+}
+
+function drawMirrorShadow(g, spr, cx, footY, targetSize, flipX = 1, fitMode = 'max') {
+  if (!spr) return;
+  const sw = spr.width || 16;
+  const sh = spr.height || 16;
+  const scale = fitMode === 'height' ? (targetSize / Math.max(1, sh)) : (targetSize / Math.max(sw, sh));
+  const dw = Math.max(1, Math.round(sw * scale));
+  const dh = Math.max(1, Math.round(sh * scale * 0.36));
+  g.save();
+  g.translate(Math.round(cx), Math.round(footY + dh * 0.35));
+  g.scale(flipX < 0 ? -1 : 1, -1);
+  g.globalAlpha = 0.24;
+  g.filter = 'brightness(0)';
+  g.imageSmoothingEnabled = false;
+  g.drawImage(spr, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
   g.restore();
 }
 
@@ -2021,17 +2118,7 @@ function renderBattle() {
       }
     } else {
       const vfxImg = getSafeVfx(sl.sprite);
-      const sz = Math.max(28, sl.r * 1.22);
-      g.rotate(sl.ang || 0);
-      if (sl.auraTier >= 2) { g.shadowColor = '#f43f5e'; g.shadowBlur = 10; }
-      else if (sl.auraTier === 1) { g.shadowColor = '#facc15'; g.shadowBlur = 6; }
-      else if (sl.tintColor) { g.shadowColor = sl.tintColor; g.shadowBlur = 8; }
-      if (vfxImg) g.drawImage(vfxImg, -sz / 2, -sz / 2, sz, sz);
-    }
-    g.restore();
-  });
-
-  // 10) 적 몬스터 렌더링 (미러 그림자 + 엘리트/보스 링 + 빙결 오버레이)
+  // 10) 적 몬스터 렌더링 (미러 그림자 + 엘리트/보스 링 + 오라 + 빙결 오버레이)
   waveState.enemies.forEach(e => {
     if (e.hp <= 0) return;
     const frames = e.et.frames || ['slime_1'];
@@ -2042,6 +2129,79 @@ function renderBattle() {
     const fitMode = e.et.fitMode || 'max';
     const sz = e.isBoss ? 52 : (e.isElite ? 34 : (fitMode === 'height' ? 20 : 26));
     const isFlying = fitMode === 'height';
+    const bob = e.freezeT > 0 ? 0 : (isFlying ? Math.sin(e.animT * 1.6) * 2.5 : -Math.abs(Math.sin(e.animT * 1.4)) * 2.2);
+    const tilt = e.freezeT > 0 ? 0 : Math.sin(e.animT * 1.4) * (e.isBoss ? 0.05 : 0.10);
+    const sy = e.hitFlash > 0 ? 0.85 : (1 + Math.sin(e.animT * 2.8) * 0.04);
+    const sx = e.hitFlash > 0 ? 1.15 : 1;
+
+    if (e.isBoss || e.isElite) {
+      g.save();
+      g.strokeStyle = e.isBoss ? '#f43f5e' : (e.aura?.color || '#c084fc');
+      g.globalAlpha = 0.72;
+      g.lineWidth = e.isBoss ? 2.4 : 1.8;
+      g.beginPath();
+      g.ellipse(e.x, e.y + e.r * 0.78, e.r * 0.92, e.r * 0.40, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    }
+
+    drawMirrorShadow(g, baseSpr, e.x, e.y + e.r * 0.78, sz, e.facing, fitMode);
+    drawAspectSprite(g, spr, e.x, e.y + bob, sz, e.facing, sy, fitMode, tilt, sx);
+
+    if (e.freezeT > 0) {
+      g.save();
+      g.fillStyle = 'rgba(125, 211, 252, 0.42)';
+      g.strokeStyle = '#e0f2fe';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(e.x, e.y, e.r + 2, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+
+    if (e.isElite && e.aura) {
+      g.save();
+      g.font = 'bold 11px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(e.aura.icon, e.x, e.y - e.r - 8);
+      g.restore();
+    }
+
+    if (!e.isBoss && e.hp < e.maxHp) {
+      const bw = e.isElite ? 30 : 20;
+      const bh = 3;
+      const bx = e.x - bw / 2;
+      const by = e.y - e.r - 5;
+      g.fillStyle = '#09090b';
+      g.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      g.fillStyle = e.isElite ? '#c084fc' : '#ef4444';
+      g.fillRect(bx, by, bw * clamp(e.hp / Math.max(1, e.maxHp), 0, 1), bh);
+    }
+  });
+
+  // 11) 아군 투사체 & 잔상 (장궁 초록 관통 섬광 / 피스메이커 황금 확대 포함)
+  waveState.projectiles.forEach(pr => {
+    if (pr.trail.length > 1) {
+      g.save();
+      g.strokeStyle = pr.sprite === 'great_arrow' ? '#4ade80'
+        : (pr.sprite === 'shuriken' ? '#fb7185'
+        : (pr.sprite === 'boomerang' ? '#fde047'
+        : (pr.sprite === 'pebble' ? '#d6d3d1'
+        : (pr.elem === '화염' ? '#fb923c'
+        : (pr.elem === '빙결' ? '#38bdf8'
+        : (pr.elem === '공허' ? '#c084fc'
+        : (pr.auraTier >= 2 ? '#f43f5e' : '#fef08a')))))));
+      g.globalAlpha = pr.sprite === 'great_arrow' ? 0.62 : 0.42;
+      g.lineWidth = pr.sprite === 'great_arrow' ? 3.6 : (pr.auraTier >= 1 ? 3.2 : 2.2);
+      g.beginPath();
+      g.moveTo(pr.trail[0].x, pr.trail[0].y);
+      for (let i = 1; i < pr.trail.length; i++) g.lineTo(pr.trail[i].x, pr.trail[i].y);
+      g.lineTo(pr.x, pr.y);
+      g.stroke();
+      g.restore();
+    }
+
     const vfxImg = VFX_SPRITES[pr.sprite] || VFX_SPRITES.arrow || getSafeVfx('bullet');
     const ang = pr.selfSpin ? (pr.spinAng || 0) : Math.atan2(pr.vy, pr.vx);
     const pSz = pr.sprite === 'void' ? 28
@@ -2051,8 +2211,8 @@ function renderBattle() {
     g.save();
     g.translate(pr.x, pr.y);
     g.rotate(ang);
+    g.imageSmoothingEnabled = false;
     if (pr.sprite === 'great_arrow') {
-      // 장궁 초록빛 관통 섬광 오버레이
       g.shadowColor = '#4ade80'; g.shadowBlur = 9;
       if (VFX_SPRITES.thrust_poison) g.drawImage(VFX_SPRITES.thrust_poison, -4, -10, 22, 20);
     } else if (pr.sprite === 'phoenix') {
@@ -2085,75 +2245,12 @@ function renderBattle() {
     const pulse = 1 + Math.sin(nowSec * 3 + orb.ang) * 0.2;
     const sz = 18 * pulse;
     const spr = orb.wid === 'r_blackhole' ? (VFX_SPRITES.blackhole || VFX_SPRITES.void || getSafeVfx('orbital')) : getSafeVfx('orbital');
-    if (spr) g.drawImage(spr, ox - sz / 2, oy - sz / 2, sz, sz);
-  });
-
-  // 11) 아군 투사체 & 잔상 (장궁 초록 관통 섬광 / 피스메이커 황금 확대 포함)
-  waveState.projectiles.forEach(pr => {
-    if (pr.trail.length > 1) {
+    if (spr) {
       g.save();
-      g.strokeStyle = pr.sprite === 'great_arrow' ? '#4ade80'
-        : (pr.sprite === 'shuriken' ? '#fb7185'
-        : (pr.sprite === 'boomerang' ? '#fde047'
-        : (pr.sprite === 'pebble' ? '#d6d3d1'
-        : (pr.elem === '화염' ? '#fb923c'
-        : (pr.elem === '빙결' ? '#38bdf8'
-        : (pr.elem === '공허' ? '#c084fc'
-        : (pr.auraTier >= 2 ? '#f43f5e' : '#fef08a')))))));
-      g.globalAlpha = pr.sprite === 'great_arrow' ? 0.62 : 0.42;
-      g.lineWidth = pr.sprite === 'great_arrow' ? 3.6 : (pr.auraTier >= 1 ? 3.2 : 2.2);
-      g.beginPath();
-      g.moveTo(pr.trail[0].x, pr.trail[0].y);
-      for (let i = 1; i < pr.trail.length; i++) g.lineTo(pr.trail[i].x, pr.trail[i].y);
-      g.lineTo(pr.x, pr.y);
-      g.stroke();
+      g.imageSmoothingEnabled = false;
+      g.drawImage(spr, ox - sz / 2, oy - sz / 2, sz, sz);
       g.restore();
     }
-
-    const vfxImg = VFX_SPRITES[pr.sprite] || VFX_SPRITES.arrow;
-    const ang = pr.selfSpin ? (pr.spinAng || 0) : Math.atan2(pr.vy, pr.vx);
-    const pSz = pr.sprite === 'void' ? 28
-      : (pr.sprite === 'peacemaker' ? 22
-      : (pr.sprite === 'bullet' ? 13
-      : (pr.sprite === 'great_arrow' || pr.sprite === 'boomerang' || pr.sprite === 'phoenix' ? 22 : 16)));
-    g.save();
-    g.translate(pr.x, pr.y);
-    g.rotate(ang);
-    if (pr.sprite === 'great_arrow') {
-      // 장궁 초록빛 관통 섬광 오버레이
-      g.shadowColor = '#4ade80'; g.shadowBlur = 9;
-      if (VFX_SPRITES.thrust_poison) g.drawImage(VFX_SPRITES.thrust_poison, -4, -10, 22, 20);
-    } else if (pr.sprite === 'phoenix') {
-      g.shadowColor = '#f97316'; g.shadowBlur = 12;
-      g.strokeStyle = '#fde047'; g.lineWidth = 2.4;
-      g.beginPath(); g.moveTo(-16, -11); g.lineTo(4, 0); g.lineTo(-16, 11); g.stroke();
-    } else if (pr.sprite === 'void') {
-      g.shadowColor = '#a855f7'; g.shadowBlur = 12;
-      g.strokeStyle = '#c084fc'; g.lineWidth = 2.4;
-      g.beginPath(); g.arc(0, 0, 14, -1.2, 1.8); g.stroke();
-    } else if (pr.sprite === 'peacemaker') {
-      g.shadowColor = '#facc15'; g.shadowBlur = 10;
-    }
-    g.drawImage(vfxImg, -pSz / 2, -pSz / 2, pSz, pSz);
-    g.restore();
-  });
-
-  // 12) 번개 아크
-  waveState.arcs.forEach(a => {
-    g.save();
-    g.globalAlpha = clamp(a.life / Math.max(0.01, a.maxLife), 0, 1);
-    drawZigzagArc(g, a.x1, a.y1, a.x2, a.y2, a.color);
-    g.restore();
-  });
-
-  // 13) 독립 위성 (커졌다 작아졌다 숨쉬기 맥동!)
-  waveState.orbs.forEach(orb => {
-    const ox = p.x + Math.cos(orb.ang) * orb.r;
-    const oy = p.y + Math.sin(orb.ang) * orb.r;
-    const pulse = 1 + Math.sin(nowSec * 3 + orb.ang) * 0.2;
-    const sz = 18 * pulse;
-    const spr = orb.wid === 'r_blackhole' ? (VFX_SPRITES.blackhole || VFX_SPRITES.void) : VFX_SPRITES.orbital;
-    g.drawImage(spr, ox - sz / 2, oy - sz / 2, sz, sz);
   });
 
   // 14) 적 탄막 (최상단 고대비 레이어)

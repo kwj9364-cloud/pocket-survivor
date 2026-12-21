@@ -477,12 +477,23 @@ function createVfxSprites() {
   };
   return {
     slash: mk(g => { g.fillStyle = '#f8fafc'; g.fillRect(3, 2, 8, 2); g.fillRect(9, 4, 3, 8); g.fillRect(3, 12, 8, 2); }),
+    slash_basic: mk(g => { g.fillStyle = '#bae6fd'; g.fillRect(3, 2, 8, 2); g.fillRect(9, 4, 3, 8); g.fillRect(3, 12, 8, 2); g.fillStyle = '#ffffff'; g.fillRect(8, 4, 2, 8); }),
+    slash_fire: mk(g => { g.fillStyle = '#ea580c'; g.fillRect(2, 2, 10, 3); g.fillRect(9, 4, 4, 8); g.fillRect(2, 11, 10, 3); g.fillStyle = '#fde047'; g.fillRect(8, 5, 3, 6); }),
     shockwave: mk(g => {
       g.fillStyle = '#fbbf24';
       g.fillRect(4, 2, 8, 2); g.fillRect(4, 12, 8, 2);
       g.fillRect(2, 4, 2, 8); g.fillRect(12, 4, 2, 8);
       g.fillStyle = '#fef3c7'; g.fillRect(5, 5, 6, 6);
     }),
+    thrust_poison: mk(g => { g.fillStyle = '#22c55e'; g.fillRect(1, 6, 10, 4); g.fillStyle = '#bef264'; g.fillRect(4, 7, 11, 2); }),
+    hit_spark: mk(g => { g.fillStyle = '#facc15'; g.fillRect(7, 1, 2, 14); g.fillRect(1, 7, 14, 2); g.fillStyle = '#ffffff'; g.fillRect(5, 5, 6, 6); }),
+    muzzle_fan: mk(g => { g.fillStyle = '#f97316'; g.fillRect(1, 6, 6, 4); g.fillRect(5, 3, 7, 10); g.fillStyle = '#fef08a'; g.fillRect(2, 6, 8, 4); }),
+    boom_fire: mk(g => { g.fillStyle = '#dc2626'; g.fillRect(3, 3, 10, 10); g.fillStyle = '#f97316'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#fef08a'; g.fillRect(6, 6, 4, 4); }),
+    boom_ice: mk(g => { g.fillStyle = '#0284c7'; g.fillRect(7, 1, 2, 14); g.fillRect(1, 7, 14, 2); g.fillStyle = '#7dd3fc'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#f0f9ff'; g.fillRect(6, 6, 4, 4); }),
+    excalibur: mk(g => { g.fillStyle = '#eab308'; g.fillRect(3, 1, 9, 3); g.fillRect(10, 4, 4, 8); g.fillRect(3, 12, 9, 3); g.fillStyle = '#fef9c3'; g.fillRect(9, 4, 3, 8); }),
+    frost_nova: mk(g => { g.fillStyle = '#38bdf8'; g.fillRect(7, 1, 2, 14); g.fillRect(1, 7, 14, 2); g.fillRect(3, 3, 10, 2); g.fillRect(3, 11, 10, 2); g.fillStyle = '#e0f2fe'; g.fillRect(6, 6, 4, 4); }),
+    blood_cross: mk(g => { g.fillStyle = '#be123c'; for (let i = 2; i < 14; i++) { g.fillRect(i, i, 2, 2); g.fillRect(14 - i, i, 2, 2); } g.fillStyle = '#ffe4e6'; g.fillRect(7, 7, 2, 2); }),
+    stamp: mk(g => { g.fillStyle = '#dc2626'; g.fillRect(2, 2, 12, 12); g.fillStyle = '#450a0a'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#fecaca'; g.fillRect(6, 6, 4, 4); }),
     arrow: mk(g => { g.fillStyle = '#a16207'; g.fillRect(2, 7, 10, 2); g.fillStyle = '#e2e8f0'; g.fillRect(11, 6, 3, 4); }),
     great_arrow: mk(g => {
       g.fillStyle = '#22c55e'; g.fillRect(1, 5, 3, 2); g.fillRect(1, 9, 3, 2);
@@ -565,6 +576,15 @@ export const CUSTOM_SPRITE_MANIFEST = new Set([
 
   // 제단 & 드랍 (4종)
   'drop_shrine', 'drop_coin', 'drop_meat', 'drop_chest',
+
+  // 전투 VFX & 투사체 시트 1~5 (26종 · 업로드 시 폴백에서 자동 교체)
+  'vfx_arrow', 'vfx_great_arrow', 'vfx_pebble', 'vfx_shuriken',
+  'vfx_boomerang', 'vfx_bullet', 'vfx_fire', 'vfx_ice',
+  'vfx_arcane', 'vfx_peacemaker', 'vfx_phoenix', 'vfx_void',
+  'vfx_orbital', 'vfx_blackhole',
+  'vfx_excalibur', 'vfx_frost_nova', 'vfx_blood_cross', 'vfx_stamp',
+  'vfx_slash_basic', 'vfx_slash_fire', 'vfx_shockwave', 'vfx_thrust_poison',
+  'vfx_hit_spark', 'vfx_muzzle_fan', 'vfx_boom_fire', 'vfx_boom_ice',
 
   // 신규 커스텀 무기 (28종 · greatbow 포함)
   'greatbow', 'iron_sword', 'w_apprentice_staff', 'w_battle_axe', 'w_boomerang',
@@ -666,9 +686,7 @@ class SpriteManager {
   getCharSprite(key) {
     this.tryLoadCustom(key);
     const cur = this.cache.get(key);
-    // 본인 커스텀 PNG가 성공적으로 로드되었으면 최우선 반환
     if (cur && cur._isCustom) return cur;
-    // 본인 커스텀 PNG가 없거나 실패했다면, 짝꿍 커스텀 PNG가 있을 때 그것을 우선 사용 (구버전 도트 혼용 방지)
     const alias = SPRITE_FALLBACK_ALIAS[key];
     if (alias && alias !== key) {
       this.tryLoadCustom(alias);
@@ -720,7 +738,7 @@ class SpriteManager {
     return out;
   }
 
-  // 도감 미발견 항목용 어두운 실루엣 생성
+  // 도감 미발견 항목용 어두운 실루엣 생성 (반투명 미러 그림자에도 재활용)
   getDarkSilhouette(srcCanvas, color = '#2a1f18') {
     if (!srcCanvas) return null;
     const out = document.createElement('canvas');
@@ -735,8 +753,6 @@ class SpriteManager {
     return out;
   }
 
-  // 페이퍼 컷아웃 보드게임 스타일: 1px 순백색 스티커 외곽선 자동 생성 및 캐싱
-  // (이미 흰색 스티커 외곽선이 포함된 커스텀 PNG에는 이중 테두리를 씌우지 않음)
   getPaperCutoutSprite(srcCanvas) {
     if (!srcCanvas || srcCanvas._isCustom) return srcCanvas;
     if (this.cutoutCache.has(srcCanvas)) return this.cutoutCache.get(srcCanvas);
@@ -762,7 +778,6 @@ class SpriteManager {
     return out;
   }
 
-  // 고해상도 커스텀 PNG를 인게임 크기(24~56px)로 한 번에 축소할 때 생기는 깨짐/자글거림 방지용 다단계 축소(Mipmap) 캐시
   getBattleSprite(srcCanvas, dw, dh) {
     if (!srcCanvas || !srcCanvas._isCustom) return srcCanvas;
     const sw = srcCanvas.width || 16;
@@ -779,7 +794,6 @@ class SpriteManager {
     }
     if (perSrc.has(key)) return perSrc.get(key);
 
-    // 2배 이상 큰 이미지는 절반씩 단계적으로 축소해 선명도 보존
     let cur = srcCanvas;
     let cw = sw, ch = sh;
     while (cw * 0.5 > tw * 1.25 && ch * 0.5 > th * 1.25) {
@@ -817,24 +831,20 @@ export function drawSpriteFit(canvas, src, opts = {}) {
   const ctx = canvas.getContext('2d');
   const sw = src.width || 16;
   const sh = src.height || 16;
-  const isHiRes = !!src._isCustom && (sw > 48 || sh > 48);
-  canvas.style.imageRendering = isHiRes ? 'auto' : 'pixelated';
-  ctx.imageSmoothingEnabled = isHiRes;
-  if (isHiRes) ctx.imageSmoothingQuality = 'high';
+  canvas.style.imageRendering = 'pixelated';
+  ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   const aspect = Math.max(sw / Math.max(1, sh), sh / Math.max(1, sw));
   if (opts.diagonal && aspect >= 1.55) {
-    // 길쭉한 무기(검·창·지팡이 등)를 45도 대각선으로 배치해 슬롯을 꽉 채움
     const diagAvail = (Math.min(canvas.width, canvas.height) - 4) * 1.18;
     const scale = Math.min(diagAvail / Math.max(sw, sh), (Math.min(canvas.width, canvas.height) * 0.55) / Math.min(sw, sh));
     const dw = Math.max(1, Math.round(sw * scale));
     const dh = Math.max(1, Math.round(sh * scale));
-    const drawSrc = isHiRes ? SpriteEngine.getBattleSprite(src, dw, dh) : src;
     ctx.save();
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.rotate(sw >= sh ? -Math.PI / 4 : Math.PI / 4);
-    ctx.drawImage(drawSrc, -dw / 2, -dh / 2, dw, dh);
+    ctx.drawImage(src, -dw / 2, -dh / 2, dw, dh);
     ctx.restore();
     return;
   }
@@ -844,6 +854,5 @@ export function drawSpriteFit(canvas, src, opts = {}) {
   const dh = Math.max(1, Math.round(sh * scale));
   const dx = Math.floor((canvas.width - dw) / 2);
   const dy = Math.floor((canvas.height - dh) / 2);
-  const drawSrc = isHiRes ? SpriteEngine.getBattleSprite(src, dw, dh) : src;
-  ctx.drawImage(drawSrc, dx, dy, dw, dh);
+  ctx.drawImage(src, dx, dy, dw, dh);
 }
