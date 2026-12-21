@@ -1,5 +1,5 @@
 // ============================================================================
-// js/bag-shop.js - 자유배치 진형판 · 보류창고 · 상점 · 연마 · 합성/진화 · 생산
+// js/bag-shop.js - v10.10 자유배치 진형판 · 보류창고 · 상점 · 연마 · 합성/진화 · 생산
 // ============================================================================
 
 import {
@@ -8,6 +8,10 @@ import {
   ITEMS_BY_ID, RECIPES, MERC_MATERIAL_IDS, evaluateRecipeMatch, findRecipeMaterials
 } from './data.js';
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
+import {
+  ensureAchievementArchive, getAchievementBonuses,
+  trackAchievementStat, markAchievementFlag, checkAllAchievements
+} from './achievements.js';
 
 const $ = id => document.getElementById(id);
 
@@ -50,11 +54,18 @@ export const state = {
   nextUid: 1,
   waveDmgMap: new Map(),
   totalRunDmgMap: new Map(),
+  runTrack: {
+    noHitRun: true,
+    altarUsed: false,
+    popUpgraded: false,
+    relicCoins: 0,
+    ancientRelics: []
+  },
   stats: {},
   player: { x:384, y:235, vx:0, vy:0, hp:105, maxHp:105, spd:106, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false },
   saveData: {
     schemaVersion: SAVE_SCHEMA_VERSION,
-    archive: { bestWave:0, totalKills:0, clears:0, discovered:[], itemStage:{}, usedCounts:{}, charStats:{} },
+    archive: { bestWave:0, totalKills:0, clears:0, discovered:[], itemStage:{}, usedCounts:{}, charStats:{}, achievements:{ unlocked:[], stats:{} } },
     checkpoint: null
   }
 };
@@ -62,6 +73,7 @@ export const state = {
 let hooks = {
   showToast: () => {},
   triggerGoldFlash: () => {},
+  onAchievementUnlock: () => {},
   sfx: { hit:()=>{}, shoot:()=>{}, slash:()=>{}, coin:()=>{}, buy:()=>{}, merge:()=>{}, evolve:()=>{}, hurt:()=>{}, rush:()=>{}, boss:()=>{}, snap:()=>{} },
   renderPrepScreen: () => {},
   renderBuffLinesSvg: () => {}
@@ -185,7 +197,10 @@ export function recordDiscovery(id, isUsed = false, stage = 1) {
   if (!arc.itemStage) arc.itemStage = {};
   if (!arc.discovered.includes(id)) arc.discovered.push(id);
   const prev = arc.itemStage[id] || 0;
-  if (stage > prev) arc.itemStage[id] = stage;
+  if (stage > prev) {
+    arc.itemStage[id] = stage;
+    if (stage >= 2) checkAllAchievements(arc, hooks.onAchievementUnlock);
+  }
   if (isUsed) arc.usedCounts[id] = (arc.usedCounts[id] || 0) + 1;
 }
 
@@ -253,6 +268,7 @@ export function buyPopUpgrade() {
   state.gold -= cost;
   state.maxPop += 1;
   state.popUpgradedThisRound = true;
+  if (state.runTrack) state.runTrack.popUpgraded = true;
   hooks.sfx.buy();
   hooks.showToast(`👥 최대 인구수 +1 증가! (현재 ${state.maxPop})`);
   savePrepCheckpoint();
@@ -320,6 +336,7 @@ export function prayGoldenAltar(kind) {
   }
   state.gold -= cost;
   state.altarUses = (state.altarUses || 0) + 1;
+  if (state.runTrack) state.runTrack.altarUsed = true;
 
   if (kind === 'dmg') {
     state.permDmgBonus += 0.08;
@@ -367,8 +384,11 @@ export function forgeSelectedWeapon() {
   }
   state.gold -= cost;
   it.forgeLv = lv + 1;
+  if (it.forgeLv >= MAX_FORGE_LV) {
+    trackAchievementStat(state.saveData.archive, 'maxForgeCount', 1, hooks.onAchievementUnlock);
+  }
   hooks.sfx.merge();
-  hooks.showToast(`🔨 [${def.name}] +${it.forgeLv} 연마 성공! (공 +12%, 공속 +4%)`);
+  hooks.showToast(`🔨 [${def.name}] +${it.forgeLv} 연마! (공 +6%, 공속 +5%, 치명 +3%, 사거리 +5%)`);
   recalcStats(true);
   savePrepCheckpoint();
   hooks.renderPrepScreen();
@@ -440,6 +460,7 @@ function executeEvolutionOnBoard(targetBoard, targetIt, evo, srcItem) {
   state.selection = { kind: targetBoard, uid: targetIt.uid };
   hooks.sfx.evolve();
   if (resDef?.tier === 'mythic') {
+    trackAchievementStat(state.saveData.archive, 'mythicCraftCount', 1, hooks.onAchievementUnlock);
     hooks.triggerGoldFlash(`🌟 신화 진화 완성! [${resDef.name}] 탄생!`, finalId);
   } else {
     hooks.showToast(`✨ 진화 성공! [${resDef?.name || finalId}] ★${targetIt.star} 완성!`);
@@ -484,6 +505,7 @@ export function craftRecipeFromModal(rec) {
   state.selection = { kind: targetBoard, uid: created.uid };
   hooks.sfx.evolve();
   if (resDef?.tier === 'mythic') {
+    trackAchievementStat(state.saveData.archive, 'mythicCraftCount', 1, hooks.onAchievementUnlock);
     hooks.triggerGoldFlash(`🌟 신화 진화 완성! [${resDef.name}] 탄생!`, finalId);
   } else {
     hooks.showToast(`✨ [${resDef?.name || finalId}] 제작 완료!`);
@@ -534,9 +556,11 @@ export function loadSaveData() {
           discovered,
           itemStage,
           usedCounts: (p.archive.usedCounts && typeof p.archive.usedCounts === 'object') ? p.archive.usedCounts : {},
-          charStats
+          charStats,
+          achievements: (p.archive.achievements && typeof p.archive.achievements === 'object') ? p.archive.achievements : { unlocked: [], stats: {} }
         };
       }
+      ensureAchievementArchive(state.saveData.archive);
       if (p.checkpoint && p.checkpoint.freeMode === true) {
         const cp = p.checkpoint;
         state.saveData.checkpoint = {
@@ -555,6 +579,13 @@ export function loadSaveData() {
           altarUses: Math.round(safeNum(cp.altarUses, 0, 0, 99)),
           overdriveMode: !!cp.overdriveMode,
           hp: safeNum(cp.hp, 100, 1, 99999),
+          runTrack: (cp.runTrack && typeof cp.runTrack === 'object') ? {
+            noHitRun: cp.runTrack.noHitRun !== false,
+            altarUsed: !!cp.runTrack.altarUsed,
+            popUpgraded: !!cp.runTrack.popUpgraded,
+            relicCoins: Math.round(safeNum(cp.runTrack.relicCoins, 0, 0, 9999)),
+            ancientRelics: Array.isArray(cp.runTrack.ancientRelics) ? cp.runTrack.ancientRelics : []
+          } : { noHitRun: true, altarUsed: false, popUpgraded: false, relicCoins: 0, ancientRelics: [] },
           bagItems: sanitizeSavedItems(cp.bagItems),
           storageItems: sanitizeSavedItems(cp.storageItems),
           shop: Array.isArray(cp.shop) ? cp.shop.filter(s => s && ITEMS_BY_ID[s.id]) : []
@@ -585,6 +616,7 @@ export function savePrepCheckpoint() {
     altarUses: state.altarUses || 0,
     overdriveMode: !!state.overdriveMode,
     hp: state.player.hp,
+    runTrack: { ...(state.runTrack || { noHitRun: true, altarUsed: false, popUpgraded: false, relicCoins: 0, ancientRelics: [] }) },
     bagItems: state.bagItems.map(({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct }) => ({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct })),
     storageItems: state.storageItems.map(({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct }) => ({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct })),
     shop: state.shop.map(s => ({ ...s }))
@@ -596,6 +628,8 @@ export function processWaveEndEconomyAndProducers() {
   const producedNames = [];
   let piggyInterestTotal = 0;
   let gamblerGold = 0;
+  let gamblerWinCount = 0;
+  let eggsCount = 0;
   let merchantInterest = 0;
   const fixedWaveGold = state.stats.waveGold || 0;
   if (fixedWaveGold > 0) state.gold += fixedWaveGold;
@@ -614,7 +648,6 @@ export function processWaveEndEconomyAndProducers() {
     const star = it.star || 1;
 
     if (def.gimmick === 'fat_piggy') {
-      // 배부른 돼지저금통: 보유 골드 15% 단리 적립 (★1: 15G / ★2: 20G / ★3: 28G 상한)
       const cap = star === 1 ? 15 : (star === 2 ? 20 : 28);
       const interest = Math.min(cap, Math.max(2, Math.round(state.gold * 0.15)));
       it.savedGold = (it.savedGold || 0) + interest;
@@ -627,6 +660,7 @@ export function processWaveEndEconomyAndProducers() {
         state.gold += gGain;
         state.freeRerolls += 1;
         gamblerGold += gGain;
+        gamblerWinCount++;
       }
     }
 
@@ -650,10 +684,18 @@ export function processWaveEndEconomyAndProducers() {
           const spot = findFreeBoardSpot('storage', pickId, 0);
           state.storageItems.push(makeItem(pickId, 1, spot.xPct, spot.yPct, 0));
           producedNames.push(pDef.name);
+          if (pickId === 'r_egg') eggsCount++;
         }
       }
     }
   });
+
+  const arc = state.saveData.archive;
+  if (piggyInterestTotal > 0) trackAchievementStat(arc, 'piggyInterest', piggyInterestTotal, hooks.onAchievementUnlock);
+  if (gamblerWinCount > 0) trackAchievementStat(arc, 'gamblerWins', gamblerWinCount, hooks.onAchievementUnlock);
+  if (eggsCount > 0) trackAchievementStat(arc, 'eggsProduced', eggsCount, hooks.onAchievementUnlock);
+  const econGold = fixedWaveGold + merchantInterest + gamblerGold;
+  if (econGold > 0) trackAchievementStat(arc, 'totalGoldEarned', econGold, hooks.onAchievementUnlock);
 
   return { producedNames, piggyInterestTotal, gamblerGold, fixedWaveGold, merchantInterest };
 }
@@ -682,14 +724,15 @@ function matchesRelicDirectionPx(dirType, dx, dy, rDim, tDim) {
 export function recalcStats(keepHpRatio = true) {
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
   const prevRatio = state.player.maxHp > 0 ? clamp(state.player.hp / state.player.maxHp, 0, 1) : 1;
+  const achBonus = getAchievementBonuses(state.saveData.archive);
 
   const st = {
     maxHp: ch.hp + (state.permHpBonus || 0), spd: ch.spd, armor: ch.armor || 0, waveHeal: 0, waveGold: 0,
     dmgPct: state.permDmgBonus || 0, cdrPct: state.permCdrBonus || 0,
-    crit: 0.05 + (ch.critBonus || 0) + (state.permCritBonus || 0), critDmg: 1.75, lifesteal: 0,
+    crit: 0.05 + (ch.critBonus || 0) + (state.permCritBonus || 0) + (achBonus.permCrit || 0), critDmg: 1.75, lifesteal: 0,
     goldBonus: (ch.goldMult || 1) - 1, luck: 0, rerollDisc: 0,
-    rngPct: 0, aoePct: 0, elemDmgPct: 0, spdPct: 0, projSpdPct: 0, buffDur: 0,
-    bonusProj: 0, pierce: 0, knockback: 1.0,
+    rngPct: 0, aoePct: 0, elemDmgPct: 0, spdPct: achBonus.permSpd || 0, projSpdPct: 0, buffDur: 0,
+    bonusProj: achBonus.bonusProj || 0, extraAttack: achBonus.extraAttack || 0, pierce: 0, knockback: 1.0,
     allyDmgPct: 0, allyCdrPct: 0, allyCrit: 0.12, allyVamp: 0,
     prodSellBonus: 0, extraProdChance: 0, foodStartHaste: false, merchantInterest: 0,
     gimmicks: new Set(), gimmickStars: new Map(),
@@ -731,7 +774,6 @@ export function recalcStats(keepHpRatio = true) {
 
     st.slotBuffs.set(it.uid, { dmgPct:0, cdrPct:0, crit:0, bonusProj:0, vamp:0, pierce:0, philoAmp:false });
 
-    // v10: 무기·석판·유물·동료 모두 직업 시너지(cls) 합산!
     if (def.cls && st.synCounts[def.cls] !== undefined) {
       if (!uniqueSynIds.has(def.cls)) uniqueSynIds.set(def.cls, new Set());
       uniqueSynIds.get(def.cls).add(it.id);
@@ -748,7 +790,7 @@ export function recalcStats(keepHpRatio = true) {
     }
   });
 
-  // 가위바위보(삼위일체) & 탐욕왕(보유 아이템 비례) 보너스 (성급 스케일링 반영)
+  // 가위바위보(삼위일체) & 탐욕왕(보유 아이템 비례 + v10.10 최대 상한 Cap)
   if (st.gimmicks.has('rps') && hasMelee && hasRanged && hasMagic) {
     const rs = st.gimmickStars.get('rps') || 1;
     st.dmgPct += (rs === 1 ? 0.45 : (rs === 2 ? 0.70 : 1.00));
@@ -756,7 +798,8 @@ export function recalcStats(keepHpRatio = true) {
   if (st.gimmicks.has('greed_king')) {
     const gs = st.gimmickStars.get('greed_king') || 1;
     const perItem = gs === 1 ? 0.08 : (gs === 2 ? 0.12 : 0.17);
-    st.dmgPct += state.bagItems.length * perItem;
+    const cap = gs === 1 ? 1.00 : (gs === 2 ? 1.40 : 1.80);
+    st.dmgPct += Math.min(cap, state.bagItems.length * perItem);
   }
 
   Object.keys(SYNERGIES).forEach(k => {
@@ -765,7 +808,6 @@ export function recalcStats(keepHpRatio = true) {
     st.synLevels[k] = c >= 4 ? 2 : (c >= 2 ? 1 : 0);
   });
 
-  // v10 확정 9대 직업 시너지 스탯 적용 (4시너지 특수 기믹은 combat.js에서 발동)
   if (st.synLevels['전사'] >= 1)   { st.maxHp += 30; st.armor += 2; st.dmgPct += 0.12; }
   if (st.synLevels['전사'] >= 2)   { st.maxHp += 40; st.armor += 3; }
   if (st.synLevels['광전사'] >= 1) { st.dmgPct += 0.15; st.lifesteal += 0.05; }
@@ -820,7 +862,25 @@ export function recalcStats(keepHpRatio = true) {
     if (rDef.dirBuff.philoAmp) sb.philoAmp = true;
   });
 
-  // 골드 획득 배율 인플레이션 상한 (+100%, 최대 2배)
+  // 도전과제 체크: 진형의 설계자(무기 1개에 석판 9개 동시 적용) & 쌍둥이 신화
+  const buffCntByTarget = new Map();
+  links.filter(l => l.kind === 'buff').forEach(l => {
+    buffCntByTarget.set(l.to.uid, (buffCntByTarget.get(l.to.uid) || 0) + 1);
+  });
+  for (const [uid, cnt] of buffCntByTarget.entries()) {
+    if (cnt >= 9) {
+      const targetIt = state.bagItems.find(x => x.uid === uid);
+      if (targetIt && ITEMS_BY_ID[targetIt.id]?.type === 'weapon') {
+        markAchievementFlag(state.saveData.archive, 'nineSlabsOnOne', hooks.onAchievementUnlock);
+        break;
+      }
+    }
+  }
+  const mInfo = getOwnedMythicInfo();
+  if (mInfo.weapons >= 2 && mInfo.allies >= 2) {
+    markAchievementFlag(state.saveData.archive, 'twinMythics', hooks.onAchievementUnlock);
+  }
+
   st.goldBonus = clamp(st.goldBonus, 0, 1.0);
 
   state.stats = st;
@@ -830,7 +890,7 @@ export function recalcStats(keepHpRatio = true) {
 }
 
 // ============================================================================
-// 상점 시스템 (v10: 6칸 2×3 스마트 슬롯 개편)
+// 상점 시스템 (6칸 2×3 스마트 슬롯)
 // ============================================================================
 export function getShopSlotCount() {
   return 6;
@@ -877,7 +937,6 @@ function pickShopPoolItem(forceRarePlus = false, slotIdx = 0) {
   else if (r < w.common + w.rare + w.unique) tier = 'unique';
   else tier = 'legendary';
 
-  // v10 스마트 슬롯 배분: 0~2번 무기 / 3~4번 방향 석판 / 5번 스페셜 창작·생산·용병 재료
   const shopFilter = x => x.shopPool !== false && !x.evoOnly;
   let baseList = WEAPONS_LIST;
   if (slotIdx >= 3 && slotIdx <= 4) {
@@ -892,7 +951,6 @@ function pickShopPoolItem(forceRarePlus = false, slotIdx = 0) {
   if (!pool.length) pool = WEAPONS_LIST.filter(x => x.tier === 'common');
 
   const ownedIds = new Set([...state.bagItems, ...state.storageItems].map(x => x.id));
-  // 보유 아이템과 조합 가능한 짝꿍 재료에 1.6배 가중치 부여
   const partnerIds = new Set();
   RECIPES.forEach(rec => {
     if (rec.mats.some(m => ownedIds.has(m))) {
@@ -909,7 +967,6 @@ function pickShopPoolItem(forceRarePlus = false, slotIdx = 0) {
   return weighted[0].it;
 }
 
-// 상점 아이템이 현재 보유 재료와 즉시 조합 가능한지 상시 판별
 export function canShopItemCombineWithOwned(itemId) {
   const def = ITEMS_BY_ID[itemId];
   if (!def) return false;
@@ -975,13 +1032,13 @@ function checkVendingFishRefund(cost) {
     const chance = fishStar === 1 ? 0.25 : (fishStar === 2 ? 0.35 : 0.48);
     if (Math.random() < chance) {
       state.gold += cost;
+      trackAchievementStat(state.saveData.archive, 'vendingRefund', cost, hooks.onAchievementUnlock);
       hooks.sfx.coin();
       hooks.showToast(`🧲 자판기 낚시(★${fishStar}) 성공! +${cost}G 전액 환급!`);
     }
   }
 }
 
-// 상점 슬롯 결제 + 자판기 낚시 환급 공통 헬퍼
 function chargeShopSlot(idx) {
   const slot = state.shop[idx];
   if (!slot || slot.sold) return { ok: false };
@@ -1023,7 +1080,6 @@ export function buyShopItem(idx) {
   return true;
 }
 
-// 진형판 ↔ 보류 창고 원탭/더블클릭 빠른 이동
 export function quickTransferItem(boardKind, uid) {
   if (state.phase !== 'PREP') return false;
   if (boardKind === 'bag') {
@@ -1059,7 +1115,6 @@ export function quickTransferItem(boardKind, uid) {
   return true;
 }
 
-// 보류 창고 자동 정렬 (mode: 'tier' 등급순 | 'name' 이름순)
 export function sortStorageItems(mode = 'tier') {
   if (!state.storageItems.length) return;
   state.storageItems.sort((a, b) => {
@@ -1243,13 +1298,11 @@ export function updateDragPreview() {
   state.drag.hoverBoard = boardKind;
   state.drag.snapResult = res;
 
-  // 자석 스냅 순간에만 경쾌한 찰칵 효과음 재생
   if (res.snapped && !state.drag.wasSnapped) {
     hooks.sfx.snap();
   }
   state.drag.wasSnapped = !!res.snapped;
 
-  // 진형판 위 드래그 중 실시간 버프선 미리보기 계산
   if (boardKind === 'bag' && !res.overlapTarget) {
     const virtualItem = {
       ...state.drag.item,
@@ -1339,7 +1392,6 @@ export function finishDragSession() {
       return;
     }
 
-    // 합성/진화가 아닌 다른 아이템 위에 드롭 시 위치 맞바꾸기 (Swap)
     if (d.sourceKind === 'bag' || d.sourceKind === 'storage') {
       const fromList = d.sourceKind === 'bag' ? state.bagItems : state.storageItems;
       const orig = fromList.find(x => x.uid === d.uid);
@@ -1353,7 +1405,6 @@ export function finishDragSession() {
           recalcStats(true); savePrepCheckpoint(); hooks.renderPrepScreen();
           return;
         } else {
-          // 진형판 ↔ 보류 창고 간 1:1 교체(Swap)
           const popMap = getEffectivePopMap(state.bagItems);
           const bagOutPop = targetBoard === 'bag' ? (popMap.get(targetIt.uid) ?? 1) : (popMap.get(orig.uid) ?? 1);
           const bagInDef = targetBoard === 'bag' ? ITEMS_BY_ID[orig.id] : ITEMS_BY_ID[targetIt.id];

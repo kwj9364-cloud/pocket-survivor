@@ -7,7 +7,7 @@ import {
   ELEMENT_TAGS, BIOMES, calcPopUpgradeCost, getFreeItemDims,
   TIERS, SYNERGIES, CHARACTERS, WEAPONS_LIST, RELICS_LIST,
   ITEMS_BY_ID, TOTAL_CODEX_ITEMS, RECIPES, ENEMY_TYPES, ELITE_CODEX_LIST,
-  evaluateRecipeMatch, findRecipeMaterials
+  getItemObtainText, evaluateRecipeMatch, findRecipeMaterials
 } from './data.js';
 import { SpriteEngine, drawSpriteFit } from './sprites.js';
 import {
@@ -26,6 +26,10 @@ import {
   INT_W, INT_H, keys, joy, resetJoy, bindCombatHooks,
   resizeBattleCanvas, stopBattleLoop, startWaveBattle, setBattlePaused
 } from './combat.js';
+import {
+  ACHIEVEMENT_CATEGORIES, ACHIEVEMENTS_LIST, ensureAchievementArchive,
+  getAchievementBonuses, getAchievementSummary, checkAllAchievements
+} from './achievements.js';
 
 const $ = id => document.getElementById(id);
 
@@ -114,15 +118,31 @@ function showToast(msg, dur = 1900) {
   toastTimer = setTimeout(() => el.classList.add('hidden'), dur);
 }
 
-let mythicCutinTimer = null;
-function triggerGoldFlash(msg, mythicId = null) {
-  const ov = $('goldFlashOverlay');
-  if (ov) {
-    ov.classList.remove('hidden', 'px-flash');
-    void ov.offsetWidth;
-    ov.classList.add('px-flash');
-    setTimeout(() => ov.classList.add('hidden'), 450);
-  }
+const achBannerQueue = [];
+let achBannerActive = false;
+function pumpAchBannerQueue() {
+  if (achBannerActive || !achBannerQueue.length) return;
+  const def = achBannerQueue.shift();
+  const el = $('achToastBanner');
+  if (!el || !def) return;
+  achBannerActive = true;
+  if ($('achToastTitle')) $('achToastTitle').textContent = `🏆 도전과제 달성! [${def.name}]`;
+  if ($('achToastSub')) $('achToastSub').textContent = `${def.secretGoal} · ${def.rewardText}`;
+  el.classList.remove('hidden');
+  sfx.mythic();
+  setTimeout(() => {
+    el.classList.add('hidden');
+    achBannerActive = false;
+    setTimeout(pumpAchBannerQueue, 180);
+  }, 3100);
+}
+
+function onAchievementUnlock(def) {
+  if (!def) return;
+  persistSave();
+  achBannerQueue.push(def);
+  pumpAchBannerQueue();
+}
   if (mythicId && ITEMS_BY_ID[mythicId]) {
     const cutin = $('mythicCutinOverlay');
     const box = $('mythicCutinBox');
@@ -204,7 +224,9 @@ function setPhase(nextPhase) {
 
 function renderTitleScreen() {
   const arc = state.saveData.archive;
-  $('titleArchiveText').textContent = `최고 ${arc.bestWave}W · 처치 ${arc.totalKills} · 클리어 ${arc.clears}회 · 도감 ${arc.discovered.length}/${TOTAL_CODEX_ITEMS}`;
+  const achSum = getAchievementSummary(arc);
+  $('titleArchiveText').textContent = `최고 ${arc.bestWave}W · 처치 ${arc.totalKills} · 클리어 ${arc.clears}회 · 도감 ${arc.discovered.length}/${TOTAL_CODEX_ITEMS} · 업적 ${achSum.unlocked}/${achSum.total}`;
+  if ($('titleAchBtn')) $('titleAchBtn').textContent = `🏆 도전과제 (${achSum.pct}%)`;
   $('continueRunBtn').classList.toggle('hidden', !state.saveData.checkpoint);
 
   const grid = $('charSelectGrid');
@@ -232,13 +254,14 @@ function renderTitleScreen() {
 
 function startNewRun() {
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
+  const achBonus = getAchievementBonuses(state.saveData.archive);
   state.wave = 1;
   state.gold = START_GOLD;
   state.rerollCost = 3;
   state.freeRerolls = 0;
   state.kills = 0;
   state.shopPity = 0;
-  state.maxPop = START_POP;
+  state.maxPop = START_POP + (achBonus.startPop || 0);
   state.popUpgradedThisRound = false;
   state.permDmgBonus = 0;
   state.permHpBonus = 0;
@@ -257,6 +280,13 @@ function startNewRun() {
   state.selection = null;
   state.waveDmgMap = new Map();
   state.totalRunDmgMap = new Map();
+  state.runTrack = {
+    noHitRun: true,
+    altarUsed: false,
+    popUpgraded: false,
+    relicCoins: achBonus.startRelicCoins || 0,
+    ancientRelics: []
+  };
 
   (ch.startItems || []).forEach((id, idx) => {
     if (!ITEMS_BY_ID[id]) return;
@@ -264,6 +294,14 @@ function startNewRun() {
     const yPct = 48;
     state.bagItems.push(makeItem(id, 1, xPct, yPct, 0));
   });
+
+  if (achBonus.startLegendWeapon) {
+    const legWeapons = WEAPONS_LIST.filter(w => w.tier === 'legendary');
+    if (legWeapons.length) {
+      const pick = legWeapons[Math.floor(Math.random() * legWeapons.length)];
+      grantItemToBagOrStorage(pick.id, 1);
+    }
+  }
 
   recalcStats(false);
   rollShop(true);
@@ -1302,13 +1340,18 @@ function renderCodexDetail(entry) {
   });
 
   if (!entry.found) {
-    statsEl.textContent = '상점 구매 또는 진화 조합으로 발견하세요.';
+    const obtainTxt = getItemObtainText(entry.id);
+    statsEl.textContent = obtainTxt ? `📍 획득처: ${obtainTxt}` : '상점 구매 또는 진화 조합으로 발견하세요.';
     descEl.textContent = '아직 기록되지 않은 미발견 항목입니다.';
   } else {
+    const obtainTxt = getItemObtainText(entry.id);
     statsEl.textContent = def.type === 'weapon'
       ? `공격 ${def.dmg} · 쿨 ${def.cd}s · 사거리 ${def.rng} · 👥${def.popCost}`
       : `👥${def.popCost}${def.dirSym ? ` · 방향(${def.dirSym})` : ''} · 사용 ${state.saveData.archive.usedCounts?.[entry.id] || 0}회`;
-    descEl.textContent = def.desc || '';
+    descEl.innerHTML = `
+      <div>${def.desc || ''}</div>
+      ${obtainTxt ? `<div class="mt-1 text-[9.5px] font-bold text-sky-900">📍 획득처: ${obtainTxt}</div>` : ''}
+    `;
   }
 
   // 관련 조합식 (제작법 & 재료 활용처 · 클릭 시 해당 도감 항목으로 즉시 점프)
@@ -1381,6 +1424,79 @@ function closeCodexModal() {
 }
 
 // ============================================================================
+// 6-B. 🏆 비밀 도전과제 모달 (이름만 공개 · 미달성 목표는 ???로 비공개)
+// ============================================================================
+let achCatFilter = 'all';
+
+function renderAchievementModal() {
+  const arc = state.saveData.archive;
+  const ac = ensureAchievementArchive(arc);
+  const unlockedSet = new Set(ac?.unlocked || []);
+  const sum = getAchievementSummary(arc);
+  const bonus = getAchievementBonuses(arc);
+
+  if ($('achSummaryText')) $('achSummaryText').textContent = `${sum.unlocked} / ${sum.total} (${sum.pct}%)`;
+  if ($('achBonusBar')) {
+    const parts = [];
+    if (bonus.startRelicCoins > 0) parts.push(`🪙 방랑상점 초기 재화 +${bonus.startRelicCoins}`);
+    if (bonus.startPop > 0) parts.push(`👥 시작 인구수 +${bonus.startPop}`);
+    if (bonus.permCrit > 0) parts.push(`🎯 영구 치명타 +${Math.round(bonus.permCrit * 100)}%`);
+    if (bonus.permSpd > 0) parts.push(`👟 영구 이속 +${Math.round(bonus.permSpd * 100)}%`);
+    if (bonus.bonusProj > 0) parts.push(`🏹 기본 투사체 +${bonus.bonusProj}`);
+    if (bonus.extraAttack > 0) parts.push(`⚔️ 기본 공격 횟수 +${bonus.extraAttack}`);
+    if (bonus.unlockedItems.size > 0) parts.push(`🔓 해금 보상 ${bonus.unlockedItems.size}종`);
+    $('achBonusBar').innerHTML = parts.length
+      ? `<b class="text-[#7a4b1e]">✨ 적용 중인 영구 보상:</b> ${parts.join(' · ')}`
+      : `<span class="text-[#594636]">도전과제는 이름만 공개되며 목표는 비밀(<b>???</b>)입니다. 달성하면 목표와 영구 보상이 해금됩니다!</span>`;
+  }
+
+  document.querySelectorAll('.ach-cat-btn').forEach(btn => {
+    btn.classList.toggle('px-btn-gold', btn.dataset.achcat === achCatFilter);
+  });
+
+  const grid = $('achListGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+
+  const list = ACHIEVEMENTS_LIST.filter(a => achCatFilter === 'all' || a.cat === achCatFilter);
+  list.forEach(def => {
+    const done = unlockedSet.has(def.id);
+    const catInfo = ACHIEVEMENT_CATEGORIES[def.cat] || { label: def.cat, icon: '🏆' };
+    const card = document.createElement('div');
+    card.className = `p-2.5 border-2 rounded space-y-1 ${
+      done ? 'bg-amber-50 border-amber-600 shadow-sm' : 'bg-[#efe2c6] border-[#8c7350] opacity-90'
+    }`;
+    card.innerHTML = `
+      <div class="flex items-center justify-between gap-1.5">
+        <div class="text-xs font-bold ${done ? 'text-[#7c2d12]' : 'text-[#241810]'}">
+          ${done ? '✅' : '🔒'} ${def.name}
+        </div>
+        <span class="px-1.5 py-0.5 text-[9px] font-bold rounded ${done ? 'bg-emerald-600 text-white' : 'bg-[#3b2f27] text-[#fef3c7]'}">
+          ${done ? '달성' : catInfo.icon}
+        </span>
+      </div>
+      <div class="text-[10.5px] ${done ? 'text-[#241810] font-bold' : 'text-[#7a644b] italic'}">
+        ${done ? `목표: ${def.secretGoal}` : '목표: ??? (비밀 조건)'}
+      </div>
+      <div class="text-[10px] font-bold ${done ? 'text-emerald-800' : 'text-[#7a4b1e]'} pt-0.5 border-t border-[#d8c7a8]">
+        ${def.rewardText}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function openAchievementModal() {
+  checkAllAchievements(state.saveData.archive, onAchievementUnlock);
+  renderAchievementModal();
+  $('achModal').classList.remove('hidden');
+}
+
+function closeAchievementModal() {
+  $('achModal').classList.add('hidden');
+}
+
+// ============================================================================
 // 7. 일시정지 빌드 요약 & 게임 종료 MVP 결산 리포트
 // ============================================================================
 let lastEndCopyText = '';
@@ -1432,6 +1548,41 @@ function endGame(victory) {
     clears: (prevCs.clears || 0) + (victory ? 1 : 0),
     runs: (prevCs.runs || 0) + 1
   };
+
+  if (victory) {
+    const ac = ensureAchievementArchive(arc);
+    if (ac) {
+      const st = state.stats || {};
+      const bag = state.bagItems || [];
+      const shieldIds = new Set(['r_wood_shield', 'r_iron_shield', 'r_mirror_shield']);
+      const hasShield = bag.some(it => shieldIds.has(it.id));
+      const mercCount = bag.filter(it => ITEMS_BY_ID[it.id]?.allyType).length;
+      const weapons = bag.filter(it => ITEMS_BY_ID[it.id]?.type === 'weapon');
+      const hasUniquePlusWeapon = weapons.some(it => ['unique', 'legendary', 'mythic'].includes(ITEMS_BY_ID[it.id]?.tier));
+      const hasMelee = weapons.some(it => ITEMS_BY_ID[it.id]?.style === 'melee');
+      const hasMagic = weapons.some(it => {
+        const d = ITEMS_BY_ID[it.id];
+        return d && d.style !== 'melee' && (d.cls === '마법사' || (d.elem && d.elem !== 'none'));
+      });
+      const hasRanged = weapons.some(it => {
+        const d = ITEMS_BY_ID[it.id];
+        return d && d.style !== 'melee' && d.cls !== '마법사' && (!d.elem || d.elem === 'none');
+      });
+
+      if ((st.armor || 0) <= 0 && !hasShield) ac.stats.flags.noArmorClear = true;
+      if (mercCount === 0) ac.stats.flags.soloClear = true;
+      if (mercCount >= 6) ac.stats.flags.sixMercClear = true;
+      if (weapons.length <= 2) ac.stats.flags.maxTwoWeaponsClear = true;
+      if (st.gimmicks?.has('rps') && hasMelee && hasRanged && hasMagic) ac.stats.flags.rpsClear = true;
+      if (!hasUniquePlusWeapon) ac.stats.flags.noUniqueWeaponClear = true;
+      if (state.overdriveMode) ac.stats.overdriveClears[chId] = true;
+      if (!state.runTrack?.altarUsed && !state.runTrack?.popUpgraded) ac.stats.flags.asceticClear = true;
+      if (state.runTrack?.noHitRun) ac.stats.flags.flawlessRun = true;
+
+      checkAllAchievements(arc, onAchievementUnlock);
+    }
+  }
+
   state.saveData.checkpoint = null;
   persistSave();
 
@@ -1477,6 +1628,7 @@ function bindEvents() {
   $('startRunBtn').onclick = startNewRun;
   $('continueRunBtn').onclick = continueSavedRun;
   $('titleCodexBtn').onclick = openCodexModal;
+  if ($('titleAchBtn')) $('titleAchBtn').onclick = openAchievementModal;
 
   // 정비 화면
   if ($('prepAltarBtn')) $('prepAltarBtn').onclick = openAltarModal;
@@ -1484,6 +1636,15 @@ function bindEvents() {
   if ($('overdriveBtn')) $('overdriveBtn').onclick = toggleOverdriveMode;
   $('prepRecipeBtn').onclick = openRecipeModal;
   $('prepCodexBtn').onclick = openCodexModal;
+  if ($('prepAchBtn')) $('prepAchBtn').onclick = openAchievementModal;
+  if ($('closeAchBtn')) $('closeAchBtn').onclick = closeAchievementModal;
+  document.querySelectorAll('.ach-cat-btn').forEach(btn => {
+    btn.onclick = () => {
+      achCatFilter = btn.dataset.achcat || 'all';
+      sfx.hit();
+      renderAchievementModal();
+    };
+  });
   $('prepMuteBtn').onclick = toggleMute;
   $('muteBtn').onclick = toggleMute;
   $('expandPopBtn').onclick = buyPopUpgrade;
@@ -1543,11 +1704,6 @@ function bindEvents() {
       renderCodexBook(true);
     };
   });
-  const cbImg = $('codexBookImg');
-  if (cbImg) {
-    cbImg.onload = () => cbImg.classList.remove('hidden');
-    if (cbImg.complete && cbImg.naturalWidth > 0) cbImg.classList.remove('hidden');
-  }
 
   // 일시정지 & 결산
   $('pauseBtn').onclick = () => setPausedUi(true);
@@ -1629,6 +1785,10 @@ function bindEvents() {
       rotateSelectedItem();
     }
     if (e.code === 'Escape') {
+      if ($('achModal') && !$('achModal').classList.contains('hidden')) {
+        closeAchievementModal();
+        return;
+      }
       if ($('codexModal') && !$('codexModal').classList.contains('hidden')) {
         closeCodexModal();
         return;
@@ -1676,6 +1836,7 @@ SpriteEngine.onCustomLoad = () => {
 bindBagShopHooks({
   showToast,
   triggerGoldFlash,
+  onAchievementUnlock,
   sfx,
   renderPrepScreen,
   renderBuffLinesSvg
@@ -1684,6 +1845,7 @@ bindBagShopHooks({
 bindCombatHooks({
   setPhase,
   showToast,
+  onAchievementUnlock,
   sfx,
   endGame
 });
