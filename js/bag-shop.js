@@ -12,6 +12,7 @@ import {
   ensureAchievementArchive, getAchievementBonuses,
   trackAchievementStat, markAchievementFlag, checkAllAchievements
 } from './achievements.js';
+import { ANCIENT_RELICS_BY_ID, hasAncientRelic } from './ancient-relics.js';
 
 const $ = id => document.getElementById(id);
 
@@ -61,6 +62,7 @@ export const state = {
     relicCoins: 0,
     ancientRelics: []
   },
+  wanderingShop: { open: false, offers: [] },
   stats: {},
   player: { x:384, y:235, vx:0, vy:0, hp:105, maxHp:105, spd:106, facing:1, invuln:0, walkT:0, moving:false, hasteT:0, revived:false },
   saveData: {
@@ -83,10 +85,22 @@ export function bindBagShopHooks(h) { hooks = { ...hooks, ...h }; }
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const getEquippedWeapons = () => state.bagItems.filter(it => ITEMS_BY_ID[it.id]?.type === 'weapon');
 
-// 에테르 경량 코어(밀착 무기 -1) & 발할라의 군기(모든 용병 -1) 반영 실효 인구수 계산
+// 고대유물 [은둔자의 붉은 인장] 반영 실효 최대 인구수
+export function getEffectiveMaxPop() {
+  const arIds = state.runTrack?.ancientRelics || [];
+  if (hasAncientRelic(arIds, 'ar_hermit_seal')) {
+    return Math.max(4, Math.floor(state.maxPop * 0.70));
+  }
+  return state.maxPop;
+}
+
+// 에테르 경량 코어 · 발할라의 군기 · 고대유물(빛과 그림자 / 온실 속 화초) 반영 실효 인구수 계산
 export function getEffectivePopMap(itemsList = state.bagItems) {
   const map = new Map();
+  const arIds = state.runTrack?.ancientRelics || [];
   const hasValhalla = itemsList.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'valhalla_flag');
+  const hasLightShadow = hasAncientRelic(arIds, 'ar_light_shadow');
+  const hasGreenhouse = hasAncientRelic(arIds, 'ar_greenhouse_plant');
   const links = computeRelicBuffLinksForList(itemsList);
   const discountedUids = new Set();
   links.forEach(l => {
@@ -100,6 +114,8 @@ export function getEffectivePopMap(itemsList = state.bagItems) {
     const def = ITEMS_BY_ID[it.id];
     let cost = def?.popCost ?? 1;
     if (hasValhalla && def?.allyType) cost = Math.max(1, cost - 1);
+    if (hasGreenhouse && def?.allyType) cost = Math.max(1, cost - 1);
+    if (hasLightShadow && (it.xPct ?? 50) >= 50) cost = Math.max(0, cost - 1);
     if (discountedUids.has(it.uid)) cost = Math.max(0, cost - 1);
     map.set(it.uid, cost);
   });
@@ -115,9 +131,11 @@ export const getUsedPop = () => {
 
 export function getIncomingPopCost(def) {
   if (!def) return 1;
+  const arIds = state.runTrack?.ancientRelics || [];
   let cost = def.popCost ?? 1;
   const hasValhalla = state.bagItems.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'valhalla_flag');
   if (hasValhalla && def.allyType) cost = Math.max(1, cost - 1);
+  if (hasAncientRelic(arIds, 'ar_greenhouse_plant') && def.allyType) cost = Math.max(1, cost - 1);
   return cost;
 }
 
@@ -127,6 +145,7 @@ export function computeRelicBuffLinksForList(itemsList) {
   const rect = arenaEl ? arenaEl.getBoundingClientRect() : null;
   const bw = (rect && rect.width > 40) ? rect.width : 420;
   const bh = (rect && rect.height > 40) ? rect.height : 310;
+  const hasBrokenMirror = hasAncientRelic(state.runTrack?.ancientRelics || [], 'ar_broken_mirror');
 
   itemsList.forEach(relic => {
     const rDef = ITEMS_BY_ID[relic.id];
@@ -134,7 +153,8 @@ export function computeRelicBuffLinksForList(itemsList) {
     const rx = (relic.xPct / 100) * bw;
     const ry = (relic.yPct / 100) * bh;
     const rDim = getFreeItemDims(rDef.shape, relic.rot || 0);
-    const maxCnt = rDef.maxTargets || 2;
+    const baseMaxCnt = rDef.maxTargets || 2;
+    const maxCnt = hasBrokenMirror ? Math.max(1, Math.floor(baseMaxCnt / 2)) : baseMaxCnt;
     const candidates = [];
 
     itemsList.forEach(target => {
@@ -244,13 +264,46 @@ export function findFreeBoardSpot(boardKind, itemId, rot = 0) {
 export function grantItemToBagOrStorage(itemId, star = 1, evoTier = 0, forgeLv = 0) {
   const def = ITEMS_BY_ID[itemId];
   if (!def) return false;
-  if (getUsedPop() + getIncomingPopCost(def) <= state.maxPop) {
+  if (getUsedPop() + getIncomingPopCost(def) <= getEffectiveMaxPop()) {
     const spot = findFreeBoardSpot('bag', itemId, 0);
     state.bagItems.push(makeItem(itemId, star, spot.xPct, spot.yPct, 0, evoTier, forgeLv));
   } else {
     const spot = findFreeBoardSpot('storage', itemId, 0);
     state.storageItems.push(makeItem(itemId, star, spot.xPct, spot.yPct, 0, evoTier, forgeLv));
   }
+  return true;
+}
+
+// v11.0 방랑상점 고대유물 구매 (리롤 불가 · 인구수 미소모 · 영구 런 버프)
+export function buyAncientRelicOffer(idx) {
+  if (state.phase !== 'PREP') return false;
+  const ws = state.wanderingShop;
+  if (!ws || !ws.open || !Array.isArray(ws.offers)) return false;
+  const offer = ws.offers[idx];
+  if (!offer || offer.sold) return false;
+  const def = ANCIENT_RELICS_BY_ID[offer.id];
+  if (!def) return false;
+  if (!state.runTrack) state.runTrack = { noHitRun: true, altarUsed: false, popUpgraded: false, relicCoins: 0, ancientRelics: [] };
+  if ((state.runTrack.relicCoins || 0) < offer.cost) {
+    hooks.showToast(`고대 주화 부족! (필요 🏺${offer.cost} · 보유 🏺${state.runTrack.relicCoins || 0})`);
+    return false;
+  }
+
+  state.runTrack.relicCoins -= offer.cost;
+  offer.sold = true;
+  if (!Array.isArray(state.runTrack.ancientRelics)) state.runTrack.ancientRelics = [];
+  if (!state.runTrack.ancientRelics.includes(offer.id)) {
+    state.runTrack.ancientRelics.push(offer.id);
+  }
+  if (offer.id === 'ar_spendthrift_dice') {
+    state.freeRerolls = (state.freeRerolls || 0) + 15;
+  }
+
+  hooks.sfx.evolve();
+  hooks.triggerGoldFlash(`🏺 고대유물 [${def.name}] 각인 완료!`);
+  recalcStats(true);
+  savePrepCheckpoint();
+  hooks.renderPrepScreen();
   return true;
 }
 
@@ -482,7 +535,7 @@ export function craftRecipeFromModal(rec) {
 
   const finalId = resolveProbResult(match.id, match.probRes);
   const resDef = ITEMS_BY_ID[finalId];
-  const canBag = getUsedPop() + getIncomingPopCost(resDef) <= state.maxPop;
+  const canBag = getUsedPop() + getIncomingPopCost(resDef) <= getEffectiveMaxPop();
   const targetBoard = canBag ? 'bag' : 'storage';
   const spot = (first && first.kind === targetBoard)
     ? { xPct: first.item.xPct ?? 50, yPct: first.item.yPct ?? 50 }
@@ -586,6 +639,10 @@ export function loadSaveData() {
             relicCoins: Math.round(safeNum(cp.runTrack.relicCoins, 0, 0, 9999)),
             ancientRelics: Array.isArray(cp.runTrack.ancientRelics) ? cp.runTrack.ancientRelics : []
           } : { noHitRun: true, altarUsed: false, popUpgraded: false, relicCoins: 0, ancientRelics: [] },
+          wanderingShop: (cp.wanderingShop && typeof cp.wanderingShop === 'object') ? {
+            open: !!cp.wanderingShop.open,
+            offers: Array.isArray(cp.wanderingShop.offers) ? cp.wanderingShop.offers.filter(o => o && ANCIENT_RELICS_BY_ID[o.id]) : []
+          } : { open: false, offers: [] },
           bagItems: sanitizeSavedItems(cp.bagItems),
           storageItems: sanitizeSavedItems(cp.storageItems),
           shop: Array.isArray(cp.shop) ? cp.shop.filter(s => s && ITEMS_BY_ID[s.id]) : []
@@ -617,6 +674,10 @@ export function savePrepCheckpoint() {
     overdriveMode: !!state.overdriveMode,
     hp: state.player.hp,
     runTrack: { ...(state.runTrack || { noHitRun: true, altarUsed: false, popUpgraded: false, relicCoins: 0, ancientRelics: [] }) },
+    wanderingShop: state.wanderingShop ? {
+      open: !!state.wanderingShop.open,
+      offers: Array.isArray(state.wanderingShop.offers) ? state.wanderingShop.offers.map(o => ({ ...o })) : []
+    } : { open: false, offers: [] },
     bagItems: state.bagItems.map(({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct }) => ({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct })),
     storageItems: state.storageItems.map(({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct }) => ({ id, star, rot, evoTier, forgeLv, savedGold, xPct, yPct })),
     shop: state.shop.map(s => ({ ...s }))
@@ -851,16 +912,37 @@ export function recalcStats(keepHpRatio = true) {
     const rDef = ITEMS_BY_ID[l.from.id];
     const starM = l.from.star === 1 ? 1.0 : (l.from.star === 2 ? 1.65 : 2.40);
     const ampM = relicAmpMap.get(l.from.uid) || 1.0;
+    const mirrorM = hasAncientRelic(state.runTrack?.ancientRelics || [], 'ar_broken_mirror') ? 1.8 : 1.0;
+    const mult = starM * ampM * mirrorM;
     const sb = st.slotBuffs.get(l.to.uid);
     if (!sb) return;
-    if (rDef.dirBuff.dmgPct) sb.dmgPct += rDef.dirBuff.dmgPct * starM * ampM;
-    if (rDef.dirBuff.cdrPct) sb.cdrPct += rDef.dirBuff.cdrPct * starM * ampM;
-    if (rDef.dirBuff.crit)   sb.crit += rDef.dirBuff.crit * starM * ampM;
-    if (rDef.dirBuff.vamp)   sb.vamp += rDef.dirBuff.vamp * starM * ampM;
+    if (rDef.dirBuff.dmgPct) sb.dmgPct += rDef.dirBuff.dmgPct * mult;
+    if (rDef.dirBuff.cdrPct) sb.cdrPct += rDef.dirBuff.cdrPct * mult;
+    if (rDef.dirBuff.crit)   sb.crit += rDef.dirBuff.crit * mult;
+    if (rDef.dirBuff.vamp)   sb.vamp += rDef.dirBuff.vamp * mult;
     if (rDef.dirBuff.pierce) sb.pierce += rDef.dirBuff.pierce;
     if (rDef.dirBuff.bonusProj) sb.bonusProj += rDef.dirBuff.bonusProj;
     if (rDef.dirBuff.philoAmp) sb.philoAmp = true;
   });
+
+  // v11.0 고대유물 18선 전역 스탯 반영
+  const arIds = state.runTrack?.ancientRelics || [];
+  const hasAR = (id) => hasAncientRelic(arIds, id);
+  if (hasAR('ar_no_more')) { st.dmgPct += 0.50; }
+  if (hasAR('ar_thin_ice')) { st.crit += 0.35; st.critDmg += 0.80; }
+  if (hasAR('ar_hermit_seal')) { st.dmgPct += 0.45; st.cdrPct += 0.20; }
+  if (hasAR('ar_lead_crown')) { st.armor += 8; st.aoePct += 0.40; }
+  if (hasAR('ar_greenhouse_plant')) { st.allyDmgPct += 0.80; }
+  if (hasAR('ar_brass_key')) {
+    st.dmgPct += Math.min(0.60, state.storageItems.length * 0.05);
+  }
+  if (hasAR('ar_cracked_metronome')) {
+    const anySynActive = Object.values(st.synLevels).some(lv => lv >= 1);
+    if (!anySynActive) {
+      st.dmgPct += 0.40;
+      st.cdrPct += 0.35;
+    }
+  }
 
   // 도전과제 체크: 진형의 설계자(무기 1개에 석판 9개 동시 적용) & 쌍둥이 신화
   const buffCntByTarget = new Map();
@@ -884,8 +966,15 @@ export function recalcStats(keepHpRatio = true) {
   st.goldBonus = clamp(st.goldBonus, 0, 1.0);
 
   state.stats = st;
-  state.player.maxHp = Math.max(40, Math.round(st.maxHp));
-  state.player.spd = Math.round(st.spd * (1 + st.spdPct));
+  let finalMaxHp = Math.max(40, Math.round(st.maxHp));
+  if (hasAR('ar_no_more')) finalMaxHp = Math.max(10, Math.round(finalMaxHp * 0.25));
+  if (hasAR('ar_thin_ice')) finalMaxHp = 3;
+  state.player.maxHp = finalMaxHp;
+
+  let finalSpd = Math.round(st.spd * (1 + st.spdPct));
+  if (hasAR('ar_lead_crown')) finalSpd = Math.max(40, Math.round(finalSpd * 0.50));
+  state.player.spd = finalSpd;
+
   state.player.hp = keepHpRatio ? clamp(Math.round(state.player.maxHp * prevRatio), 1, state.player.maxHp) : state.player.maxHp;
 }
 
@@ -899,9 +988,14 @@ export function getShopSlotCount() {
 export function getShopSlotEffectiveCost(slot) {
   if (!slot) return 0;
   let cost = slot.cost || 0;
+  const def = ITEMS_BY_ID[slot.id];
+  const arIds = state.runTrack?.ancientRelics || [];
   const hasGreed = state.bagItems.some(it => ITEMS_BY_ID[it.id]?.gimmick === 'greed_king');
   const masterKeyStar = state.bagItems.reduce((mx, it) => ITEMS_BY_ID[it.id]?.gimmick === 'master_key' ? Math.max(mx, it.star || 1) : mx, 0);
   if (hasGreed) cost = Math.round(cost * 1.2);
+  if (hasAncientRelic(arIds, 'ar_brass_key') && def && (def.tier === 'common' || def.tier === 'rare')) {
+    cost = Math.round(cost * 1.5);
+  }
   if (masterKeyStar > 0 && slot.locked) {
     const disc = masterKeyStar === 1 ? 2 : (masterKeyStar === 2 ? 3 : 5);
     cost = Math.max(1, cost - disc);
@@ -1060,7 +1154,7 @@ export function buyShopItem(idx) {
   const slot = charge.slot;
   const def = ITEMS_BY_ID[slot.id];
 
-  if (getUsedPop() + getIncomingPopCost(def) <= state.maxPop) {
+  if (getUsedPop() + getIncomingPopCost(def) <= getEffectiveMaxPop()) {
     const spot = findFreeBoardSpot('bag', slot.id, 0);
     const created = makeItem(slot.id, 1, spot.xPct, spot.yPct, 0);
     state.bagItems.push(created);
@@ -1096,8 +1190,9 @@ export function quickTransferItem(boardKind, uid) {
     const def = it ? ITEMS_BY_ID[it.id] : null;
     if (!it || !def) return false;
     const needPop = getIncomingPopCost(def);
-    if (getUsedPop() + needPop > state.maxPop) {
-      hooks.showToast(`👥 인구수 부족! (${getUsedPop()}/${state.maxPop} · 필요 ${needPop})`);
+    const effMax = getEffectiveMaxPop();
+    if (getUsedPop() + needPop > effMax) {
+      hooks.showToast(`👥 인구수 부족! (${getUsedPop()}/${effMax} · 필요 ${needPop})`);
       return false;
     }
     state.storageItems = state.storageItems.filter(x => x.uid !== uid);
@@ -1335,7 +1430,7 @@ export function updateDragPreview() {
       }
     } else if (boardKind === 'bag' && state.drag.sourceKind !== 'bag') {
       const def = ITEMS_BY_ID[state.drag.item.id];
-      if (getUsedPop() + getIncomingPopCost(def) > state.maxPop) {
+      if (getUsedPop() + getIncomingPopCost(def) > getEffectiveMaxPop()) {
         borderCls = 'border-rose-600 bg-rose-400/35';
       }
     }
@@ -1409,8 +1504,9 @@ export function finishDragSession() {
           const bagOutPop = targetBoard === 'bag' ? (popMap.get(targetIt.uid) ?? 1) : (popMap.get(orig.uid) ?? 1);
           const bagInDef = targetBoard === 'bag' ? ITEMS_BY_ID[orig.id] : ITEMS_BY_ID[targetIt.id];
           const nextPop = getUsedPop() - bagOutPop + getIncomingPopCost(bagInDef);
-          if (nextPop > state.maxPop) {
-            hooks.showToast(`👥 교체 후 인구수 초과! (${nextPop}/${state.maxPop})`);
+          const effMax = getEffectiveMaxPop();
+          if (nextPop > effMax) {
+            hooks.showToast(`👥 교체 후 인구수 초과! (${nextPop}/${effMax})`);
             hooks.renderPrepScreen();
             return;
           }
@@ -1439,8 +1535,9 @@ export function finishDragSession() {
 
   if (targetBoard === 'bag' && d.sourceKind !== 'bag') {
     const needPop = getIncomingPopCost(def);
-    if (getUsedPop() + needPop > state.maxPop) {
-      hooks.showToast(`👥 인구수 부족! (${getUsedPop()}/${state.maxPop} · 필요 ${needPop}) 보류 창고에 보관하세요.`);
+    const effMax = getEffectiveMaxPop();
+    if (getUsedPop() + needPop > effMax) {
+      hooks.showToast(`👥 인구수 부족! (${getUsedPop()}/${effMax} · 필요 ${needPop}) 보류 창고에 보관하세요.`);
       hooks.renderPrepScreen();
       return;
     }

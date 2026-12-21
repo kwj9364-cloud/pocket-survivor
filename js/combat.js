@@ -1,5 +1,5 @@
 // ============================================================================
-// js/combat.js - v10.9 전투 엔진 (신화 기믹 · 전 등급 VFX · 코드 모션 · 미러 그림자)
+// js/combat.js - v11.0 전투 엔진 (투사체 비율 · 황금고블린 부드러운 이동 · 고대유물 18선)
 // ============================================================================
 
 import {
@@ -13,6 +13,7 @@ import {
 import {
   ensureAchievementArchive, trackAchievementStat, markAchievementFlag, checkAllAchievements
 } from './achievements.js';
+import { hasAncientRelic, rollWanderingShopOffers } from './ancient-relics.js';
 
 const $ = id => document.getElementById(id);
 
@@ -241,6 +242,8 @@ export function startWaveBattle() {
   const biome = BIOMES[cfg.biomeIdx] || BIOMES[0];
   const ch = CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
   const st = state.stats;
+  const arIds = state.runTrack?.ancientRelics || [];
+  const hasAR = (id) => hasAncientRelic(arIds, id);
 
   state.paused = false;
   state.waveDmgMap = new Map();
@@ -259,7 +262,7 @@ export function startWaveBattle() {
   p.hasteT = st.foodStartHaste ? 8.0 : 0;
   p.revived = false;
 
-  if (st.gimmicks.has('blood_contract')) {
+  if (st.gimmicks.has('blood_contract') && !hasAR('ar_thin_ice')) {
     p.hp = Math.max(1, Math.round(p.hp * 0.85));
   }
 
@@ -277,14 +280,24 @@ export function startWaveBattle() {
     }
   });
 
+  // 고대유물 [두 얼굴의 꼭두각시]: 진형판 최좌측 2배 / 최우측 비활성화
+  const equippedWeapons = getEquippedWeapons();
+  let leftMostUid = null, rightMostUid = null;
+  if (hasAR('ar_two_face_puppet') && equippedWeapons.length >= 1) {
+    const sortedByX = [...equippedWeapons].sort((a, b) => (a.xPct ?? 50) - (b.xPct ?? 50));
+    leftMostUid = sortedByX[0].uid;
+    if (sortedByX.length >= 2) rightMostUid = sortedByX[sortedByX.length - 1].uid;
+  }
+
   const runtimeWeapons = [];
   const pushRuntimeWeapon = (it, copyMult = 1.0) => {
     const def = ITEMS_BY_ID[it.id];
     if (!def || def.type !== 'weapon') return;
+    if (rightMostUid !== null && it.uid === rightMostUid && copyMult === 1.0) return;
+
     const sb = st.slotBuffs.get(it.uid) || { dmgPct:0, cdrPct:0, crit:0, bonusProj:0, vamp:0, pierce:0, philoAmp:false };
     const starM = it.star === 1 ? 1.0 : (it.star === 2 ? 1.65 : 2.40);
     const forgeLv = it.forgeLv || 0;
-    // v10.10 연마 역할 분리: 공 +6%, 공속 +5%, 치명 +3%, 사거리 +5%
     const forgeDmgM = 1 + forgeLv * 0.06;
     const forgeCdr = forgeLv * 0.05;
     const forgeCrit = forgeLv * 0.03;
@@ -294,16 +307,57 @@ export function startWaveBattle() {
     const fafnirBonus = (def.elem === '화염' && st.gimmicks.has('fafnir_scale'))
       ? ((st.gimmickStars.get('fafnir_scale') || 1) === 1 ? 0.35 : ((st.gimmickStars.get('fafnir_scale') || 1) === 2 ? 0.55 : 0.80))
       : 0;
+
+    // 고대유물 무기별 보정
+    let arDmgMult = 1.0;
+    let arCdrBonus = 0;
+    let arCdMult = 1.0;
+    let arRngMult = 1.0;
+    let arPierceAdd = 0;
+
+    if (hasAR('ar_light_shadow')) {
+      if ((it.xPct ?? 50) < 50) { arDmgMult *= 1.35; arCdrBonus += 0.35; }
+      else { arDmgMult *= 0.75; arCdrBonus -= 0.25; }
+    }
+    if (hasAR('ar_heavy_weight')) { arDmgMult *= 2.4; arCdMult *= 2.0; }
+    if (hasAR('ar_fanatic_arcane')) {
+      const isMagic = def.cls === '마법사' || (def.elem && def.elem !== 'none');
+      if (isMagic) { arDmgMult *= 1.30; arCdrBonus += 0.15; }
+      else arDmgMult *= 0.50;
+    }
+    if (hasAR('ar_folded_bowstring')) {
+      if (def.style === 'melee') arCdMult *= 0.60;
+      else arRngMult *= 0.30;
+    }
+    if (hasAR('ar_broken_gatling') && def.style === 'ranged') {
+      arCdMult *= 0.50;
+      arPierceAdd += 1;
+    }
+    if (hasAR('ar_greenhouse_plant')) arDmgMult *= 0.65;
+    if (leftMostUid !== null && it.uid === leftMostUid) arDmgMult *= 2.0;
+
+    const totalCdr = clamp((st.cdrPct || 0) + (sb.cdrPct || 0) + forgeCdr + arCdrBonus, -0.5, 0.78);
+    let cd = Math.max(0.12, def.cd * (1 - totalCdr) * arCdMult);
+
+    // 고대유물 [일격필살의 목검]: 쿨타임 2.0초 고정, 잃은 공속 10%당 피해 +20%
+    if (hasAR('ar_wooden_sword')) {
+      if (cd < 2.0) {
+        const lostSpeedRatio = (2.0 / Math.max(0.12, cd)) - 1;
+        arDmgMult *= (1 + Math.max(0, lostSpeedRatio) * 2.0);
+      }
+      cd = 2.0;
+    }
+
     const dmg = Math.max(1, Math.round(
-      def.dmg * starM * forgeDmgM * styleMult * copyMult *
+      def.dmg * starM * forgeDmgM * styleMult * copyMult * arDmgMult *
       (1 + (st.dmgPct || 0) + (sb.dmgPct || 0) + elemBonus + fafnirBonus)
     ));
-    const totalCdr = clamp((st.cdrPct || 0) + (sb.cdrPct || 0) + forgeCdr, 0, 0.78);
-    const cd = Math.max(0.14, def.cd * (1 - totalCdr));
-    const rng = Math.round(def.rng * (1 + (def.style === 'melee' ? (st.aoePct || 0) * 0.5 : (st.rngPct || 0)) + forgeRngPct));
+    const rng = Math.max(28, Math.round(
+      def.rng * (1 + (def.style === 'melee' ? (st.aoePct || 0) * 0.5 : (st.rngPct || 0)) + forgeRngPct) * arRngMult
+    ));
     const crit = clamp((st.crit || 0.05) + (def.critBonus || 0) + (sb.crit || 0) + forgeCrit, 0, 1);
     const projCount = (def.projCount || 1) + (def.style === 'ranged' ? ((st.bonusProj || 0) + (sb.bonusProj || 0)) : 0);
-    const pierce = (def.pierce || 0) + (st.pierce || 0) + (sb.pierce || 0);
+    const pierce = (def.pierce || 0) + (st.pierce || 0) + (sb.pierce || 0) + arPierceAdd;
     const vamp = (st.lifesteal || 0) + (def.vamp || 0) + (sb.vamp || 0);
 
     runtimeWeapons.push({
@@ -326,7 +380,7 @@ export function startWaveBattle() {
     });
   };
 
-  getEquippedWeapons().forEach(it => {
+  equippedWeapons.forEach(it => {
     pushRuntimeWeapon(it, 1.0);
     if (copyMap.has(it.uid)) pushRuntimeWeapon(it, copyMap.get(it.uid));
   });
@@ -334,7 +388,7 @@ export function startWaveBattle() {
   if (!runtimeWeapons.length) {
     runtimeWeapons.push({
       uid: -1, id: 'iron_sword', def: ITEMS_BY_ID['iron_sword'],
-      star: 1, evoTier: 0, dmg: 13, baseCd: 0.78, t: 0.1,
+      star: 1, evoTier: 0, dmg: 13, baseCd: hasAR('ar_wooden_sword') ? 2.0 : 0.78, t: 0.1,
       rng: 48, crit: 0.05, projCount: 1, pierce: 0, vamp: 0, atkCount: 0, philoAmp: false, isCopy: false
     });
   }
@@ -389,11 +443,15 @@ export function startWaveBattle() {
     }
   }
 
+  const effectiveDuration = (!cfg.bossId && hasAR('ar_short_hourglass'))
+    ? Math.max(10, Math.round(cfg.duration * 0.70))
+    : cfg.duration;
+
   waveState = {
     cfg,
     biome,
     elapsed: 0,
-    duration: cfg.duration,
+    duration: effectiveDuration,
     spawnT: 0.4,
     goldGoblinSpawned: false,
     bossSpawned: false,
@@ -432,6 +490,7 @@ export function startWaveBattle() {
     bannerT: 0,
     waveKills: 0,
     waveLootGold: 0,
+    waveRelicCoins: 0,
     damageTaken: 0,
     healTotal: 0,
     killByWeapon: new Map(),
@@ -462,6 +521,8 @@ function spawnEnemy(typeId, opts = {}) {
   const isBoss = !!et.isBoss;
   const isElite = !isBoss && !!opts.isElite;
   const isFeverMob = !!opts.isFeverMob;
+  const arIds = state.runTrack?.ancientRelics || [];
+  const hourglassSpdMult = hasAncientRelic(arIds, 'ar_short_hourglass') ? 0.85 : 1.0;
 
   const side = Math.floor(Math.random() * 4);
   let x = ARENA_L + Math.random() * (ARENA_R - ARENA_L);
@@ -494,7 +555,7 @@ function spawnEnemy(typeId, opts = {}) {
     hp: baseHp,
     maxHp: baseHp,
     dmg: isFeverMob ? 0 : Math.round(et.dmg * dmgScale * (isElite ? 1.50 : 1.0)),
-    spd: et.spd * (isElite ? 1.10 : 1.0) * auraSpdMult,
+    spd: et.spd * (isElite ? 1.10 : 1.0) * auraSpdMult * hourglassSpdMult,
     gold: isFeverMob ? (typeId === 'gold_goblin' ? 10 : 3) : Math.round(et.gold * (isElite ? 3.0 : 1.0)),
     r: isBoss ? 25 : (isElite ? 17 : 12),
     isBoss,
@@ -542,8 +603,16 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
   if (!waveState || !e || e.hp <= 0) return 0;
   const st = state.stats;
   const p = state.player;
+  const arIds = state.runTrack?.ancientRelics || [];
 
   let dmg = rawDmg;
+
+  // 고대유물 [독수리의 외눈안경]: 멀수록 최대 2배, 가까울수록 최대 -50%
+  if (hasAncientRelic(arIds, 'ar_eagle_monocle') && !opts.isDot) {
+    const distToP = Math.hypot(e.x - p.x, e.y - p.y);
+    const distMult = clamp(0.5 + (distToP / 240) * 1.5, 0.5, 2.0);
+    dmg *= distMult;
+  }
 
   if (st.synLevels['광전사'] >= 2 && p.maxHp > 0) {
     const missingPct = clamp(1 - p.hp / p.maxHp, 0, 1);
@@ -609,9 +678,8 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
   const wDef = ITEMS_BY_ID[wid];
   const isMythicCrit = isCrit && wDef?.tier === 'mythic';
   if (!opts.isDot) {
-    // 타격 스파크 팝업 (vfx_hit_spark)
     if (isCrit || !wDef || wDef.tier !== 'common' || Math.random() < 0.45) {
-      addPopVfx(e.x, e.y, 'hit_spark', isCrit ? 28 : 20, 0.13);
+      addPopVfx(e.x, e.y, 'hit_spark', isCrit ? 26 : 18, 0.13);
     }
     addFloatText(
       e.x, e.y - 8,
@@ -625,7 +693,7 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
   }
 
   const vamp = opts.vamp || 0;
-  if (vamp > 0 && !opts.isDot && Math.random() < clamp(vamp * 2.5, 0, 0.85)) {
+  if (vamp > 0 && !opts.isDot && !hasAncientRelic(arIds, 'ar_thin_ice') && Math.random() < clamp(vamp * 2.5, 0, 0.85)) {
     const heal = Math.max(1, Math.round(finalDmg * vamp));
     if (p.hp < p.maxHp) {
       p.hp = Math.min(p.maxHp, p.hp + heal);
@@ -639,7 +707,6 @@ function damageEnemy(e, rawDmg, critChance, wid, opts = {}) {
     if (elem === '화염') { e.burnT = 3.0 * philoM; e.burnDps = Math.max(e.burnDps, finalDmg * 0.22 * philoM); }
     else if (elem === '빙결') {
       e.chillT = Math.max(e.chillT, 2.5 * philoM);
-      // 신화 서리한 기믹: 1.5초 완전 빙결(정지)
       if (wid === 'w_frostmourne' && !e.isBoss) e.freezeT = Math.max(e.freezeT, 1.5);
     }
     else if (elem === '독') { e.poisonT = 3.0 * philoM; e.poisonDps = Math.max(e.poisonDps, finalDmg * 0.18 * philoM); }
@@ -682,7 +749,6 @@ function handleEnemyDeath(e, wid) {
 
   addSparkParticles(e.x, e.y, e.isBoss ? '#fde047' : (e.isElite ? (e.aura?.color || '#c084fc') : '#fca5a5'), e.isBoss ? 22 : 7, e.isBoss ? 140 : 85);
 
-  // v10.10 엘리트 분열 오라: 처치 시 일반 몬스터 2마리 분열
   if (e.isElite && e.aura?.id === 'split' && waveState.enemies.length < 64) {
     addFloatText(e.x, e.y - 18, '🟣 분열!', '#c084fc', 11);
     for (let s = 0; s < 2; s++) {
@@ -699,7 +765,6 @@ function handleEnemyDeath(e, wid) {
     }
   }
 
-  // 신화 서리한 기믹: 얼어붙은 적 처치 시 얼음 가시 6방향 연쇄 파쇄!
   if ((e.freezeT > 0 || (e.chillT > 0 && wid === 'w_frostmourne')) && waveState.weapons.some(rw => rw.id === 'w_frostmourne')) {
     addPopVfx(e.x, e.y, 'boom_ice', 40, 0.24, Math.random() * Math.PI, '#7dd3fc');
     for (let k = 0; k < 6; k++) {
@@ -720,9 +785,11 @@ function handleEnemyDeath(e, wid) {
     waveState.assassinHasteT = 2.0;
   }
 
+  const arIds = state.runTrack?.ancientRelics || [];
+  const hourglassDropMult = hasAncientRelic(arIds, 'ar_short_hourglass') ? 1.5 : 1.0;
   const luckBonus = (state.stats.luck || 0) + (state.stats.gimmicks.has('loaded_dice') ? 0.20 : 0);
   const coinCnt = e.isBoss ? 8 : (e.typeId === 'gold_goblin' ? 5 : (e.isElite ? 3 : 1));
-  const coinVal = Math.max(1, Math.round((e.gold / coinCnt) * (1 + (state.stats.goldBonus || 0))));
+  const coinVal = Math.max(1, Math.round((e.gold / coinCnt) * (1 + (state.stats.goldBonus || 0)) * hourglassDropMult));
   for (let i = 0; i < coinCnt; i++) {
     waveState.drops.push({
       kind: 'coin',
@@ -732,6 +799,15 @@ function handleEnemyDeath(e, wid) {
       life: 16
     });
   }
+
+  // v11.0 방랑상점 전용 고대 주화 드랍 (엘리트: 행운 연동 확률 1개 / 보스: 확정 2~3개)
+  if (e.isBoss) {
+    const rCoins = Math.random() < (0.35 + luckBonus) ? 3 : 2;
+    waveState.drops.push({ kind: 'relic_coin', x: e.x, y: e.y - 8, val: rCoins, life: 22 });
+  } else if (e.isElite && Math.random() < clamp(0.45 + luckBonus * 0.85, 0.45, 0.95)) {
+    waveState.drops.push({ kind: 'relic_coin', x: e.x, y: e.y - 6, val: 1, life: 20 });
+  }
+
   if (Math.random() < (e.isElite ? 0.35 : 0.05) + luckBonus * 0.12) {
     waveState.drops.push({ kind: 'meat', x: e.x, y: e.y, val: Math.round(state.player.maxHp * 0.18), life: 16 });
   }
@@ -775,11 +851,15 @@ function handleEnemyDeath(e, wid) {
 function fireWeapon(rw) {
   const p = state.player;
   const def = rw.def;
-  const target = findNearestEnemy(p.x, p.y, rw.rng);
+  const arIds = state.runTrack?.ancientRelics || [];
+  const randomGatling = def.style === 'ranged' && hasAncientRelic(arIds, 'ar_broken_gatling');
+  const target = randomGatling ? findNearestEnemy(p.x, p.y, rw.rng + 80) : findNearestEnemy(p.x, p.y, rw.rng);
   if (!target) return false;
 
   rw.atkCount = (rw.atkCount || 0) + 1;
-  const baseAng = Math.atan2(target.y - p.y, target.x - p.x);
+  const baseAng = randomGatling
+    ? (Math.random() * Math.PI * 2)
+    : Math.atan2(target.y - p.y, target.x - p.x);
   const auraTier = def.tier === 'mythic' ? 2 : (def.tier === 'legendary' || rw.evoTier >= 2 ? 1 : 0);
 
   // 1) 연쇄(chain) 무기
@@ -833,7 +913,6 @@ function fireWeapon(rw) {
     const sy = p.y + Math.sin(baseAng) * (reach * (isLowTierMelee ? 0.42 : 0.46));
     const isBleedMelee = def.elem === '출혈';
 
-    // 등급별 근접 잔상(Smear) 스프라이트 선택 (일반·희귀는 콤팩트한 반경)
     let meleeSpr = 'slash_basic';
     let tint = null;
     let scaleMult = isLowTierMelee ? 0.85 : 1.0;
@@ -855,14 +934,12 @@ function fireWeapon(rw) {
       life: 0.16,
       maxLife: 0.16
     });
-    // 발밑 바람 링(무게감 연출)
     waveState.slashes.push({
       x: p.x, y: p.y + 8, r: Math.min(44, reach * 0.50), ang: 0,
       isGroundRing: true, ringColor: rw.id === 'w_flame_gsword' ? '#f97316' : (rw.id === 'w_excalibur' ? '#fde047' : '#e2e8f0'),
       life: 0.20, maxLife: 0.20
     });
 
-    // 신화/전설 근접 시그니처 기믹 & 이펙트
     let isExcaliburJudge = false;
     if (rw.id === 'w_excalibur' && rw.atkCount % 3 === 0) {
       isExcaliburJudge = true;
@@ -907,8 +984,7 @@ function fireWeapon(rw) {
         e.y = clamp(e.y + (dy / len) * kb, ARENA_T + 8, ARENA_B - 8);
       }
     }
-    // 엑스칼리버 3타 심판 기믹: 맞춘 적 1명당 체력 +2 회복 (최대 +12)
-    if (isExcaliburJudge && hitCnt > 0 && p.hp < p.maxHp) {
+    if (isExcaliburJudge && hitCnt > 0 && p.hp < p.maxHp && !hasAncientRelic(arIds, 'ar_thin_ice')) {
       const heal = Math.min(12, hitCnt * 2);
       p.hp = Math.min(p.maxHp, p.hp + heal);
       waveState.healTotal += heal;
@@ -934,10 +1010,9 @@ function fireWeapon(rw) {
     if (state.stats.synLevels['총잡이'] >= 2 && waveState.gunShotCount % 4 === 0) {
       forceCrit = true;
     }
-    // 샷건/권총 부채꼴 총구 화염 (vfx_muzzle_fan)
     const mx = p.x + Math.cos(baseAng) * 18;
     const my = p.y + Math.sin(baseAng) * 18;
-    addPopVfx(mx, my, 'muzzle_fan', rw.id === 'w_peacemaker' ? 30 : 22, 0.12, baseAng, '#fde047');
+    addPopVfx(mx, my, 'muzzle_fan', rw.id === 'w_peacemaker' ? 28 : 20, 0.12, baseAng, '#fde047');
     addSparkParticles(mx, my, '#e2e8f0', 2, 45);
   }
 
@@ -1061,8 +1136,10 @@ function triggerBossPattern(b) {
 function damagePlayer(rawDmg) {
   const p = state.player;
   if (p.invuln > 0 || rawDmg <= 0) return;
+  const arIds = state.runTrack?.ancientRelics || [];
+  const isThinIce = hasAncientRelic(arIds, 'ar_thin_ice');
   const armor = state.stats.armor || 0;
-  const taken = Math.max(1, Math.round(rawDmg - armor * 0.8));
+  const taken = isThinIce ? 1 : Math.max(1, Math.round(rawDmg - armor * 0.8));
   p.hp = Math.max(0, p.hp - taken);
   p.invuln = 0.55;
   waveState.damageTaken += taken;
@@ -1073,7 +1150,6 @@ function damagePlayer(rawDmg) {
   updateBattleHud();
   if (navigator.vibrate) navigator.vibrate(35);
 
-  // 전사 4시너지: 피격 시 주변 충격파 반격
   if (state.stats.synLevels['전사'] >= 2) {
     waveState.slashes.push({ x: p.x, y: p.y, r: 78, ang: 0, isRing: true, ringColor: '#38bdf8', life: 0.28, maxLife: 0.28 });
     waveState.enemies.forEach(e => {
@@ -1084,10 +1160,9 @@ function damagePlayer(rawDmg) {
   }
 
   if (p.hp <= 0) {
-    // 신화 불사조의 활 기믹: 전투당 1회 40% 체력 부활 대폭발!
     if (waveState.hasPhoenixRevive && !p.revived) {
       p.revived = true;
-      p.hp = Math.max(1, Math.round(p.maxHp * 0.40));
+      p.hp = isThinIce ? 1 : Math.max(1, Math.round(p.maxHp * 0.40));
       p.invuln = 2.0;
       waveState.hitStop = 0.08;
       waveState.shake = 8;
@@ -1117,6 +1192,8 @@ function updateBattle(dt) {
   const p = state.player;
   const st = state.stats;
   const cfg = waveState.cfg;
+  const arIds = state.runTrack?.ancientRelics || [];
+  const hasHourglass = hasAncientRelic(arIds, 'ar_short_hourglass');
 
   waveState.shake = Math.max(0, waveState.shake - dt * 16);
   waveState.redPulse = Math.max(0, waveState.redPulse - dt * 1.8);
@@ -1173,8 +1250,9 @@ function updateBattle(dt) {
     }
 
     waveState.spawnT -= dt;
-    if (waveState.spawnT <= 0 && waveState.enemies.length < cfg.maxEnemies) {
-      waveState.spawnT = cfg.spawnInt * (waveState.bossSpawned ? 1.55 : 1.0);
+    const maxCap = hasHourglass ? Math.round(cfg.maxEnemies * 1.3) : cfg.maxEnemies;
+    if (waveState.spawnT <= 0 && waveState.enemies.length < maxCap) {
+      waveState.spawnT = cfg.spawnInt * (waveState.bossSpawned ? 1.55 : 1.0) * (hasHourglass ? 0.77 : 1.0);
       const pick = cfg.pool[Math.floor(Math.random() * cfg.pool.length)];
       const isElite = !cfg.bossId && Math.random() < cfg.eliteChance;
       spawnEnemy(pick, { isElite });
@@ -1186,7 +1264,6 @@ function updateBattle(dt) {
     }
   }
 
-  // 신화 광전사 군주 기믹: HP 50% 이하 시 광폭화!
   const berserkActive = waveState.hasBerserkerLord && (p.hp / Math.max(1, p.maxHp) <= 0.5);
 
   // 플레이어 이동
@@ -1236,11 +1313,10 @@ function updateBattle(dt) {
           waveState.waveLootGold += gain;
           addFloatText(sh.x, sh.y - 16, `⛩️ +${gain}G!`, '#fde047', 13);
         } else {
-          const heal = Math.round(p.maxHp * 0.35);
-          p.hp = Math.min(p.maxHp, p.hp + heal);
-          waveState.healTotal += heal;
+          const heal = hasAncientRelic(arIds, 'ar_thin_ice') ? 0 : Math.round(p.maxHp * 0.35);
+          if (heal > 0) { p.hp = Math.min(p.maxHp, p.hp + heal); waveState.healTotal += heal; }
           p.hasteT = Math.max(p.hasteT, 6.0);
-          addFloatText(sh.x, sh.y - 16, `⛩️ +${heal}HP & 가속!`, '#4ade80', 13);
+          addFloatText(sh.x, sh.y - 16, heal > 0 ? `⛩️ +${heal}HP & 가속!` : '⛩️ 가속!', '#4ade80', 13);
         }
         waveState.slashes.push({ x: sh.x, y: sh.y, r: 58, ang: 0, isRing: true, ringColor: sh.kind === 'gold' ? '#facc15' : '#38bdf8', life: 0.35, maxLife: 0.35 });
         hooks.sfx.evolve();
@@ -1251,15 +1327,17 @@ function updateBattle(dt) {
   }
 
   let cdSpeedMult = 1.0;
-  if (p.hasteT > 0) cdSpeedMult += 0.20;
-  if (waveState.assassinHasteT > 0) cdSpeedMult += 0.25;
-  if (inShrineChannel) cdSpeedMult += 0.30;
-  if (berserkActive) cdSpeedMult += 0.45;
-  if (st.gimmicks.has('death_sentence') || st.gimmicks.has('reaper_touch')) {
-    const ds = Math.max(st.gimmickStars.get('death_sentence') || 0, st.gimmickStars.get('reaper_touch') || 0);
-    const maxBoost = ds >= 3 ? 1.05 : (ds === 2 ? 0.80 : 0.55);
-    const miss = clamp(1 - p.hp / Math.max(1, p.maxHp), 0, 1);
-    cdSpeedMult += miss * maxBoost;
+  if (!hasAncientRelic(arIds, 'ar_wooden_sword')) {
+    if (p.hasteT > 0) cdSpeedMult += 0.20;
+    if (waveState.assassinHasteT > 0) cdSpeedMult += 0.25;
+    if (inShrineChannel) cdSpeedMult += 0.30;
+    if (berserkActive) cdSpeedMult += 0.45;
+    if (st.gimmicks.has('death_sentence') || st.gimmicks.has('reaper_touch')) {
+      const ds = Math.max(st.gimmickStars.get('death_sentence') || 0, st.gimmickStars.get('reaper_touch') || 0);
+      const maxBoost = ds >= 3 ? 1.05 : (ds === 2 ? 0.80 : 0.55);
+      const miss = clamp(1 - p.hp / Math.max(1, p.maxHp), 0, 1);
+      cdSpeedMult += miss * maxBoost;
+    }
   }
 
   waveState.weapons.forEach(rw => {
@@ -1310,7 +1388,7 @@ function updateBattle(dt) {
 
     al.t -= dt * (berserkActive && al.id === 's_berserker_lord' ? 1.45 : 1.0);
     if (al.t <= 0) {
-      if (al.def.allyType === 'healer' && p.hp < p.maxHp) {
+      if (al.def.allyType === 'healer' && p.hp < p.maxHp && !hasAncientRelic(arIds, 'ar_thin_ice')) {
         const heal = al.def.allyHeal || 4;
         p.hp = Math.min(p.maxHp, p.hp + heal);
         waveState.healTotal += heal;
@@ -1359,7 +1437,7 @@ function updateBattle(dt) {
     }
   });
 
-  // 미니 해골 AI (12초 수명 + 신화 네크로멘서 기믹: 사망/만료 시 자폭!)
+  // 미니 해골 AI
   for (let i = waveState.miniSkels.length - 1; i >= 0; i--) {
     const sk = waveState.miniSkels[i];
     sk.life -= dt;
@@ -1386,7 +1464,7 @@ function updateBattle(dt) {
     }
   }
 
-  // 공허의 낫 미니 블랙홀 업데이트 (적 끌어당기기 + 지속 피해)
+  // 공허의 낫 미니 블랙홀
   for (let i = waveState.blackholes.length - 1; i >= 0; i--) {
     const bh = waveState.blackholes[i];
     bh.life -= dt;
@@ -1413,7 +1491,7 @@ function updateBattle(dt) {
     }
   }
 
-  // 독립 위성 (나침반 / 블랙홀)
+  // 독립 위성
   waveState.orbs.forEach(orb => {
     orb.ang += orb.spd * dt;
     const ox = p.x + Math.cos(orb.ang) * orb.r;
@@ -1478,7 +1556,6 @@ function updateBattle(dt) {
           : (pr.elem === '화염' ? '#fb923c' : (pr.elem === '빙결' ? '#38bdf8' : '#fef08a')));
         addSparkParticles(pr.x, pr.y, hitSparkCol, pr.sprite === 'pebble' ? 4 : 3, 75);
 
-        // 장궁 관통 시 초록 파동
         if (pr.sprite === 'great_arrow') {
           waveState.slashes.push({ x: pr.x, y: pr.y, r: 18, ang: 0, isRing: true, ringColor: '#4ade80', life: 0.16, maxLife: 0.16 });
         }
@@ -1525,12 +1602,10 @@ function updateBattle(dt) {
     if (e.freezeT > 0) e.freezeT = Math.max(0, e.freezeT - dt);
     if (e.hp <= 0) { waveState.enemies.splice(i, 1); continue; }
 
-    // v10.10 엘리트 재생 오라: 초당 최대체력 2.5% 회복
     if (e.isElite && e.aura?.id === 'regen' && e.hp < e.maxHp) {
       e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.025 * dt);
     }
 
-    // 완전 빙결(서리한 기믹) 시 이동 & 공격 정지
     if (e.freezeT > 0) continue;
     e.animT += dt * 5;
 
@@ -1539,17 +1614,28 @@ function updateBattle(dt) {
     const dy = p.y - e.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
 
+    // v11.0 황금 고블린 부드러운 조향 AI (벽 경계 떨림·춤추기 완전 해결)
     if (e.typeId === 'gold_goblin') {
-      let vx = -(dx / dist) + (-dy / dist) * 0.45;
-      let vy = -(dy / dist) + (dx / dist) * 0.45;
-      if (e.x < ARENA_L + 65) vx += 1.4;
-      if (e.x > ARENA_R - 65) vx -= 1.4;
-      if (e.y < ARENA_T + 65) vy += 1.4;
-      if (e.y > ARENA_B - 65) vy -= 1.4;
-      const vl = Math.max(0.01, Math.hypot(vx, vy));
-      e.x = clamp(e.x + (vx / vl) * e.spd * slowM * dt, ARENA_L + 12, ARENA_R - 12);
-      e.y = clamp(e.y + (vy / vl) * e.spd * slowM * dt, ARENA_T + 14, ARENA_B - 12);
-      e.facing = vx >= 0 ? 1 : -1;
+      const margin = 85;
+      let tx = -(dx / dist) + (-dy / dist) * 0.55;
+      let ty = -(dy / dist) + (dx / dist) * 0.55;
+      const dL = e.x - ARENA_L;
+      const dR = ARENA_R - e.x;
+      const dT = e.y - ARENA_T;
+      const dB = ARENA_B - e.y;
+      if (dL < margin) tx += ((margin - dL) / margin) * 2.2;
+      if (dR < margin) tx -= ((margin - dR) / margin) * 2.2;
+      if (dT < margin) ty += ((margin - dT) / margin) * 2.2;
+      if (dB < margin) ty -= ((margin - dB) / margin) * 2.2;
+      const tl = Math.max(0.01, Math.hypot(tx, ty));
+      const desVx = (tx / tl) * e.spd * slowM;
+      const desVy = (ty / tl) * e.spd * slowM;
+      const steer = clamp(dt * 4.2, 0, 1);
+      e.vx = (e.vx || desVx) + (desVx - (e.vx || desVx)) * steer;
+      e.vy = (e.vy || desVy) + (desVy - (e.vy || desVy)) * steer;
+      e.x = clamp(e.x + e.vx * dt, ARENA_L + 12, ARENA_R - 12);
+      e.y = clamp(e.y + e.vy * dt, ARENA_T + 14, ARENA_B - 12);
+      if (Math.abs(e.vx) > 14) e.facing = e.vx >= 0 ? 1 : -1;
       e.coinDropT -= dt;
       if (e.coinDropT <= 0) {
         e.coinDropT = 1.6;
@@ -1638,10 +1724,17 @@ function updateBattle(dt) {
         waveState.waveLootGold += dr.val;
         trackAchievementStat(state.saveData.archive, 'totalGoldEarned', dr.val, hooks.onAchievementUnlock);
         hooks.sfx.coin();
+      } else if (dr.kind === 'relic_coin') {
+        if (state.runTrack) state.runTrack.relicCoins = (state.runTrack.relicCoins || 0) + dr.val;
+        waveState.waveRelicCoins += dr.val;
+        addFloatText(p.x, p.y - 18, `🏺+${dr.val}`, '#c084fc', 12);
+        hooks.sfx.evolve();
       } else if (dr.kind === 'meat') {
-        p.hp = Math.min(p.maxHp, p.hp + dr.val);
-        waveState.healTotal += dr.val;
-        addFloatText(p.x, p.y - 16, `+${dr.val}HP`, '#4ade80', 11);
+        if (!hasAncientRelic(arIds, 'ar_thin_ice')) {
+          p.hp = Math.min(p.maxHp, p.hp + dr.val);
+          waveState.healTotal += dr.val;
+          addFloatText(p.x, p.y - 16, `+${dr.val}HP`, '#4ade80', 11);
+        }
         hooks.sfx.buy();
       }
       waveState.drops.splice(i, 1);
@@ -1689,6 +1782,7 @@ function updateBattleHud() {
   if ($('hudHpBar')) $('hudHpBar').style.width = `${hpPct}%`;
   if ($('hudHpText')) $('hudHpText').textContent = `${Math.round(p.hp)}/${p.maxHp}`;
   if ($('hudGold')) $('hudGold').textContent = state.gold;
+  if ($('hudRelicCoins')) $('hudRelicCoins').textContent = state.runTrack?.relicCoins || 0;
   if ($('hudKills')) $('hudKills').textContent = state.kills;
   if ($('hudProgressFill')) {
     const prog = waveState.feverMode ? 100 : clamp((waveState.elapsed / Math.max(1, waveState.duration)) * 100, 0, 100);
@@ -1713,10 +1807,15 @@ function finishWaveSuccess() {
   stopBattleLoop();
   const clearedWave = state.wave;
   const wasBossWave = clearedWave % 5 === 0;
+  const arIds = state.runTrack?.ancientRelics || [];
 
   let collectedDropGold = 0;
   waveState.drops.forEach(dr => {
     if (dr.kind === 'coin') { state.gold += dr.val; waveState.waveLootGold += dr.val; collectedDropGold += dr.val; }
+    else if (dr.kind === 'relic_coin' && state.runTrack) {
+      state.runTrack.relicCoins = (state.runTrack.relicCoins || 0) + dr.val;
+      waveState.waveRelicCoins += dr.val;
+    }
   });
   if (collectedDropGold > 0) {
     trackAchievementStat(state.saveData.archive, 'totalGoldEarned', collectedDropGold, hooks.onAchievementUnlock);
@@ -1727,13 +1826,19 @@ function finishWaveSuccess() {
     return;
   }
 
+  // 고대유물 [탕진자의 주사위]: 웨이브 종료 시 남은 골드 증발 & 다음 턴 무료 리롤 +15
+  if (hasAncientRelic(arIds, 'ar_spendthrift_dice')) {
+    state.gold = 0;
+    state.freeRerolls = (state.freeRerolls || 0) + 15;
+  }
+
   const clearGold = Math.round((8 + clearedWave * 2) * (state.overdriveMode ? 1.35 : 1.0));
   state.gold += clearGold;
   trackAchievementStat(state.saveData.archive, 'totalGoldEarned', clearGold, hooks.onAchievementUnlock);
   const econ = processWaveEndEconomyAndProducers();
 
-  const waveHeal = (state.stats.waveHeal || 0) + 12;
-  state.player.hp = Math.min(state.player.maxHp, state.player.hp + waveHeal);
+  const waveHeal = hasAncientRelic(arIds, 'ar_thin_ice') ? 0 : ((state.stats.waveHeal || 0) + 12);
+  if (waveHeal > 0) state.player.hp = Math.min(state.player.maxHp, state.player.hp + waveHeal);
 
   let topKillName = '-', topKillVal = 0;
   waveState.killByWeapon.forEach((cnt, wid) => {
@@ -1745,6 +1850,16 @@ function finishWaveSuccess() {
   state.popUpgradedThisRound = false;
   state.rerollCost = Math.max(1, 3 - (state.stats.rerollDisc || 0));
 
+  // 보스 격파 직후 해당 라운드만 방랑상점 3종 진열 오픈
+  if (wasBossWave) {
+    state.wanderingShop = {
+      open: true,
+      offers: rollWanderingShopOffers(arIds, 3)
+    };
+  } else {
+    state.wanderingShop = { open: false, offers: [] };
+  }
+
   const arc = state.saveData.archive;
   arc.bestWave = Math.max(arc.bestWave, clearedWave);
   arc.totalKills = (arc.totalKills || 0) + waveState.waveKills;
@@ -1753,6 +1868,7 @@ function finishWaveSuccess() {
     clearedWave,
     clearGold,
     lootGold: waveState.waveLootGold + (econ.fixedWaveGold || 0) + (econ.gamblerGold || 0),
+    relicCoins: waveState.waveRelicCoins || 0,
     kills: waveState.waveKills,
     damageTaken: waveState.damageTaken,
     healTotal: waveState.healTotal + waveHeal,
@@ -1761,7 +1877,8 @@ function finishWaveSuccess() {
     producedNames: econ.producedNames,
     piggyInterestTotal: econ.piggyInterestTotal,
     merchantInterest: econ.merchantInterest,
-    nextIsBoss: state.wave % 5 === 0
+    nextIsBoss: state.wave % 5 === 0,
+    wanderingShopOpened: wasBossWave
   };
   state.pendingWaveClearModal = true;
   state.pendingMilestone = wasBossWave;
@@ -1778,6 +1895,17 @@ function finishWaveSuccess() {
 // ============================================================================
 function getSafeVfx(key) {
   return VFX_SPRITES[key] || VFX_SPRITES.slash_basic || VFX_SPRITES.slash || VFX_SPRITES.arrow || null;
+}
+
+// 투사체 원본 가로·세로 비율 유지 렌더링 (화살 등이 뭉툭해지지 않도록)
+function drawProjectileAspect(g, img, maxLen) {
+  if (!img) return;
+  const sw = img.width || 16;
+  const sh = img.height || 16;
+  const scale = maxLen / Math.max(sw, sh);
+  const dw = Math.max(3, Math.round(sw * scale));
+  const dh = Math.max(3, Math.round(sh * scale));
+  g.drawImage(img, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
 }
 
 function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fitMode = 'max', rotRad = 0, scaleX = 1) {
@@ -1865,7 +1993,7 @@ function renderBattle() {
     g.translate((Math.random() - 0.5) * waveState.shake * 2, (Math.random() - 0.5) * waveState.shake * 2);
   }
 
-  // 1) 3레이어 바이옴 바닥 (차분한 톤으로 이펙트 시인성 향상)
+  // 1) 바이옴 바닥
   g.fillStyle = bm.wallLo;
   g.fillRect(0, 0, INT_W, INT_H);
   g.fillStyle = bm.wall;
@@ -1905,7 +2033,7 @@ function renderBattle() {
   });
   g.restore();
 
-  // 3) 고대 성소 & 원형 채널링 게이지
+  // 3) 고대 성소
   if (waveState.shrine && !waveState.shrine.done) {
     const sh = waveState.shrine;
     const col = sh.kind === 'gold' ? '#facc15' : '#38bdf8';
@@ -1925,7 +2053,7 @@ function renderBattle() {
     drawAspectSprite(g, getSafeCutoutSprite(SpriteEngine.getCharSprite('drop_shrine')), sh.x, sh.y, 26);
   }
 
-  // 4) 공허의 낫 미니 블랙홀 (커졌다 작아졌다 맥동!)
+  // 4) 공허의 낫 미니 블랙홀
   waveState.blackholes.forEach(bh => {
     const pulse = 1 + Math.sin(nowSec * 3.2 + bh.x) * 0.18;
     const fade = clamp(bh.life / 0.4, 0, 1);
@@ -1939,7 +2067,7 @@ function renderBattle() {
     g.translate(bh.x, bh.y);
     g.rotate(nowSec * 1.4);
     const bhSpr = VFX_SPRITES.blackhole || VFX_SPRITES.void || getSafeVfx('orbital');
-    if (bhSpr) g.drawImage(bhSpr, -sz / 2, -sz / 2, sz, sz);
+    if (bhSpr) drawProjectileAspect(g, bhSpr, sz);
     g.restore();
   });
 
@@ -1957,15 +2085,25 @@ function renderBattle() {
     g.restore();
   });
 
-  // 6) 드랍 아이템 & 환경 파티클
+  // 6) 드랍 아이템 (골드 · 고기 · 방랑상점 고대 주화)
   waveState.drops.forEach(dr => {
-    drawAspectSprite(g, SpriteEngine.getCharSprite(dr.kind === 'meat' ? 'drop_meat' : 'drop_coin'), dr.x, dr.y, 14);
+    if (dr.kind === 'relic_coin') {
+      g.save();
+      g.shadowColor = '#c084fc'; g.shadowBlur = 8;
+      g.fillStyle = '#a855f7';
+      g.beginPath(); g.arc(dr.x, dr.y, 7, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fde047';
+      g.beginPath(); g.arc(dr.x, dr.y, 4, 0, Math.PI * 2); g.fill();
+      g.restore();
+    } else {
+      drawAspectSprite(g, SpriteEngine.getCharSprite(dr.kind === 'meat' ? 'drop_meat' : 'drop_coin'), dr.x, dr.y, 14);
+    }
   });
   waveState.ambient.forEach(a => {
     g.save(); g.globalAlpha = a.alpha; g.fillStyle = a.color; g.fillRect(a.x, a.y, a.size, a.size); g.restore();
   });
 
-  // 7) 동료 & 미니 해골 (미러 그림자 + 얇은 아군 원형 링)
+  // 7) 동료 & 미니 해골
   waveState.allies.forEach(al => {
     const lungeRatio = al.lungeT > 0 ? Math.sin((al.lungeT / 0.16) * Math.PI) : 0;
     const lungeDist = al.def.allyType === 'melee' ? 9 * lungeRatio : -3.5 * lungeRatio;
@@ -1987,7 +2125,7 @@ function renderBattle() {
     drawAspectSprite(g, SpriteEngine.getCharSprite('skeleton_1'), sk.x, sk.y, 17, 1, 1, 'max', skTilt);
   });
 
-  // 8) 플레이어 & 공전 무기 (미러 그림자 + 발밑 황금/초록 링)
+  // 8) 플레이어 & 공전 무기
   const rawHeroSpr = getSafeCutoutSprite(SpriteEngine.getCharSprite(ch.spriteKey));
   const heroSpr = p.invuln > 0 && Math.floor(p.invuln * 20) % 2 === 0
     ? SpriteEngine.getWhiteSilhouette(SpriteEngine.getCharSprite(ch.spriteKey))
@@ -2004,7 +2142,6 @@ function renderBattle() {
   drawAspectSprite(g, heroSpr, p.x, p.y + walkBob, 30, p.facing, idleBreath, 'max', walkTilt);
   drawOrbitWeapons(g, p);
 
-  // 전설·신화 무기 보유 시 공전 오라 링
   let bestTierRank = 0;
   let mythicElemCol = '#fde047';
   for (let i = 0; i < state.bagItems.length; i++) {
@@ -2030,7 +2167,7 @@ function renderBattle() {
     g.restore();
   }
 
-  // 9) 근접 슬래시 / 팝업 VFX / 발밑 바람 링 / 깜빡임 빛기둥
+  // 9) 근접 슬래시 / 팝업 VFX
   waveState.slashes.forEach(sl => {
     const alpha = clamp(sl.life / Math.max(0.01, sl.maxLife), 0, 1);
     const prog = 1 - alpha;
@@ -2047,13 +2184,13 @@ function renderBattle() {
       g.lineWidth = 2.5 * alpha + 0.8;
       g.beginPath(); g.arc(0, 0, sl.r * (0.35 + prog * 0.75), 0, Math.PI * 2); g.stroke();
     } else if (sl.isPop) {
-      // 팡! 터지기 팝업 곡선 (0.4x → 1.35x → 0.9x)
       const popScale = prog < 0.35 ? (0.4 + (prog / 0.35) * 0.95) : (1.35 - ((prog - 0.35) / 0.65) * 0.45);
       const sz = sl.r * popScale;
       const img = VFX_SPRITES[sl.sprite] || VFX_SPRITES.hit_spark || getSafeVfx('shockwave');
       g.rotate(sl.ang || 0);
+      g.imageSmoothingEnabled = false;
       if (sl.tintColor) { g.shadowColor = sl.tintColor; g.shadowBlur = 9; }
-      if (img) g.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+      if (img) drawProjectileAspect(g, img, sz);
     } else if (sl.vfxKind) {
       const fade = alpha;
       const blinkWhite = Math.floor(prog * 14) % 2 === 0;
@@ -2110,12 +2247,12 @@ function renderBattle() {
       else if (sl.auraTier >= 2) { g.shadowColor = '#fde047'; g.shadowBlur = 12; }
       const sz = sl.r * (0.85 + prog * 0.35);
       g.imageSmoothingEnabled = false;
-      if (vfxImg) g.drawImage(vfxImg, -sz / 2, -sz / 2, sz, sz);
+      if (vfxImg) drawProjectileAspect(g, vfxImg, sz);
     }
     g.restore();
   });
 
-  // 10) 적 몬스터 렌더링 (미러 그림자 + 엘리트/보스 링 + 오라 + 빙결 오버레이)
+  // 10) 적 몬스터 렌더링
   waveState.enemies.forEach(e => {
     if (e.hp <= 0) return;
     const frames = e.et.frames || ['slime_1'];
@@ -2165,7 +2302,6 @@ function renderBattle() {
       g.restore();
     }
 
-    // v10.10: 일반 몬스터 피통 삭제 (엘리트 몬스터만 머리 위 체력바 표시)
     if (e.isElite && !e.isBoss && e.hp < e.maxHp) {
       const bw = 30;
       const bh = 3;
@@ -2178,7 +2314,7 @@ function renderBattle() {
     }
   });
 
-  // 11) 아군 투사체 & 잔상 (장궁 초록 관통 섬광 / 피스메이커 황금 확대 포함)
+  // 11) 아군 투사체 & 잔상 (v11.0 원본 가로·세로 비율 유지 + 날렵한 크기)
   waveState.projectiles.forEach(pr => {
     if (pr.trail.length > 1) {
       g.save();
@@ -2190,8 +2326,8 @@ function renderBattle() {
         : (pr.elem === '빙결' ? '#38bdf8'
         : (pr.elem === '공허' ? '#c084fc'
         : (pr.auraTier >= 2 ? '#f43f5e' : '#fef08a')))))));
-      g.globalAlpha = pr.sprite === 'great_arrow' ? 0.62 : 0.42;
-      g.lineWidth = pr.sprite === 'great_arrow' ? 3.6 : (pr.auraTier >= 1 ? 3.2 : 2.2);
+      g.globalAlpha = pr.sprite === 'great_arrow' ? 0.55 : 0.36;
+      g.lineWidth = pr.sprite === 'great_arrow' ? 2.6 : (pr.auraTier >= 1 ? 2.4 : 1.6);
       g.beginPath();
       g.moveTo(pr.trail[0].x, pr.trail[0].y);
       for (let i = 1; i < pr.trail.length; i++) g.lineTo(pr.trail[i].x, pr.trail[i].y);
@@ -2202,29 +2338,32 @@ function renderBattle() {
 
     const vfxImg = VFX_SPRITES[pr.sprite] || VFX_SPRITES.arrow || getSafeVfx('bullet');
     const ang = pr.selfSpin ? (pr.spinAng || 0) : Math.atan2(pr.vy, pr.vx);
-    const pSz = pr.sprite === 'void' ? 28
-      : (pr.sprite === 'peacemaker' ? 22
-      : (pr.sprite === 'bullet' ? 13
-      : (pr.sprite === 'great_arrow' || pr.sprite === 'boomerang' || pr.sprite === 'phoenix' ? 22 : 16)));
+    const pLen = pr.sprite === 'void' ? 24
+      : (pr.sprite === 'great_arrow' ? 22
+      : (pr.sprite === 'phoenix' ? 21
+      : (pr.sprite === 'peacemaker' ? 17
+      : (pr.sprite === 'arrow' ? 16
+      : (pr.sprite === 'boomerang' ? 15
+      : (pr.sprite === 'shuriken' ? 13
+      : (pr.sprite === 'bullet' || pr.sprite === 'pebble' ? 10 : 14)))))));
     g.save();
     g.translate(pr.x, pr.y);
     g.rotate(ang);
     g.imageSmoothingEnabled = false;
     if (pr.sprite === 'great_arrow') {
-      g.shadowColor = '#4ade80'; g.shadowBlur = 9;
-      if (VFX_SPRITES.thrust_poison) g.drawImage(VFX_SPRITES.thrust_poison, -4, -10, 22, 20);
+      g.shadowColor = '#4ade80'; g.shadowBlur = 7;
     } else if (pr.sprite === 'phoenix') {
-      g.shadowColor = '#f97316'; g.shadowBlur = 12;
-      g.strokeStyle = '#fde047'; g.lineWidth = 2.4;
-      g.beginPath(); g.moveTo(-16, -11); g.lineTo(4, 0); g.lineTo(-16, 11); g.stroke();
+      g.shadowColor = '#f97316'; g.shadowBlur = 10;
+      g.strokeStyle = '#fde047'; g.lineWidth = 2.0;
+      g.beginPath(); g.moveTo(-14, -9); g.lineTo(3, 0); g.lineTo(-14, 9); g.stroke();
     } else if (pr.sprite === 'void') {
-      g.shadowColor = '#a855f7'; g.shadowBlur = 12;
-      g.strokeStyle = '#c084fc'; g.lineWidth = 2.4;
-      g.beginPath(); g.arc(0, 0, 14, -1.2, 1.8); g.stroke();
+      g.shadowColor = '#a855f7'; g.shadowBlur = 10;
+      g.strokeStyle = '#c084fc'; g.lineWidth = 2.0;
+      g.beginPath(); g.arc(0, 0, 12, -1.2, 1.8); g.stroke();
     } else if (pr.sprite === 'peacemaker') {
-      g.shadowColor = '#facc15'; g.shadowBlur = 10;
+      g.shadowColor = '#facc15'; g.shadowBlur = 8;
     }
-    if (vfxImg) g.drawImage(vfxImg, -pSz / 2, -pSz / 2, pSz, pSz);
+    if (vfxImg) drawProjectileAspect(g, vfxImg, pLen);
     g.restore();
   });
 
@@ -2236,22 +2375,23 @@ function renderBattle() {
     g.restore();
   });
 
-  // 13) 독립 위성 (커졌다 작아졌다 숨쉬기 맥동!)
+  // 13) 독립 위성
   waveState.orbs.forEach(orb => {
     const ox = p.x + Math.cos(orb.ang) * orb.r;
     const oy = p.y + Math.sin(orb.ang) * orb.r;
     const pulse = 1 + Math.sin(nowSec * 3 + orb.ang) * 0.2;
-    const sz = 18 * pulse;
+    const sz = 16 * pulse;
     const spr = orb.wid === 'r_blackhole' ? (VFX_SPRITES.blackhole || VFX_SPRITES.void || getSafeVfx('orbital')) : getSafeVfx('orbital');
     if (spr) {
       g.save();
+      g.translate(ox, oy);
       g.imageSmoothingEnabled = false;
-      g.drawImage(spr, ox - sz / 2, oy - sz / 2, sz, sz);
+      drawProjectileAspect(g, spr, sz);
       g.restore();
     }
   });
 
-  // 14) 적 탄막 (최상단 고대비 레이어)
+  // 14) 적 탄막
   waveState.eBullets.forEach(b => {
     g.save();
     g.fillStyle = '#e11d48';
