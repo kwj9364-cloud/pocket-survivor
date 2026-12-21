@@ -124,39 +124,40 @@ export const CHARACTERS = [
 
 // ============================================================================
 // 무기 목록 (WEAPONS_LIST)
+// v10.10 긴급수정: 원샷 완화 데미지 하향 + 일반·희귀 근접 사거리(rng) 대폭 축소
 // ============================================================================
 const RAW_WEAPONS = [
   // [id, name, tier, cls, elem, style, shape, popCost, dmg, cd, rng, extra]
-  ['iron_sword',         '철검',             'common',    '전사',   'none', 'melee',  '1x2', 1, 18, 0.78, 72,  { sprite: 'slash', desc: '안정적인 기본 근접 검. 다양한 상위 검의 핵심 재료.' }],
-  ['w_wood_club',        '나무 몽둥이',       'common',    '광전사', 'none', 'melee',  '1x2', 1, 22, 0.95, 68,  { sprite: 'shockwave', knock: 1.5, desc: '적을 강하게 밀쳐내는 묵직한 몽둥이.' }],
-  ['w_hand_axe',         '손도끼',           'common',    '광전사', '출혈', 'melee',  '1x1', 1, 19, 0.82, 66,  { sprite: 'slash', desc: '짧고 빠르게 휘둘러 출혈을 유발하는 손도끼.' }],
-  ['w_battle_axe',       '전투 도끼',         'rare',      '광전사', '출혈', 'melee',  '2x2', 2, 38, 1.10, 86,  { sprite: 'slash', desc: '넓은 반경을 강하게 베어 출혈 피해를 줍니다.' }],
-  ['w_scimitar',         '시미터',           'rare',      '암살자', '출혈', 'melee',  '1x2', 1, 24, 0.58, 76,  { sprite: 'slash', critBonus: 0.12, desc: '빠른 공격 속도와 높은 치명타의 곡도.' }],
-  ['w_viper_dagger',     '독사 단검',         'common',    '암살자', '독',   'melee',  '1x1', 1, 14, 0.45, 58,  { sprite: 'slash', critBonus: 0.10, desc: '매우 빠르게 찔러 중독을 누적시키는 단검.' }],
-  ['w_wood_bow',         '나무 활',           'common',    '궁수',   'none', 'ranged', '1x2', 1, 17, 0.76, 220, { sprite: 'arrow', spd: 260, desc: '원거리에서 화살을 발사하는 기본 활.' }],
-  ['greatbow',           '장궁',             'rare',      '궁수',   'none', 'ranged', '1x3', 2, 34, 0.98, 285, { sprite: 'great_arrow', spd: 320, pierce: 2, desc: '긴 사거리와 관통력을 지닌 대형 활.' }],
-  ['w_slingshot',        '새총',             'common',    '투척',   'none', 'ranged', '1x1', 1, 13, 0.56, 185, { sprite: 'pebble', spd: 240, desc: '가볍고 빠르게 돌을 날리는 투척 무기.' }],
-  ['w_pebble',           '조약돌',           'common',    '투척',   'none', 'ranged', '1x1', 1, 11, 0.48, 170, { sprite: 'pebble', spd: 230, projCount: 2, desc: '작은 돌멩이 2개를 동시에 투척합니다.' }],
-  ['w_shuriken',         '표창',             'rare',      '투척',   '출혈', 'ranged', '1x1', 1, 16, 0.52, 200, { sprite: 'shuriken', spd: 280, projCount: 2, pierce: 1, desc: '적들을 관통하며 출혈을 남기는 표창 2개 투척.' }],
-  ['w_boomerang',        '부메랑',           'rare',      '투척',   'none', 'ranged', '1x2', 1, 22, 0.80, 210, { sprite: 'boomerang', spd: 250, pierce: 3, desc: '다수의 적을 관통하며 회전하는 부메랑.' }],
-  ['w_flint_pistol',     '부싯돌 권총',       'common',    '총잡이', '화염', 'ranged', '1x1', 1, 19, 0.72, 205, { sprite: 'bullet', spd: 310, desc: '화약 탄환을 발사하는 기본 권총.' }],
-  ['w_apprentice_staff', '견습 지팡이',       'common',    '마법사', '공허', 'ranged', '1x2', 1, 16, 0.80, 210, { sprite: 'arcane', spd: 230, explode: 26, desc: '적중 시 작은 비전 폭발을 일으키는 지팡이.' }],
-  ['w_fire_staff',       '화염 지팡이',       'rare',      '마법사', '화염', 'ranged', '1x2', 2, 28, 0.95, 225, { sprite: 'fire', spd: 235, explode: 42, desc: '적중 시 화염구 폭발과 화상을 남깁니다.' }],
-  ['w_ice_staff',        '빙결 지팡이',       'rare',      '마법사', '빙결', 'ranged', '1x2', 2, 24, 0.88, 225, { sprite: 'ice', spd: 245, explode: 36, desc: '적들을 얼어붙게 만드는 서리 마법 지팡이.' }],
-  ['w_cat_bell',         '고양이 방울',       'rare',      '상인',   '신성', 'chain',  '1x1', 1, 18, 0.68, 215, { sprite: 'orbital', chainCount: 2, desc: '행운의 방울 소리가 적 2명에게 연쇄 타격합니다.' }],
+  ['iron_sword',         '철검',             'common',    '전사',   'none', 'melee',  '1x2', 1, 13, 0.78, 48,  { sprite: 'slash', desc: '안정적인 기본 근접 검. 다양한 상위 검의 핵심 재료.' }],
+  ['w_wood_club',        '나무 몽둥이',       'common',    '광전사', 'none', 'melee',  '1x2', 1, 16, 0.95, 46,  { sprite: 'shockwave', knock: 1.5, desc: '적을 강하게 밀쳐내는 묵직한 몽둥이.' }],
+  ['w_hand_axe',         '손도끼',           'common',    '광전사', '출혈', 'melee',  '1x1', 1, 14, 0.82, 44,  { sprite: 'slash', desc: '짧고 빠르게 휘둘러 출혈을 유발하는 손도끼.' }],
+  ['w_battle_axe',       '전투 도끼',         'rare',      '광전사', '출혈', 'melee',  '2x2', 2, 28, 1.10, 58,  { sprite: 'slash', desc: '넓은 반경을 강하게 베어 출혈 피해를 줍니다.' }],
+  ['w_scimitar',         '시미터',           'rare',      '암살자', '출혈', 'melee',  '1x2', 1, 18, 0.58, 52,  { sprite: 'slash', critBonus: 0.12, desc: '빠른 공격 속도와 높은 치명타의 곡도.' }],
+  ['w_viper_dagger',     '독사 단검',         'common',    '암살자', '독',   'melee',  '1x1', 1, 10, 0.45, 40,  { sprite: 'slash', critBonus: 0.10, desc: '매우 빠르게 찔러 중독을 누적시키는 단검.' }],
+  ['w_wood_bow',         '나무 활',           'common',    '궁수',   'none', 'ranged', '1x2', 1, 13, 0.76, 225, { sprite: 'arrow', spd: 260, desc: '원거리에서 화살을 발사하는 기본 활.' }],
+  ['greatbow',           '장궁',             'rare',      '궁수',   'none', 'ranged', '1x3', 2, 26, 0.98, 290, { sprite: 'great_arrow', spd: 320, pierce: 2, desc: '긴 사거리와 관통력을 지닌 대형 활.' }],
+  ['w_slingshot',        '새총',             'common',    '투척',   'none', 'ranged', '1x1', 1, 10, 0.56, 185, { sprite: 'pebble', spd: 240, desc: '가볍고 빠르게 돌을 날리는 투척 무기.' }],
+  ['w_pebble',           '조약돌',           'common',    '투척',   'none', 'ranged', '1x1', 1, 8,  0.48, 170, { sprite: 'pebble', spd: 230, projCount: 2, desc: '작은 돌멩이 2개를 동시에 투척합니다.' }],
+  ['w_shuriken',         '표창',             'rare',      '투척',   '출혈', 'ranged', '1x1', 1, 12, 0.52, 200, { sprite: 'shuriken', spd: 280, projCount: 2, pierce: 1, desc: '적들을 관통하며 출혈을 남기는 표창 2개 투척.' }],
+  ['w_boomerang',        '부메랑',           'rare',      '투척',   'none', 'ranged', '1x2', 1, 17, 0.80, 210, { sprite: 'boomerang', spd: 250, pierce: 3, desc: '다수의 적을 관통하며 회전하는 부메랑.' }],
+  ['w_flint_pistol',     '부싯돌 권총',       'common',    '총잡이', '화염', 'ranged', '1x1', 1, 14, 0.72, 205, { sprite: 'bullet', spd: 310, desc: '화약 탄환을 발사하는 기본 권총.' }],
+  ['w_apprentice_staff', '견습 지팡이',       'common',    '마법사', '공허', 'ranged', '1x2', 1, 12, 0.80, 210, { sprite: 'arcane', spd: 230, explode: 26, desc: '적중 시 작은 비전 폭발을 일으키는 지팡이.' }],
+  ['w_fire_staff',       '화염 지팡이',       'rare',      '마법사', '화염', 'ranged', '1x2', 2, 21, 0.95, 225, { sprite: 'fire', spd: 235, explode: 42, desc: '적중 시 화염구 폭발과 화상을 남깁니다.' }],
+  ['w_ice_staff',        '빙결 지팡이',       'rare',      '마법사', '빙결', 'ranged', '1x2', 2, 18, 0.88, 225, { sprite: 'ice', spd: 245, explode: 36, desc: '적들을 얼어붙게 만드는 서리 마법 지팡이.' }],
+  ['w_cat_bell',         '고양이 방울',       'rare',      '상인',   '신성', 'chain',  '1x1', 1, 14, 0.68, 215, { sprite: 'orbital', chainCount: 2, desc: '행운의 방울 소리가 적 2명에게 연쇄 타격합니다.' }],
 
   // === 진화 · 유니크 / 전설 / 신화 무기 ===
-  ['w_frost_sword',      '서리검',           'unique',    '전사',   '빙결', 'melee',  '1x2', 2, 42, 0.72, 88,  { sprite: 'slash', evoOnly: true, chillCritBonus: 0.35, desc: '적중 시 빙결을 부여하고 빙결된 적에게 치명 피해 +35%.' }],
-  ['w_flame_gsword',     '화염 대검',         'unique',    '전사',   '화염', 'melee',  '1x3', 2, 54, 0.92, 98,  { sprite: 'slash', evoOnly: true, explode: 44, desc: '거대한 화염 검기로 광역 화상 폭발을 일으킵니다.' }],
-  ['w_dragon_gsword',    '드래곤 슬레이어',   'legendary', '광전사', '화염', 'melee',  '1x3', 3, 88, 1.05, 112, { sprite: 'shockwave', evoOnly: true, explode: 56, desc: '용의 화염을 두른 대검. 보스에게 막대한 피해를 줍니다.' }],
-  ['w_peacemaker',       '피스메이커',       'unique',    '총잡이', '화염', 'ranged', '1x2', 2, 46, 0.56, 255, { sprite: 'peacemaker', spd: 370, projCount: 2, evoOnly: true, desc: '이중 화력 탄환을 고속 연사하는 전설의 리볼버.' }],
-  ['w_arcana_ring',      '링 오브 아르카나', 'unique',    '마법사', '번개', 'chain',  '1x1', 2, 36, 0.64, 245, { sprite: 'orbital', chainCount: 4, evoOnly: true, desc: '플레이어 주위를 회전하며 적 4명에게 비전 번개 아크를 연쇄 연결합니다.' }],
-  ['w_raikiri',          '뇌절',             'legendary', '암살자', '번개', 'chain',  '1x2', 2, 64, 0.50, 240, { sprite: 'bolt', chainCount: 5, critBonus: 0.20, evoOnly: true, desc: '번개를 가르는 신검. 초고속 연쇄 번개 아크 5연타!' }],
-  ['w_blood_kiss',       '핏빛 입맞춤',       'legendary', '암살자', '출혈', 'melee',  '1x2', 2, 58, 0.46, 86,  { sprite: 'slash', critBonus: 0.22, vamp: 0.12, evoOnly: true, desc: '치명적인 출혈과 흡혈을 동시에 일으키는 흡혈귀의 쌍검.' }],
-  ['w_excalibur',        '엑스칼리버',       'mythic',    '전사',   '신성', 'melee',  '1x3', 3, 125, 0.72, 126, { sprite: 'shockwave', explode: 64, evoOnly: true, desc: '[신화] 3번째 공격마다 성검의 심판 빛기둥 + 맞춘 적당 HP 회복!' }],
-  ['w_frostmourne',      '서리한',           'mythic',    '전사',   '빙결', 'melee',  '1x3', 3, 118, 0.74, 122, { sprite: 'slash', explode: 58, chillCritBonus: 0.60, evoOnly: true, desc: '[신화] 적중 시 1.5초 완전 빙결! 얼어붙은 적 처치 시 얼음 가시 6방향 파쇄!' }],
-  ['w_phoenix_bow',      '불사조의 활',       'mythic',    '궁수',   '화염', 'ranged', '1x3', 3, 95, 0.68, 320, { sprite: 'phoenix', spd: 350, projCount: 3, pierce: 3, explode: 48, evoOnly: true, desc: '[신화] 불사조 3연사 + 전투당 1회 사망 방지 40% 체력 부활 대폭발!' }],
-  ['w_void_scythe',      '공허의 낫',         'mythic',    '마법사', '공허', 'ranged', '2x2', 3, 108, 0.76, 260, { sprite: 'void', spd: 260, projCount: 2, pierce: 4, explode: 54, evoOnly: true, desc: '[신화] 공허 회전 낫이 3회 적중/소멸 시 주변 적을 끌어당기는 미니 블랙홀 생성!' }]
+  ['w_frost_sword',      '서리검',           'unique',    '전사',   '빙결', 'melee',  '1x2', 2, 34, 0.72, 68,  { sprite: 'slash', evoOnly: true, chillCritBonus: 0.35, desc: '적중 시 빙결을 부여하고 빙결된 적에게 치명 피해 +35%.' }],
+  ['w_flame_gsword',     '화염 대검',         'unique',    '전사',   '화염', 'melee',  '1x3', 2, 44, 0.92, 76,  { sprite: 'slash', evoOnly: true, explode: 42, desc: '거대한 화염 검기로 광역 화상 폭발을 일으킵니다.' }],
+  ['w_dragon_gsword',    '드래곤 슬레이어',   'legendary', '광전사', '화염', 'melee',  '1x3', 3, 74, 1.05, 86,  { sprite: 'shockwave', evoOnly: true, explode: 52, desc: '용의 화염을 두른 대검. 보스에게 막대한 피해를 줍니다.' }],
+  ['w_peacemaker',       '피스메이커',       'unique',    '총잡이', '화염', 'ranged', '1x2', 2, 37, 0.56, 255, { sprite: 'peacemaker', spd: 370, projCount: 2, evoOnly: true, desc: '이중 화력 탄환을 고속 연사하는 전설의 리볼버.' }],
+  ['w_arcana_ring',      '링 오브 아르카나', 'unique',    '마법사', '번개', 'chain',  '1x1', 2, 29, 0.64, 245, { sprite: 'orbital', chainCount: 4, evoOnly: true, desc: '플레이어 주위를 회전하며 적 4명에게 비전 번개 아크를 연쇄 연결합니다.' }],
+  ['w_raikiri',          '뇌절',             'legendary', '암살자', '번개', 'chain',  '1x2', 2, 54, 0.50, 240, { sprite: 'bolt', chainCount: 5, critBonus: 0.20, evoOnly: true, desc: '번개를 가르는 신검. 초고속 연쇄 번개 아크 5연타!' }],
+  ['w_blood_kiss',       '핏빛 입맞춤',       'legendary', '암살자', '출혈', 'melee',  '1x2', 2, 48, 0.46, 68,  { sprite: 'slash', critBonus: 0.22, vamp: 0.12, evoOnly: true, desc: '치명적인 출혈과 흡혈을 동시에 일으키는 흡혈귀의 쌍검.' }],
+  ['w_excalibur',        '엑스칼리버',       'mythic',    '전사',   '신성', 'melee',  '1x3', 3, 105, 0.72, 98,  { sprite: 'shockwave', explode: 60, evoOnly: true, desc: '[신화] 3번째 공격마다 성검의 심판 빛기둥 + 맞춘 적당 HP 회복!' }],
+  ['w_frostmourne',      '서리한',           'mythic',    '전사',   '빙결', 'melee',  '1x3', 3, 98, 0.74, 94,  { sprite: 'slash', explode: 54, chillCritBonus: 0.60, evoOnly: true, desc: '[신화] 적중 시 1.5초 완전 빙결! 얼어붙은 적 처치 시 얼음 가시 6방향 파쇄!' }],
+  ['w_phoenix_bow',      '불사조의 활',       'mythic',    '궁수',   '화염', 'ranged', '1x3', 3, 80, 0.68, 320, { sprite: 'phoenix', spd: 350, projCount: 3, pierce: 3, explode: 48, evoOnly: true, desc: '[신화] 불사조 3연사 + 전투당 1회 사망 방지 40% 체력 부활 대폭발!' }],
+  ['w_void_scythe',      '공허의 낫',         'mythic',    '마법사', '공허', 'ranged', '2x2', 3, 90, 0.76, 260, { sprite: 'void', spd: 260, projCount: 2, pierce: 4, explode: 54, evoOnly: true, desc: '[신화] 공허 회전 낫이 3회 적중/소멸 시 주변 적을 끌어당기는 미니 블랙홀 생성!' }]
 ];
 
 export const WEAPONS_LIST = RAW_WEAPONS.map(([id, name, tier, cls, elem, style, shape, popCost, dmg, cd, rng, extra = {}]) => ({
@@ -241,20 +242,20 @@ const RAW_RELICS = [
   ['r_vending_fish',  '자판기 낚시',     'rare',      '상인',   'none',  '',  { luck: 0.08 },            null, '[상점 꼼수] 상점 구매 시 25/35/48% 확률로 골드가 공짜로 환급!', { evoOnly: true, gimmick: 'vending_fish', shape: '1x1', popCost: 1 }],
 
   // === 소환 동료 · 용병 (allyType · 상점 직접 등장 완전 제외, 계약서 조합으로 영입) ===
-  ['s_adventurer',      '모험가 동료',   'rare',      '용병',   'none', '', { dmgPct: 0.05 }, null, '[동료] 플레이어 곁에서 검기를 휘두르는 든든한 모험가. (용병 계약서 + 철검)', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 22, allyCd: 0.90, allyRng: 82, shape: '1x1', popCost: 1 }],
-  ['s_apprentice_mage', '견습 마법사',   'rare',      '용병',   'none', '', { elemDmgPct: 0.08 }, null, '[동료] 원거리 비전 마법탄을 발사하는 마법사 동료. (용병 계약서 + 견습 지팡이)', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 20, allyCd: 0.95, allyRng: 215, allySprite: 'arcane', shape: '1x1', popCost: 1 }],
-  ['s_cleric',          '성직자',        'rare',      '용병',   'none', '', { waveHeal: 8 }, null, '[동료] 주기적으로 플레이어 체력을 회복하고 빛의 탄을 쏩니다. (용병 계약서 + 생명의 씨앗)', { shopPool: false, evoOnly: true, allyType: 'healer', allyDmg: 16, allyCd: 1.25, allyRng: 195, allyHeal: 4, allySprite: 'orbital', shape: '1x1', popCost: 1 }],
-  ['s_gunslinger',      '총잡이 용병',   'rare',      '용병',   'none', '', { crit: 0.05 }, null, '[동료] 빠른 속도로 적을 저격하는 총잡이 동료. (용병 계약서 + 부싯돌 권총)', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 22, allyCd: 0.72, allyRng: 230, allySprite: 'bullet', shape: '1x1', popCost: 1 }],
-  ['s_berserker',       '광전사 용병',   'rare',      '용병',   'none', '', { vamp: 0.04 }, null, '[동료] 적진으로 파고들어 강력한 도끼 참격을 날립니다. (용병 계약서 + 손도끼)', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 30, allyCd: 0.88, allyRng: 88, shape: '1x1', popCost: 1 }],
-  ['s_rogue',           '도적 동료',     'rare',      '용병',   'none', '', { spdPct: 0.06 }, null, '[동료] 빠르게 움직이며 독 단검을 투척합니다. (용병 계약서 + 독사 단검)', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 19, allyCd: 0.65, allyRng: 185, allySprite: 'poison', shape: '1x1', popCost: 1 }],
-  ['s_knight',          '기사단장',      'unique',    '용병',   'none', '', { armor: 3, maxHp: 25 }, null, '[전직 동료] 철벽 방어와 강력한 검기로 아군을 지킵니다.', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 42, allyCd: 0.80, allyRng: 95, shape: '1x1', popCost: 2 }],
-  ['s_paladin',         '성기사 팔라딘', 'legendary', '용병',   'none', '', { armor: 4, maxHp: 40, waveHeal: 12 }, null, '[전직 동료] 회복과 광역 신성 충격파를 동시에 사용합니다.', { shopPool: false, evoOnly: true, allyType: 'healer', allyDmg: 52, allyCd: 0.95, allyRng: 190, allyHeal: 7, allySprite: 'shockwave', shape: '1x1', popCost: 2 }],
-  ['s_grand_archer',    '신궁',          'legendary', '용병',   'none', '', { rngPct: 0.15, crit: 0.10 }, null, '[전직 동료] 관통 화살을 고속 연사하는 전설의 궁수.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 56, allyCd: 0.62, allyRng: 290, allySprite: 'great_arrow', shape: '1x1', popCost: 2 }],
-  ['s_archmage',        '대마법사',      'legendary', '용병',   'none', '', { elemDmgPct: 0.22, aoePct: 0.15 }, null, '[전직 동료] 강력한 폭발 화염·비전 마법을 퍼붓습니다.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 64, allyCd: 0.82, allyRng: 250, allySprite: 'fire', shape: '1x1', popCost: 2 }],
-  ['s_necromancer',     '네크로멘서',    'mythic',    '용병',   'none', '', { elemDmgPct: 0.20 }, null, '[신화 동료] 공허 마법 + 미니 해골 소환 (해골 만료 시 자폭!)', { shopPool: false, evoOnly: true, allyType: 'necro', allyDmg: 54, allyCd: 0.90, allyRng: 235, allySprite: 'void', shape: '1x1', popCost: 2 }],
-  ['s_assassin',        '그림자 암살자', 'legendary', '용병',   'none', '', { crit: 0.14, critDmg: 0.25 }, null, '[전직 동료] 치명적인 표창과 출혈 연타로 보스를 암살합니다.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 54, allyCd: 0.52, allyRng: 215, allySprite: 'shuriken', shape: '1x1', popCost: 2 }],
-  ['s_berserker_lord',  '광전사 군주',   'mythic',    '용병',   'none', '', { dmgPct: 0.18, vamp: 0.08 }, null, '[신화 동료] HP 50% 이하 시 광폭화! (이속·공속 +45% · 광역 도끼 참격)', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 82, allyCd: 0.72, allyRng: 108, shape: '1x1', popCost: 2 }],
-  ['s_sheriff',         '황야의 보안관', 'legendary', '용병',   'none', '', { bonusProj: 1, crit: 0.10 }, null, '[전직 동료] 피스메이커 탄환을 난사하는 황야의 명사수.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 58, allyCd: 0.56, allyRng: 265, allySprite: 'peacemaker', shape: '1x1', popCost: 2 }]
+  ['s_adventurer',      '모험가 동료',   'rare',      '용병',   'none', '', { dmgPct: 0.05 }, null, '[동료] 플레이어 곁에서 검기를 휘두르는 든든한 모험가. (용병 계약서 + 철검)', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 17, allyCd: 0.90, allyRng: 62, shape: '1x1', popCost: 1 }],
+  ['s_apprentice_mage', '견습 마법사',   'rare',      '용병',   'none', '', { elemDmgPct: 0.08 }, null, '[동료] 원거리 비전 마법탄을 발사하는 마법사 동료. (용병 계약서 + 견습 지팡이)', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 16, allyCd: 0.95, allyRng: 215, allySprite: 'arcane', shape: '1x1', popCost: 1 }],
+  ['s_cleric',          '성직자',        'rare',      '용병',   'none', '', { waveHeal: 8 }, null, '[동료] 주기적으로 플레이어 체력을 회복하고 빛의 탄을 쏩니다. (용병 계약서 + 생명의 씨앗)', { shopPool: false, evoOnly: true, allyType: 'healer', allyDmg: 13, allyCd: 1.25, allyRng: 195, allyHeal: 4, allySprite: 'orbital', shape: '1x1', popCost: 1 }],
+  ['s_gunslinger',      '총잡이 용병',   'rare',      '용병',   'none', '', { crit: 0.05 }, null, '[동료] 빠른 속도로 적을 저격하는 총잡이 동료. (용병 계약서 + 부싯돌 권총)', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 17, allyCd: 0.72, allyRng: 230, allySprite: 'bullet', shape: '1x1', popCost: 1 }],
+  ['s_berserker',       '광전사 용병',   'rare',      '용병',   'none', '', { vamp: 0.04 }, null, '[동료] 적진으로 파고들어 강력한 도끼 참격을 날립니다. (용병 계약서 + 손도끼)', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 24, allyCd: 0.88, allyRng: 66, shape: '1x1', popCost: 1 }],
+  ['s_rogue',           '도적 동료',     'rare',      '용병',   'none', '', { spdPct: 0.06 }, null, '[동료] 빠르게 움직이며 독 단검을 투척합니다. (용병 계약서 + 독사 단검)', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 15, allyCd: 0.65, allyRng: 185, allySprite: 'poison', shape: '1x1', popCost: 1 }],
+  ['s_knight',          '기사단장',      'unique',    '용병',   'none', '', { armor: 3, maxHp: 25 }, null, '[전직 동료] 철벽 방어와 강력한 검기로 아군을 지킵니다.', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 34, allyCd: 0.80, allyRng: 74, shape: '1x1', popCost: 2 }],
+  ['s_paladin',         '성기사 팔라딘', 'legendary', '용병',   'none', '', { armor: 4, maxHp: 40, waveHeal: 12 }, null, '[전직 동료] 회복과 광역 신성 충격파를 동시에 사용합니다.', { shopPool: false, evoOnly: true, allyType: 'healer', allyDmg: 42, allyCd: 0.95, allyRng: 190, allyHeal: 7, allySprite: 'shockwave', shape: '1x1', popCost: 2 }],
+  ['s_grand_archer',    '신궁',          'legendary', '용병',   'none', '', { rngPct: 0.15, crit: 0.10 }, null, '[전직 동료] 관통 화살을 고속 연사하는 전설의 궁수.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 45, allyCd: 0.62, allyRng: 290, allySprite: 'great_arrow', shape: '1x1', popCost: 2 }],
+  ['s_archmage',        '대마법사',      'legendary', '용병',   'none', '', { elemDmgPct: 0.22, aoePct: 0.15 }, null, '[전직 동료] 강력한 폭발 화염·비전 마법을 퍼붓습니다.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 52, allyCd: 0.82, allyRng: 250, allySprite: 'fire', shape: '1x1', popCost: 2 }],
+  ['s_necromancer',     '네크로멘서',    'mythic',    '용병',   'none', '', { elemDmgPct: 0.20 }, null, '[신화 동료] 공허 마법 + 미니 해골 소환 (해골 만료 시 자폭!)', { shopPool: false, evoOnly: true, allyType: 'necro', allyDmg: 44, allyCd: 0.90, allyRng: 235, allySprite: 'void', shape: '1x1', popCost: 2 }],
+  ['s_assassin',        '그림자 암살자', 'legendary', '용병',   'none', '', { crit: 0.14, critDmg: 0.25 }, null, '[전직 동료] 치명적인 표창과 출혈 연타로 보스를 암살합니다.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 44, allyCd: 0.52, allyRng: 215, allySprite: 'shuriken', shape: '1x1', popCost: 2 }],
+  ['s_berserker_lord',  '광전사 군주',   'mythic',    '용병',   'none', '', { dmgPct: 0.18, vamp: 0.08 }, null, '[신화 동료] HP 50% 이하 시 광폭화! (이속·공속 +45% · 광역 도끼 참격)', { shopPool: false, evoOnly: true, allyType: 'melee', allyDmg: 68, allyCd: 0.72, allyRng: 86, shape: '1x1', popCost: 2 }],
+  ['s_sheriff',         '황야의 보안관', 'legendary', '용병',   'none', '', { bonusProj: 1, crit: 0.10 }, null, '[전직 동료] 피스메이커 탄환을 난사하는 황야의 명사수.', { shopPool: false, evoOnly: true, allyType: 'ranged', allyDmg: 48, allyCd: 0.56, allyRng: 265, allySprite: 'peacemaker', shape: '1x1', popCost: 2 }]
 ];
 
 export const RELICS_LIST = RAW_RELICS.map(([id, name, tier, cls, dirType, dirSym, stat, dirBuff, desc, extra = {}]) => ({
@@ -423,32 +424,32 @@ export function findRecipeMaterials(rec, ownedEntries = [], mythicInfo = null) {
 }
 
 // ============================================================================
-// 몬스터 & 보스 데이터 (v10.10 난이도 정상화: 일반·보스 기본 체력 약 +25~30% 상향)
+// 몬스터 & 보스 데이터 (v10.10 2차 조정: 원샷 방지를 위해 일반·보스 체력 대폭 상향)
 // ============================================================================
 export const ENEMY_TYPES = {
-  slime:            { name: '초록 슬라임',   hp: 36,  dmg: 7,  spd: 48, gold: 2, frames: ['slime_1'], eliteFrame: 'elite_slime' },
-  bat:              { name: '동굴 박쥐',     hp: 30,  dmg: 8,  spd: 74, gold: 2, fitMode: 'height', frames: ['bat_open', 'bat_closed'], eliteFrame: 'elite_bat' },
-  boar:             { name: '뿔멧돼지',      hp: 62,  dmg: 11, spd: 66, gold: 3, frames: ['boar_1'], eliteFrame: 'elite_boar' },
-  skeleton_archer:  { name: '해골 궁수',     hp: 46,  dmg: 10, spd: 50, gold: 3, ranged: true, shootCd: 2.2, frames: ['skeleton_1'], eliteFrame: 'elite_skeleton' },
-  skeleton_warrior: { name: '해골 전사',     hp: 56,  dmg: 11, spd: 58, gold: 3, frames: ['skeleton_2'], eliteFrame: 'elite_skeleton' },
-  goblin_miner:     { name: '고블린 광부',   hp: 40,  dmg: 8,  spd: 70, gold: 4, frames: ['goblin_1'], eliteFrame: 'elite_goblin' },
-  goblin_warrior:   { name: '고블린 전사',   hp: 50,  dmg: 10, spd: 62, gold: 3, frames: ['goblin_2'], eliteFrame: 'elite_goblin' },
-  goblin_archer:    { name: '고블린 궁수',   hp: 42,  dmg: 10, spd: 52, gold: 3, ranged: true, shootCd: 2.1, frames: ['goblin_archer'] },
-  goblin_shaman:    { name: '고블린 주술사', hp: 56,  dmg: 12, spd: 50, gold: 4, ranged: true, shootCd: 1.95, frames: ['goblin_shaman'] },
-  gold_goblin:      { name: '황금 고블린',   hp: 82,  dmg: 4,  spd: 76, gold: 14, frames: ['gold_goblin'] },
-  scorpion:         { name: '사막 전갈',     hp: 76,  dmg: 13, spd: 68, gold: 4, frames: ['scorpion'] },
-  mummy:            { name: '사막 미라',     hp: 104, dmg: 14, spd: 46, gold: 4, frames: ['mummy'], eliteFrame: 'elite_mummy' },
-  fire_bat:         { name: '화염 박쥐',     hp: 78,  dmg: 15, spd: 80, gold: 4, fitMode: 'height', ranged: true, shootCd: 2.0, frames: ['fire_bat'] },
-  lava_golem:       { name: '용암 골렘',     hp: 185, dmg: 20, spd: 40, gold: 6, frames: ['lava_golem'], eliteFrame: 'elite_golem' },
-  skeleton_lich:    { name: '해골 리치',     hp: 130, dmg: 19, spd: 48, gold: 6, ranged: true, shootCd: 1.80, frames: ['skeleton_lich'] },
-  abyss_eye:        { name: '심연의 눈',     hp: 150, dmg: 21, spd: 58, gold: 6, ranged: true, shootCd: 1.70, frames: ['abyss_eye'] },
-  dark_knight:      { name: '암흑 기사',     hp: 225, dmg: 24, spd: 62, gold: 7, frames: ['dark_knight'], eliteFrame: 'elite_demon' },
+  slime:            { name: '초록 슬라임',   hp: 55,  dmg: 7,  spd: 48, gold: 2, frames: ['slime_1'], eliteFrame: 'elite_slime' },
+  bat:              { name: '동굴 박쥐',     hp: 44,  dmg: 8,  spd: 74, gold: 2, fitMode: 'height', frames: ['bat_open', 'bat_closed'], eliteFrame: 'elite_bat' },
+  boar:             { name: '뿔멧돼지',      hp: 92,  dmg: 11, spd: 66, gold: 3, frames: ['boar_1'], eliteFrame: 'elite_boar' },
+  skeleton_archer:  { name: '해골 궁수',     hp: 68,  dmg: 10, spd: 50, gold: 3, ranged: true, shootCd: 2.2, frames: ['skeleton_1'], eliteFrame: 'elite_skeleton' },
+  skeleton_warrior: { name: '해골 전사',     hp: 84,  dmg: 11, spd: 58, gold: 3, frames: ['skeleton_2'], eliteFrame: 'elite_skeleton' },
+  goblin_miner:     { name: '고블린 광부',   hp: 60,  dmg: 8,  spd: 70, gold: 4, frames: ['goblin_1'], eliteFrame: 'elite_goblin' },
+  goblin_warrior:   { name: '고블린 전사',   hp: 76,  dmg: 10, spd: 62, gold: 3, frames: ['goblin_2'], eliteFrame: 'elite_goblin' },
+  goblin_archer:    { name: '고블린 궁수',   hp: 64,  dmg: 10, spd: 52, gold: 3, ranged: true, shootCd: 2.1, frames: ['goblin_archer'] },
+  goblin_shaman:    { name: '고블린 주술사', hp: 84,  dmg: 12, spd: 50, gold: 4, ranged: true, shootCd: 1.95, frames: ['goblin_shaman'] },
+  gold_goblin:      { name: '황금 고블린',   hp: 115, dmg: 4,  spd: 76, gold: 14, frames: ['gold_goblin'] },
+  scorpion:         { name: '사막 전갈',     hp: 115, dmg: 13, spd: 68, gold: 4, frames: ['scorpion'] },
+  mummy:            { name: '사막 미라',     hp: 155, dmg: 14, spd: 46, gold: 4, frames: ['mummy'], eliteFrame: 'elite_mummy' },
+  fire_bat:         { name: '화염 박쥐',     hp: 115, dmg: 15, spd: 80, gold: 4, fitMode: 'height', ranged: true, shootCd: 2.0, frames: ['fire_bat'] },
+  lava_golem:       { name: '용암 골렘',     hp: 270, dmg: 20, spd: 40, gold: 6, frames: ['lava_golem'], eliteFrame: 'elite_golem' },
+  skeleton_lich:    { name: '해골 리치',     hp: 195, dmg: 19, spd: 48, gold: 6, ranged: true, shootCd: 1.80, frames: ['skeleton_lich'] },
+  abyss_eye:        { name: '심연의 눈',     hp: 220, dmg: 21, spd: 58, gold: 6, ranged: true, shootCd: 1.70, frames: ['abyss_eye'] },
+  dark_knight:      { name: '암흑 기사',     hp: 330, dmg: 24, spd: 62, gold: 7, frames: ['dark_knight'], eliteFrame: 'elite_demon' },
 
   // 4대 바이옴 보스
-  boss_slime:    { name: '킹 슬라임',       hp: 1020, dmg: 18, spd: 52, gold: 24, isBoss: true, frames: ['boss_slime'] },
-  boss_anubis:   { name: '아누비스',        hp: 2550, dmg: 24, spd: 60, gold: 34, isBoss: true, ranged: true, frames: ['boss_anubis'] },
-  boss_ifrit:    { name: '이프리트',        hp: 4900, dmg: 31, spd: 66, gold: 46, isBoss: true, ranged: true, frames: ['boss_ifrit'] },
-  boss_mage:     { name: '심연의 대마법사', hp: 8200, dmg: 38, spd: 58, gold: 60, isBoss: true, ranged: true, frames: ['boss_mage'] }
+  boss_slime:    { name: '킹 슬라임',       hp: 1350,  dmg: 18, spd: 52, gold: 24, isBoss: true, frames: ['boss_slime'] },
+  boss_anubis:   { name: '아누비스',        hp: 3300,  dmg: 24, spd: 60, gold: 34, isBoss: true, ranged: true, frames: ['boss_anubis'] },
+  boss_ifrit:    { name: '이프리트',        hp: 6200,  dmg: 31, spd: 66, gold: 46, isBoss: true, ranged: true, frames: ['boss_ifrit'] },
+  boss_mage:     { name: '심연의 대마법사', hp: 10500, dmg: 38, spd: 58, gold: 60, isBoss: true, ranged: true, frames: ['boss_mage'] }
 };
 
 export const ELITE_CODEX_LIST = [

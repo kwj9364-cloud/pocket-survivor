@@ -334,8 +334,8 @@ export function startWaveBattle() {
   if (!runtimeWeapons.length) {
     runtimeWeapons.push({
       uid: -1, id: 'iron_sword', def: ITEMS_BY_ID['iron_sword'],
-      star: 1, evoTier: 0, dmg: 14, baseCd: 0.72, t: 0.1,
-      rng: 68, crit: 0.05, projCount: 1, pierce: 0, vamp: 0, atkCount: 0, philoAmp: false, isCopy: false
+      star: 1, evoTier: 0, dmg: 13, baseCd: 0.78, t: 0.1,
+      rng: 48, crit: 0.05, projCount: 1, pierce: 0, vamp: 0, atkCount: 0, philoAmp: false, isCopy: false
     });
   }
 
@@ -828,25 +828,26 @@ function fireWeapon(rw) {
   if (def.style === 'melee') {
     const reach = rw.rng;
     const reach2 = reach * reach;
-    const sx = p.x + Math.cos(baseAng) * (reach * 0.44);
-    const sy = p.y + Math.sin(baseAng) * (reach * 0.44);
+    const isLowTierMelee = def.tier === 'common' || def.tier === 'rare';
+    const sx = p.x + Math.cos(baseAng) * (reach * (isLowTierMelee ? 0.42 : 0.46));
+    const sy = p.y + Math.sin(baseAng) * (reach * (isLowTierMelee ? 0.42 : 0.46));
     const isBleedMelee = def.elem === '출혈';
 
-    // 과감한 1.5배 잔상(Smear) 스프라이트 선택
+    // 등급별 근접 잔상(Smear) 스프라이트 선택 (일반·희귀는 콤팩트한 반경)
     let meleeSpr = 'slash_basic';
     let tint = null;
-    let scaleMult = 1.0;
-    if (rw.id === 'w_viper_dagger') { meleeSpr = 'thrust_poison'; tint = '#4ade80'; scaleMult = 1.15; }
+    let scaleMult = isLowTierMelee ? 0.85 : 1.0;
+    if (rw.id === 'w_viper_dagger') { meleeSpr = 'thrust_poison'; tint = '#4ade80'; scaleMult = 0.92; }
     else if (rw.id === 'w_flame_gsword') { meleeSpr = 'slash_fire'; scaleMult = 1.25; }
     else if (rw.id === 'w_dragon_gsword') { meleeSpr = 'slash_fire'; scaleMult = 1.45; }
-    else if (rw.id === 'w_wood_club') { meleeSpr = 'shockwave'; scaleMult = 1.1; }
+    else if (rw.id === 'w_wood_club') { meleeSpr = 'shockwave'; scaleMult = 0.90; }
     else if (rw.id === 'w_excalibur') { meleeSpr = 'excalibur'; scaleMult = 1.35; }
     else if (rw.id === 'w_frost_sword') { meleeSpr = 'slash_basic'; tint = '#38bdf8'; scaleMult = 1.15; }
-    else if (isBleedMelee) { meleeSpr = 'slash_basic'; tint = '#f43f5e'; scaleMult = 1.12; }
+    else if (isBleedMelee) { meleeSpr = 'slash_basic'; tint = '#f43f5e'; scaleMult = isLowTierMelee ? 0.92 : 1.12; }
 
     waveState.slashes.push({
       x: sx, y: sy,
-      r: reach * 0.92 * scaleMult,
+      r: reach * (isLowTierMelee ? 0.78 : 0.92) * scaleMult,
       ang: baseAng,
       sprite: meleeSpr,
       tintColor: tint,
@@ -856,7 +857,7 @@ function fireWeapon(rw) {
     });
     // 발밑 바람 링(무게감 연출)
     waveState.slashes.push({
-      x: p.x, y: p.y + 8, r: Math.min(48, reach * 0.55), ang: 0,
+      x: p.x, y: p.y + 8, r: Math.min(44, reach * 0.50), ang: 0,
       isGroundRing: true, ringColor: rw.id === 'w_flame_gsword' ? '#f97316' : (rw.id === 'w_excalibur' ? '#fde047' : '#e2e8f0'),
       life: 0.20, maxLife: 0.20
     });
@@ -887,6 +888,8 @@ function fireWeapon(rw) {
     }
 
     let hitCnt = 0;
+    const maxAngle = isLowTierMelee ? 0.92 : 1.15;
+    const closeHitR2 = isLowTierMelee ? 18 * 18 : 24 * 24;
     for (let i = 0; i < waveState.enemies.length; i++) {
       const e = waveState.enemies[i];
       if (e.hp <= 0) continue;
@@ -895,7 +898,7 @@ function fireWeapon(rw) {
       const d2 = dx * dx + dy * dy;
       if (d2 > reach2) continue;
       const angDiff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - baseAng), Math.cos(Math.atan2(dy, dx) - baseAng)));
-      if (angDiff <= 1.18 || d2 < 26 * 26) {
+      if (angDiff <= maxAngle || d2 < closeHitR2) {
         hitCnt++;
         damageEnemy(e, rw.dmg * (isExcaliburJudge ? 1.45 : 1.0), rw.crit, rw.id, { elem: def.elem, vamp: rw.vamp, philoAmp: rw.philoAmp });
         const kb = (def.knock || 1.0) * (e.isBoss ? 2 : 10);
@@ -1067,6 +1070,7 @@ function damagePlayer(rawDmg) {
   waveState.shake = Math.max(waveState.shake, 4.5);
   hooks.sfx.hurt();
   addFloatText(p.x, p.y - 14, `-${taken}`, '#fb7185', 12);
+  updateBattleHud();
   if (navigator.vibrate) navigator.vibrate(35);
 
   // 전사 4시너지: 피격 시 주변 충격파 반격
@@ -2161,14 +2165,15 @@ function renderBattle() {
       g.restore();
     }
 
-    if (!e.isBoss && e.hp < e.maxHp) {
-      const bw = e.isElite ? 30 : 20;
+    // v10.10: 일반 몬스터 피통 삭제 (엘리트 몬스터만 머리 위 체력바 표시)
+    if (e.isElite && !e.isBoss && e.hp < e.maxHp) {
+      const bw = 30;
       const bh = 3;
       const bx = e.x - bw / 2;
       const by = e.y - e.r - 5;
       g.fillStyle = '#09090b';
       g.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-      g.fillStyle = e.isElite ? '#c084fc' : '#ef4444';
+      g.fillStyle = '#c084fc';
       g.fillRect(bx, by, bw * clamp(e.hp / Math.max(1, e.maxHp), 0, 1), bh);
     }
   });
