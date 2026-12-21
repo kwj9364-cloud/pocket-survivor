@@ -267,6 +267,7 @@
         <button id="startRunBtn" type="button" class="px-btn px-btn-gold px-6 py-2.5 text-sm">⚔️ 새 모험 시작</button>
         <button id="continueRunBtn" type="button" class="hidden px-btn px-btn-green px-5 py-2.5 text-sm">▶️ 이어하기</button>
         <button id="titleCodexBtn" type="button" class="px-btn px-4 py-2.5 text-sm">📖 도감책</button>
+        <button id="titleAchBtn" type="button" class="px-btn px-btn-purple px-4 py-2.5 text-sm">🏆 도전과제</button>
       </div>
     </div>
   </section>
@@ -372,6 +373,7 @@
         <button id="prepAltarBtn" type="button" class="px-btn px-2 py-1 text-xs">⛩️제단(18G)</button>
         <button id="prepRecipeBtn" type="button" class="px-btn px-btn-purple px-2 py-1 text-xs">📜조합표</button>
         <button id="prepCodexBtn" type="button" class="px-btn px-2 py-1 text-xs">📖도감</button>
+        <button id="prepAchBtn" type="button" class="px-btn px-2 py-1 text-xs">🏆업적</button>
         <button id="prepMuteBtn" type="button" aria-label="효과음 토글" class="px-btn px-2 py-1 text-xs">🔊</button>
         <button id="nextWaveBtn" type="button" class="px-btn px-btn-green px-3.5 py-1 text-xs font-bold">⚔️W1 출격</button>
       </div>
@@ -548,6 +550,34 @@
         <div id="codexDetailRecipes" class="space-y-1 pt-1"></div>
       </div>
     </div>
+  </div>
+
+  <!-- 🏆 도전과제 모달 (이름 공개 · 미달성 목표 비밀 ???) -->
+  <div id="achModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-5">
+    <div class="px-panel w-full max-w-3xl max-h-[88dvh] flex flex-col p-3.5 gap-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm sm:text-base font-bold text-[#241810]">🏆 비밀 도전과제</h2>
+          <span id="achSummaryText" class="px-2 py-0.5 bg-[#2a1d15] text-[#fde047] text-[10.5px] font-bold rounded">0 / 33 (0%)</span>
+        </div>
+        <button id="closeAchBtn" type="button" aria-label="도전과제 닫기" class="px-btn px-2.5 py-0.5 text-xs">✕ 닫기</button>
+      </div>
+      <div id="achBonusBar" class="shrink-0 bg-[#efe2c6] border border-[#b3996b] rounded px-2.5 py-1.5 text-[10.5px] text-[#3b2f27] leading-snug"></div>
+      <div id="achCatTabs" class="shrink-0 flex flex-wrap items-center gap-1.5">
+        <button type="button" data-achcat="all" class="ach-cat-btn px-btn px-btn-gold px-2.5 py-1 text-[11px]">전체</button>
+        <button type="button" data-achcat="economy" class="ach-cat-btn px-btn px-2.5 py-1 text-[11px]">💰 파밍·제작</button>
+        <button type="button" data-achcat="concept" class="ach-cat-btn px-btn px-2.5 py-1 text-[11px]">🎭 이색 컨셉</button>
+        <button type="button" data-achcat="challenge" class="ach-cat-btn px-btn px-2.5 py-1 text-[11px]">🔥 돌파·유물</button>
+        <button type="button" data-achcat="master" class="ach-cat-btn px-btn px-2.5 py-1 text-[11px]">👑 마스터</button>
+      </div>
+      <div id="achListGrid" class="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- 실시간 도전과제 달성 배너 -->
+  <div id="achToastBanner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[75] max-w-[92vw] bg-[#1e140f]/95 text-[#fde047] border-2 border-[#facc15] rounded-lg px-4 py-2 shadow-2xl pointer-events-none text-center">
+    <div id="achToastTitle" class="text-xs font-bold text-[#fde047]">🏆 도전과제 달성!</div>
+    <div id="achToastSub" class="text-[10.5px] text-[#f5ecda] mt-0.5">보상 해금</div>
   </div>
 
   <!-- 글로벌 토스트 · 골드 플래시 · 신화 컷인 · 드래그 고스트 · 호버 툴팁 -->
