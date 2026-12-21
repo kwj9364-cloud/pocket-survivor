@@ -465,6 +465,14 @@ function spawnEnemy(typeId, opts = {}) {
 
   const side = Math.floor(Math.random() * 4);
   let x = ARENA_L + Math.random() * (ARENA_R - ARENA_L);
+  let y = ARENA_T + Math.random() * (ARENA_B - ARENA_T);
+  if (side === 0) y = ARENA_T + 8;
+  else if (side === 1) y = ARENA_B - 8;
+  else if (side === 2) x = ARENA_L + 8;
+  else x = ARENA_R - 8;
+  if (opts.x !== undefined) x = opts.x;
+  if (opts.y !== undefined) y = opts.y;
+
   const hpScale = Math.pow(1.25, Math.max(0, w - 1)) * (state.overdriveMode ? 1.25 : 1.0);
   const dmgScale = 1 + Math.max(0, w - 1) * 0.12;
   const baseHp = isFeverMob
@@ -1613,6 +1621,11 @@ function updateBattleHud() {
     }
   }
 }
+
+function finishWaveSuccess() {
+  stopBattleLoop();
+  const clearedWave = state.wave;
+  const wasBossWave = clearedWave % 5 === 0;
 
   let collectedDropGold = 0;
   waveState.drops.forEach(dr => {

@@ -143,6 +143,16 @@ function onAchievementUnlock(def) {
   achBannerQueue.push(def);
   pumpAchBannerQueue();
 }
+
+let mythicCutinTimer = null;
+function triggerGoldFlash(msg, mythicId = null) {
+  const ov = $('goldFlashOverlay');
+  if (ov) {
+    ov.classList.remove('hidden', 'px-flash');
+    void ov.offsetWidth;
+    ov.classList.add('px-flash');
+    setTimeout(() => ov.classList.add('hidden'), 430);
+  }
   if (mythicId && ITEMS_BY_ID[mythicId]) {
     const cutin = $('mythicCutinOverlay');
     const box = $('mythicCutinBox');
