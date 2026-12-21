@@ -1812,23 +1812,6 @@ function drawMirrorShadow(g, spr, cx, footY, targetSize, flipX = 1, fitMode = 'm
   g.restore();
 }
 
-function drawMirrorShadow(g, spr, cx, footY, targetSize, flipX = 1, fitMode = 'max') {
-  if (!spr) return;
-  const sw = spr.width || 16;
-  const sh = spr.height || 16;
-  const scale = fitMode === 'height' ? (targetSize / Math.max(1, sh)) : (targetSize / Math.max(sw, sh));
-  const dw = Math.max(1, Math.round(sw * scale));
-  const dh = Math.max(1, Math.round(sh * scale * 0.36));
-  const drawSrc = SpriteEngine.getBattleSprite(spr, dw, dh);
-  g.save();
-  g.translate(Math.round(cx), Math.round(footY + dh * 0.35));
-  g.scale(flipX < 0 ? -1 : 1, -1);
-  g.globalAlpha = 0.24;
-  g.filter = 'brightness(0)';
-  g.drawImage(drawSrc, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
-  g.restore();
-}
-
 function drawOrbitWeapons(g, p) {
   const eq = getEquippedWeapons();
   if (!eq.length) return;
@@ -2118,6 +2101,16 @@ function renderBattle() {
       }
     } else {
       const vfxImg = getSafeVfx(sl.sprite);
+      g.rotate(sl.ang || 0);
+      if (sl.tintColor) { g.shadowColor = sl.tintColor; g.shadowBlur = 9; }
+      else if (sl.auraTier >= 2) { g.shadowColor = '#fde047'; g.shadowBlur = 12; }
+      const sz = sl.r * (0.85 + prog * 0.35);
+      g.imageSmoothingEnabled = false;
+      if (vfxImg) g.drawImage(vfxImg, -sz / 2, -sz / 2, sz, sz);
+    }
+    g.restore();
+  });
+
   // 10) 적 몬스터 렌더링 (미러 그림자 + 엘리트/보스 링 + 오라 + 빙결 오버레이)
   waveState.enemies.forEach(e => {
     if (e.hp <= 0) return;
