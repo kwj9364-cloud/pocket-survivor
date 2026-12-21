@@ -1689,6 +1689,10 @@ function finishWaveSuccess() {
 // ============================================================================
 // 8. 전투 렌더링 (renderBattle)
 // ============================================================================
+function getSafeVfx(key) {
+  return VFX_SPRITES[key] || VFX_SPRITES.slash_basic || VFX_SPRITES.slash || VFX_SPRITES.arrow || null;
+}
+
 function drawAspectSprite(g, spr, cx, cy, targetSize, flipX = 1, scaleY = 1, fitMode = 'max', rotRad = 0, scaleX = 1) {
   if (!spr) return;
   const sw = spr.width || 16;
@@ -1850,8 +1854,8 @@ function renderBattle() {
     g.globalAlpha = 0.92 * fade;
     g.translate(bh.x, bh.y);
     g.rotate(nowSec * 1.4);
-    const bhSpr = VFX_SPRITES.blackhole || VFX_SPRITES.void;
-    g.drawImage(bhSpr, -sz / 2, -sz / 2, sz, sz);
+    const bhSpr = VFX_SPRITES.blackhole || VFX_SPRITES.void || getSafeVfx('orbital');
+    if (bhSpr) g.drawImage(bhSpr, -sz / 2, -sz / 2, sz, sz);
     g.restore();
   });
 
@@ -1962,10 +1966,10 @@ function renderBattle() {
       // 팡! 터지기 팝업 곡선 (0.4x → 1.35x → 0.9x)
       const popScale = prog < 0.35 ? (0.4 + (prog / 0.35) * 0.95) : (1.35 - ((prog - 0.35) / 0.65) * 0.45);
       const sz = sl.r * popScale;
-      const img = VFX_SPRITES[sl.sprite] || VFX_SPRITES.hit_spark;
+      const img = VFX_SPRITES[sl.sprite] || VFX_SPRITES.hit_spark || getSafeVfx('shockwave');
       g.rotate(sl.ang || 0);
       if (sl.tintColor) { g.shadowColor = sl.tintColor; g.shadowBlur = 9; }
-      g.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+      if (img) g.drawImage(img, -sz / 2, -sz / 2, sz, sz);
     } else if (sl.vfxKind) {
       const fade = alpha;
       const blinkWhite = Math.floor(prog * 14) % 2 === 0;
@@ -2016,13 +2020,13 @@ function renderBattle() {
         g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.stroke();
       }
     } else {
-      const vfxImg = VFX_SPRITES[sl.sprite] || VFX_SPRITES.slash_basic || VFX_SPRITES.slash;
+      const vfxImg = getSafeVfx(sl.sprite);
       const sz = Math.max(28, sl.r * 1.22);
       g.rotate(sl.ang || 0);
       if (sl.auraTier >= 2) { g.shadowColor = '#f43f5e'; g.shadowBlur = 10; }
       else if (sl.auraTier === 1) { g.shadowColor = '#facc15'; g.shadowBlur = 6; }
       else if (sl.tintColor) { g.shadowColor = sl.tintColor; g.shadowBlur = 8; }
-      g.drawImage(vfxImg, -sz / 2, -sz / 2, sz, sz);
+      if (vfxImg) g.drawImage(vfxImg, -sz / 2, -sz / 2, sz, sz);
     }
     g.restore();
   });
@@ -2038,50 +2042,50 @@ function renderBattle() {
     const fitMode = e.et.fitMode || 'max';
     const sz = e.isBoss ? 52 : (e.isElite ? 34 : (fitMode === 'height' ? 20 : 26));
     const isFlying = fitMode === 'height';
-    const hopY = isFlying ? Math.sin(e.animT * 1.8) * 3 : -Math.abs(Math.sin(e.animT * 1.4)) * (e.isBoss ? 3.5 : 2.6);
-    const hitSquashX = e.hitFlash > 0 ? 1.16 : 1.0;
-    const hitSquashY = e.hitFlash > 0 ? 0.86 : 1.0;
-    const baseSquashY = isFlying ? 1 : (e.isBoss ? (1 + Math.sin(e.animT * 0.9) * 0.045) : (1 + Math.sin(e.animT * 2.8) * 0.06));
-    const mobTilt = (isFlying || e.isBoss || e.freezeT > 0) ? 0 : Math.sin(e.animT * 1.4) * 0.11;
-    const bossTelegraph = e.isBoss && e.patternT > 0 && e.patternT <= 0.35;
-    const jitterX = bossTelegraph ? (Math.random() - 0.5) * 5 : 0;
-
-    if (e.isBoss || e.isElite) {
-      g.save();
-      g.strokeStyle = e.isBoss ? '#fb7185' : (e.aura?.color || '#c084fc');
-      g.globalAlpha = bossTelegraph ? 0.85 : 0.60;
-      g.lineWidth = e.isBoss ? 2.2 : 1.8;
-      g.beginPath(); g.ellipse(e.x, e.y + sz * 0.42, sz * 0.42, sz * 0.16, 0, 0, Math.PI * 2); g.stroke();
-      g.restore();
+    const vfxImg = VFX_SPRITES[pr.sprite] || VFX_SPRITES.arrow || getSafeVfx('bullet');
+    const ang = pr.selfSpin ? (pr.spinAng || 0) : Math.atan2(pr.vy, pr.vx);
+    const pSz = pr.sprite === 'void' ? 28
+      : (pr.sprite === 'peacemaker' ? 22
+      : (pr.sprite === 'bullet' ? 13
+      : (pr.sprite === 'great_arrow' || pr.sprite === 'boomerang' || pr.sprite === 'phoenix' ? 22 : 16)));
+    g.save();
+    g.translate(pr.x, pr.y);
+    g.rotate(ang);
+    if (pr.sprite === 'great_arrow') {
+      // 장궁 초록빛 관통 섬광 오버레이
+      g.shadowColor = '#4ade80'; g.shadowBlur = 9;
+      if (VFX_SPRITES.thrust_poison) g.drawImage(VFX_SPRITES.thrust_poison, -4, -10, 22, 20);
+    } else if (pr.sprite === 'phoenix') {
+      g.shadowColor = '#f97316'; g.shadowBlur = 12;
+      g.strokeStyle = '#fde047'; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(-16, -11); g.lineTo(4, 0); g.lineTo(-16, 11); g.stroke();
+    } else if (pr.sprite === 'void') {
+      g.shadowColor = '#a855f7'; g.shadowBlur = 12;
+      g.strokeStyle = '#c084fc'; g.lineWidth = 2.4;
+      g.beginPath(); g.arc(0, 0, 14, -1.2, 1.8); g.stroke();
+    } else if (pr.sprite === 'peacemaker') {
+      g.shadowColor = '#facc15'; g.shadowBlur = 10;
     }
-    drawMirrorShadow(g, baseSpr, e.x, e.y + sz * 0.42, sz, e.facing, fitMode);
-    drawAspectSprite(g, spr, e.x + jitterX, e.y + hopY, sz, e.facing, baseSquashY * hitSquashY, fitMode, mobTilt, hitSquashX);
+    if (vfxImg) g.drawImage(vfxImg, -pSz / 2, -pSz / 2, pSz, pSz);
+    g.restore();
+  });
 
-    if (e.isElite && e.aura) {
-      g.save();
-      g.font = `10px 'Galmuri11', sans-serif`;
-      g.textAlign = 'center';
-      g.fillText(e.aura.icon, e.x, e.y - sz * 0.64);
-      g.restore();
-    }
+  // 12) 번개 아크
+  waveState.arcs.forEach(a => {
+    g.save();
+    g.globalAlpha = clamp(a.life / Math.max(0.01, a.maxLife), 0, 1);
+    drawZigzagArc(g, a.x1, a.y1, a.x2, a.y2, a.color);
+    g.restore();
+  });
 
-    if (e.freezeT > 0) {
-      g.save();
-      g.fillStyle = 'rgba(125,211,252,0.42)';
-      g.strokeStyle = '#e0f2fe';
-      g.lineWidth = 1.5;
-      g.fillRect(e.x - sz * 0.4, e.y - sz * 0.45, sz * 0.8, sz * 0.9);
-      g.strokeRect(e.x - sz * 0.4, e.y - sz * 0.45, sz * 0.8, sz * 0.9);
-      g.restore();
-    }
-
-    if (!e.isBoss && e.hp < e.maxHp) {
-      const bw = e.isElite ? 28 : 20;
-      g.fillStyle = 'rgba(0,0,0,0.65)';
-      g.fillRect(e.x - bw / 2, e.y - sz * 0.56, bw, 3.5);
-      g.fillStyle = e.isElite ? '#c084fc' : '#ef4444';
-      g.fillRect(e.x - bw / 2, e.y - sz * 0.56, bw * clamp(e.hp / e.maxHp, 0, 1), 3.5);
-    }
+  // 13) 독립 위성 (커졌다 작아졌다 숨쉬기 맥동!)
+  waveState.orbs.forEach(orb => {
+    const ox = p.x + Math.cos(orb.ang) * orb.r;
+    const oy = p.y + Math.sin(orb.ang) * orb.r;
+    const pulse = 1 + Math.sin(nowSec * 3 + orb.ang) * 0.2;
+    const sz = 18 * pulse;
+    const spr = orb.wid === 'r_blackhole' ? (VFX_SPRITES.blackhole || VFX_SPRITES.void || getSafeVfx('orbital')) : getSafeVfx('orbital');
+    if (spr) g.drawImage(spr, ox - sz / 2, oy - sz / 2, sz, sz);
   });
 
   // 11) 아군 투사체 & 잔상 (장궁 초록 관통 섬광 / 피스메이커 황금 확대 포함)
